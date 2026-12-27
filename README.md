@@ -2,7 +2,7 @@
 
 Game terbang UAV di browser dengan PRIGATEIR sebagai pesawat pemain. Proyek ini berdiri sendiri. Model, livery, dan tema berasal dari ESPYRO Base.
 
-**Status:** tahap 5 dari 6, dengan peta lapangan latihan tim di Raci, Pasuruan. Pesawat dilontarkan ke utara, menjalankan misi, lalu didaratkan dari selatan dengan perut di landasan beton. Ada enam misi dengan bintang dan rekor tersimpan, lima kamera, angin, sinyal, RTL, suara, dan musik. Hangar berada di dalam game, di sebelah tenda pit. Pekerjaan berikutnya, mode AUTO dan Ground Station, dijelaskan di [PRD.md](PRD.md).
+**Status:** tahap 6 dari 6, dengan peta lapangan latihan tim di Raci, Pasuruan. Pesawat dilontarkan ke utara, menjalankan misi secara manual, dibantu (`FBWA`), atau otomatis (`AUTO`) dari Ground Station, lalu didaratkan dari selatan dengan perut di landasan beton. Ada enam misi dengan bintang dan rekor tersimpan, lima kamera, angin, sinyal, RTL, Ground Station, suara, dan musik. Hangar berada di dalam game, di sebelah tenda pit. Pekerjaan berikutnya, mode AUTO dan Ground Station, dijelaskan di [PRD.md](PRD.md).
 
 ## Menjalankan
 
@@ -47,11 +47,12 @@ Nama fitur, tombol, dan data memakai istilah penerbangan bahasa Inggris. Penjela
 | FBWA atau Manual | M | Tombol FBWA, Manual |
 | Putar dan zoom kamera Free | Seret, roda mouse | Seret sisi kanan layar |
 | RTL | H | Tombol RTL |
+| Ground Station | L | Tombol GCS |
 | Pause dan Settings | Esc | Tombol pause |
 
 Kamera FPV terpasang mati di pesawat, jadi gambarnya ikut miring dan mendongak. Kamera Gimbal ditahan rata oleh gimbalnya.
 
-Mode yang aktif selalu terlihat di kanan atas (FBWA, Manual, atau RTL) dan bisa diganti di tempat yang sama. FBWA meratakan sayap sendiri dan mencegah stall. Saat stik di tengah, FBWA di game ini juga menjaga ketinggian, jadi lebih mirip FBWB di ArduPilot. Invert Pitch dan Approach Guide ada di Settings. Lampu di kiri runway adalah PAPI: dua putih dan dua merah berarti glide path pas, lebih banyak putih berarti terlalu tinggi.
+Mode yang aktif selalu terlihat di kanan atas (`FBWA`, `Manual`, `AUTO`, atau `RTL`) dan bisa diganti di tempat yang sama. `FBWA` meratakan sayap sendiri dan mencegah stall. Saat stik di tengah, `FBWA` di game ini juga menjaga ketinggian, jadi lebih mirip `FBWB` di ArduPilot. `AUTO` menerbangkan rencana misi dari Ground Station; misi yang memakai `AUTO` hanya memberi laporan tanpa bintang dan rekor. Invert Pitch dan Approach Guide ada di Settings. Lampu di kiri runway adalah PAPI: dua putih dan dua merah berarti glide path pas, lebih banyak putih berarti terlalu tinggi.
 
 ## Misi
 
@@ -101,6 +102,14 @@ Semua suara dan musik dibuat langsung oleh browser, tanpa rekaman atau lagu oran
 - **Cahaya dari lingkungan:** langit itu dan tanah hijau di bawahnya menerangi semua benda (image-based lighting).
 - **Berkas sinar matahari** muncul saat kamera menghadap matahari. Di HP, dan saat resolusi diturunkan karena frame lambat, efek ini mati.
 - **Isi rumah:** jendela rumah memperlihatkan ruangan, dan pintu gudang yang terbuka memperlihatkan isinya. Semuanya digambar shader (interior mapping), tanpa model tambahan.
+
+## Ground Station dan mode AUTO
+
+Buka lewat tombol `Ground Station` (`GCS` di HP) di kanan atas layar pilihan misi, atau tekan `L` saat terbang.
+
+- **Plan:** klik peta untuk menambah waypoint, seret untuk memindah, gunakan tabel perintah untuk mengubah tipe (`Takeoff`, `Waypoint`, `Loiter`, `Payload Drop`, `Land`), ketinggian, putaran, dan posisi terhadap runway. Tersedia `Survey Grid`, `Load from Mission`, `Clear`, dan `Upload Mission`. Rencana diperiksa sebelum di-upload (urutan perintah, batas jarak, sinyal, ketinggian di atas tanah, dan ruang approach) dan satu rencana disimpan di browser (`localStorage`).
+- **Fly Data:** live cam `FPV` atau `Gimbal` dengan horizon buatan garis putih, `AS`, `ALT`, `HDG`, mode, `LINK`, mini-map dengan jejak terbang, serta telemetri. Saat sinyal lemah gambar berbintik, dan saat putus tertulis `NO LINK` dengan data dibekukan.
+- **AUTO:** tekan `Auto Takeoff` untuk meluncur otomatis (kamera pindah ke `Chase`). Stik tidak membatalkan `AUTO`; pilih mode lain untuk mengambil alih. Jika sinyal hilang 10 detik, `RTL` mengambil alih lalu mengembalikan ke `AUTO` saat sinyal pulih. Misi yang pernah memakai `AUTO` menampilkan laporan tanpa bintang dan rekor. Engine-Out Landing tidak mendukung `AUTO`.
 
 ## Hangar
 

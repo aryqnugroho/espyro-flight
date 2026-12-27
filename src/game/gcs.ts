@@ -24,6 +24,40 @@ export function formatOffset(x: number, z: number) {
 }
 
 export type GcsTab = 'plan' | 'fly';
+export type GcsCam = 'fpv' | 'gimbal';
+
+export interface GcsTelemetry {
+  phase: 'rail' | 'air' | 'slide' | 'stopped' | 'crashed';
+  mode: string;
+  asKmh: number;
+  gsKmh: number;
+  altM: number;
+  vsMs: number;
+  hdgDeg: number;
+  pitchRad: number;
+  rollRad: number;
+  thrPct: number;
+  linkPct: number;
+  linkWeak: boolean;
+  noLink: boolean;
+  runwayDist: number;
+  flightTime: number;
+  cmdLabel: string;
+  cmdDist: number | null;
+  payloadState: string;
+  hasPlan: boolean;
+  dead: boolean;
+  subjectAvailable: boolean;
+  canDrop: boolean;
+  dropReady: boolean;
+  autoActive: boolean;
+  rtlActive: boolean;
+  tiltRad: number;
+  aimPx: { x: number; y: number } | null;
+  craft: { x: number; z: number; heading: number };
+  trail: { x: number; z: number }[];
+  activeIndex: number;
+}
 
 export interface GcsCallbacks {
   getMission: () => Plan | null;
@@ -35,12 +69,14 @@ export interface GcsCallbacks {
   onRtl: () => void;
   onReport: () => void;
   onDrop: () => void;
+  onTiltBy: (delta: number) => void;
 }
 
 /** Ground Station UI controller: Plan tab (interactive map, table, validation, persistence) and Fly Data hooks. */
 export class Gcs {
   open = false;
   tab: GcsTab = 'plan';
+  cam: GcsCam = 'gimbal';
   commands: AutoCommand[] = [];
   uploaded: AutoCommand[] | null = null;
   selected = -1;
@@ -49,10 +85,17 @@ export class Gcs {
 
   private root = $('gcs');
   private mapCanvas = $<HTMLCanvasElement>('gcs-plan-map');
+  private flyMapCanvas = $<HTMLCanvasElement>('gcs-fly-map');
+  private hudCanvas = $<HTMLCanvasElement>('gcs-hud');
+  private camFrame = $('gcs-cam-frame');
+  private noiseEl = $('gcs-noise');
+  private noLinkEl = $('gcs-nolink');
+  private telemetryEl = $('gcs-telemetry');
   private tableEl = $('gcs-table');
   private statsEl = $('gcs-stats');
   private statusEl = $('gcs-status');
   private gridForm = $('gcs-grid-form');
+  private lastData: GcsTelemetry | null = null;
   private view = { cx: 0, cz: -300, scale: 0.32 };
   private drag: { id: number; mode: 'pan' | 'move'; index: number; startX: number; startY: number; cx: number; cz: number; moved: boolean } | null = null;
   private saveKey = STORE;
@@ -61,6 +104,7 @@ export class Gcs {
     this.commands = this.load();
     this.bindControls();
     this.bindMap();
+    this.bindFlyControls();
     this.renderTable();
     this.updateStats();
   }
@@ -99,6 +143,50 @@ export class Gcs {
       if (this.locked || this.selected < 0) return;
       if (e.code === 'Delete' || e.code === 'Backspace') { e.preventDefault(); this.removeAt(this.selected); }
     });
+  }
+
+  private bindFlyControls() {
+    $('gcs-cam-fpv').onclick = () => this.setCam('fpv');
+    $('gcs-cam-gimbal').onclick = () => this.setCam('gimbal');
+    $('gcs-auto-takeoff').onclick = () => this.cb.onAutoTakeoff();
+    $('gcs-auto-btn').onclick = () => this.cb.onAuto();
+    $('gcs-rtl-btn').onclick = () => this.cb.onRtl();
+    $('gcs-report-btn').onclick = () => this.cb.onReport();
+    $('gcs-drop-btn').onclick = () => this.cb.onDrop();
+    $('gcs-view-btn').onclick = () => this.cb.onClose();
+
+    let fromY: number | null = null;
+    this.camFrame.addEventListener('pointerdown', (e) => {
+      if (this.cam !== 'gimbal') return;
+      fromY = e.clientY;
+      this.camFrame.setPointerCapture(e.pointerId);
+    });
+    this.camFrame.addEventListener('pointermove', (e) => {
+      if (fromY === null || this.cam !== 'gimbal' || !this.camFrame.hasPointerCapture(e.pointerId)) return;
+      this.cb.onTiltBy((fromY - e.clientY) * 0.004);
+      fromY = e.clientY;
+    });
+    for (const type of ['pointerup', 'pointercancel'] as const) this.camFrame.addEventListener(type, () => { fromY = null; });
+    this.camFrame.addEventListener('wheel', (e) => {
+      if (this.cam !== 'gimbal') return;
+      e.preventDefault();
+      this.cb.onTiltBy(e.deltaY * 0.0009);
+    }, { passive: false });
+  }
+
+  setCam(cam: GcsCam) {
+    this.cam = cam;
+    $('gcs-cam-fpv').setAttribute('aria-pressed', String(cam === 'fpv'));
+    $('gcs-cam-gimbal').setAttribute('aria-pressed', String(cam === 'gimbal'));
+  }
+
+  setNoiseImage(url: string) {
+    this.noiseEl.style.backgroundImage = `url(${url})`;
+  }
+
+  camRect() {
+    const e = this.camFrame, o = e.getBoundingClientRect();
+    return { left: o.left + e.clientLeft, top: o.top + e.clientTop, width: e.clientWidth, height: e.clientHeight };
   }
 
   private bindMap() {
@@ -337,16 +425,19 @@ export class Gcs {
     const pts = this.commands.filter(hasPosition);
     const xs = [FIELD.x, ...pts.map((p) => p.x)], zs = [FIELD.z, ...pts.map((p) => p.z)];
     const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+    const scale = clamp(Math.min((w - 84) / Math.max(800, x1 - x0), (h - 130) / Math.max(800, z1 - z0)), 0.08, 1.5);
     this.view.cx = (x0 + x1) / 2;
-    this.view.cz = (z0 + z1) / 2;
-    this.view.scale = clamp(Math.min((w - 80) / Math.max(800, x1 - x0), (h - 90) / Math.max(800, z1 - z0)), 0.08, 1.5);
+    this.view.cz = (z0 + z1) / 2 - 20 / scale; // nudge map slightly down so top marker clears zoom buttons
+    this.view.scale = scale;
     this.drawPlanMap();
   }
 
   private updateStats() {
     const { distance: dist, time } = planStats(this.commands, FIELD);
     write(this.statsEl, `${this.commands.length}/${MAX_COMMANDS} cmd · ${distance(dist)} · Est. ${clock(time)}`);
-    if (this.locked) write(this.statusEl, 'Rencana terkunci selama AUTO aktif. Pilih mode lain untuk mengedit.');
+    const lockMsg = 'Rencana terkunci selama AUTO aktif. Pilih mode lain untuk mengedit.';
+    if (this.locked) write(this.statusEl, lockMsg);
+    else if (this.statusEl.textContent === lockMsg) write(this.statusEl, this.uploaded ? `Mission uploaded (${this.uploaded.length} perintah). Siap untuk Auto Takeoff.` : '');
     for (const id of ['gcs-add', 'gcs-grid-open', 'gcs-load', 'gcs-clear', 'gcs-upload']) {
       $<HTMLButtonElement>(id).disabled = this.locked;
     }
@@ -529,8 +620,151 @@ export class Gcs {
     drawScaleAndNorth(g, v);
   }
 
-  /** Placeholder kept for package 4 Fly Data map rendering. */
-  drawFlyMap(_craft: { x: number; z: number; heading: number }, _trail: { x: number; z: number }[], _activeIndex: number) {
-    void drawDart;
+  /** Updates Fly Data HUD, telemetry, action buttons, and mini-map. Freezes data during NO LINK (PRD G18). */
+  updateFly(live: GcsTelemetry, calm: boolean) {
+    const d = live.noLink && this.lastData ? { ...this.lastData, noLink: true, linkPct: live.linkPct } : live;
+    if (!live.noLink) this.lastData = live;
+
+    this.noLinkEl.hidden = !d.noLink;
+    this.noiseEl.style.opacity = d.noLink ? '0' : String(clamp((0.55 - d.linkPct / 100) * 1.1, 0, 0.5));
+    if (!calm && !d.noLink && d.linkWeak) {
+      this.noiseEl.style.backgroundPosition = `${Math.floor(Math.random() * 128) * 3}px ${Math.floor(Math.random() * 128) * 3}px`;
+    }
+    write($('gcs-cam-tilt'), this.cam === 'gimbal' ? `−${Math.round(d.tiltRad * 57.3)}°` : 'FPV');
+
+    const flying = live.phase === 'air';
+    const takeoffBtn = $<HTMLButtonElement>('gcs-auto-takeoff');
+    takeoffBtn.hidden = flying;
+    takeoffBtn.disabled = !live.hasPlan || live.dead;
+    const autoBtn = $<HTMLButtonElement>('gcs-auto-btn');
+    autoBtn.hidden = !flying;
+    autoBtn.disabled = !live.hasPlan || live.dead || live.noLink;
+    autoBtn.setAttribute('aria-pressed', String(live.autoActive));
+    const rtlBtn = $<HTMLButtonElement>('gcs-rtl-btn');
+    rtlBtn.hidden = !flying;
+    rtlBtn.disabled = live.dead || live.noLink;
+    rtlBtn.setAttribute('aria-pressed', String(live.rtlActive));
+    const repBtn = $<HTMLButtonElement>('gcs-report-btn');
+    repBtn.hidden = !flying || !live.subjectAvailable;
+    const dropBtn = $<HTMLButtonElement>('gcs-drop-btn');
+    dropBtn.hidden = !flying || !live.canDrop;
+    dropBtn.disabled = !live.dropReady;
+
+    const rows: [string, string][] = [
+      ['Command', d.cmdLabel],
+      ['To Cmd', d.cmdDist === null ? '-' : distance(d.cmdDist)],
+      ['GS', `${Math.round(d.gsKmh)} km/h`],
+      ['VS', `${d.vsMs >= 0 ? '+' : ''}${d.vsMs.toFixed(1).replace('.', ',')} m/s`],
+      ['THR', `${Math.round(d.thrPct)}%`],
+      ['LINK', d.noLink ? 'NO LINK' : `${Math.round(d.linkPct)}%`],
+      ['Runway', distance(d.runwayDist)],
+      ['Time', clock(d.flightTime)],
+      ['Payload', d.payloadState],
+    ];
+    this.telemetryEl.replaceChildren(...rows.flatMap(([k, val]) => {
+      const box = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd');
+      dt.textContent = k; dd.textContent = val; box.append(dt, dd); return [box];
+    }));
+
+    this.drawHud(d);
+    this.drawFlyMap(d.craft, d.trail, d.activeIndex);
+  }
+
+  /** Draws white-with-dark-edge artificial horizon, pitch ladder, and flight data over live cam (no blue/brown fields). */
+  private drawHud(d: GcsTelemetry) {
+    const c = this.hudCanvas, w = c.clientWidth, h = c.clientHeight, dense = Math.min(2, devicePixelRatio), g = c.getContext('2d');
+    if (!w || !h || !g) return;
+    c.width = w * dense; c.height = h * dense; g.scale(dense, dense); g.lineCap = 'round';
+    const mx = w / 2, my = h / 2, pxPerDeg = Math.max(2.5, h / 72);
+
+    const strokeWhite = (draw: () => void, width = 2) => {
+      g.strokeStyle = MAP_NAVY; g.lineWidth = width + 2.5; g.beginPath(); draw(); g.stroke();
+      g.strokeStyle = '#ffffff'; g.lineWidth = width; g.beginPath(); draw(); g.stroke();
+    };
+
+    // Horizon line & pitch ladder rotate by roll when in FPV mode, or pitch only when stabilised.
+    const roll = this.cam === 'fpv' ? d.rollRad : 0;
+    const pitchDeg = d.pitchRad * 57.296;
+    g.save();
+    g.translate(mx, my);
+    g.rotate(roll);
+    // Horizon line (pitch = 0)
+    const hy = pitchDeg * pxPerDeg;
+    if (Math.abs(hy) < h * 0.65) {
+      strokeWhite(() => { g.moveTo(-110, hy); g.lineTo(-26, hy); g.moveTo(26, hy); g.lineTo(110, hy); }, 2);
+    }
+    // Pitch ladder every 10 degrees
+    for (const deg of [-30, -20, -10, 10, 20, 30]) {
+      const ly = (pitchDeg - deg) * pxPerDeg;
+      if (Math.abs(ly) > h * 0.36) continue;
+      strokeWhite(() => {
+        if (deg < 0) {
+          g.setLineDash([6, 4]);
+        }
+        g.moveTo(-36, ly); g.lineTo(-14, ly);
+        g.moveTo(14, ly); g.lineTo(36, ly);
+      }, 1.5);
+      g.setLineDash([]);
+    }
+    g.restore();
+
+    // Fixed centre reticle
+    strokeWhite(() => { g.moveTo(mx - 14, my); g.lineTo(mx - 5, my); g.moveTo(mx + 5, my); g.lineTo(mx + 14, my); g.moveTo(mx, my - 5); g.lineTo(mx, my + 5); }, 2);
+
+    // Impact Point marker when applicable
+    if (d.aimPx && !d.noLink) {
+      g.strokeStyle = MAP_NAVY; g.lineWidth = 5; g.beginPath(); g.arc(d.aimPx.x, d.aimPx.y, 12, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = MAP_YELLOW; g.lineWidth = 2.5; g.beginPath(); g.arc(d.aimPx.x, d.aimPx.y, 12, 0, Math.PI * 2); g.stroke();
+    }
+
+    // Readout labels: white with dark edge (no boxes).
+    const hdg = ((Math.round(d.hdgDeg) % 360) + 360) % 360;
+    const label = (txt: string, x: number, y: number, align: CanvasTextAlign) => {
+      g.font = '600 13px Sora, sans-serif'; g.textAlign = align; g.textBaseline = 'middle';
+      g.strokeStyle = MAP_NAVY; g.lineWidth = 3.5; g.strokeText(txt, x, y);
+      g.fillStyle = '#ffffff'; g.fillText(txt, x, y);
+    };
+    label(`AS ${Math.round(d.asKmh)} km/h`, 14, my, 'left');
+    label(`ALT ${Math.round(d.altM)} m`, w - 14, my, 'right');
+    label(`HDG ${String(hdg).padStart(3, '0')}°`, mx, 18, 'center');
+    label(d.mode, 14, 18, 'left');
+    label(d.noLink ? 'NO LINK' : `LINK ${Math.round(d.linkPct)}%`, w - 14, 18, 'right');
+  }
+
+  /** Draws live route, active waypoint, aircraft position, and flight trail on the Fly Data mini-map. */
+  drawFlyMap(craft: { x: number; z: number; heading: number }, trail: { x: number; z: number }[], activeIndex: number) {
+    const c = this.flyMapCanvas, w = c.clientWidth, h = c.clientHeight, dense = Math.min(2, devicePixelRatio), g = c.getContext('2d');
+    if (!w || !h || !g) return;
+    c.width = w * dense; c.height = h * dense; g.scale(dense, dense); g.lineJoin = g.lineCap = 'round';
+    const route = this.uploaded?.length ? this.uploaded : this.commands;
+    const pts = route.filter(hasPosition);
+    const xs = [FIELD.x, craft.x, ...pts.map((p) => p.x)];
+    const zs = [FIELD.z, craft.z, ...pts.map((p) => p.z)];
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+    const v: MapView = { w, h, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, scale: clamp(Math.min((w - 50) / Math.max(600, x1 - x0), (h - 50) / Math.max(600, z1 - z0)), 0.06, 1.2) };
+    drawGroundBase(g, this.picture, v);
+    drawRunway(g, v, false);
+
+    if (route.length) {
+      const rp: (readonly [number, number])[] = [];
+      route.forEach((cmd) => {
+        if (hasPosition(cmd)) rp.push(worldToCanvas(v, cmd));
+        else if (cmd.kind === 'land') rp.push(worldToCanvas(v, FIELD));
+      });
+      if (rp.length > 1) drawMapLine(g, rp, [4, 4], '#d6e3ef');
+      route.forEach((cmd, i) => {
+        if (!hasPosition(cmd)) return;
+        const [x, y] = worldToCanvas(v, cmd);
+        g.beginPath(); g.arc(x, y, i === activeIndex ? 6.5 : 4.5, 0, Math.PI * 2);
+        g.fillStyle = i === activeIndex ? MAP_YELLOW : MAP_NAVY; g.fill();
+        g.lineWidth = 1.5; g.strokeStyle = '#ffffff'; g.stroke();
+      });
+    }
+    if (trail.length > 1) {
+      drawMapLine(g, trail.map((p) => worldToCanvas(v, p)), [], MAP_YELLOW);
+    }
+    const [cx, cy] = worldToCanvas(v, craft);
+    drawDart(g, cx, cy, MAP_YELLOW, 0.9, craft.heading);
+    drawScaleAndNorth(g, v);
   }
 }

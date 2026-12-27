@@ -107,6 +107,16 @@ async function buildPit() {
   const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.SQRT1_2, 0.9, 4, 1, true).rotateY(Math.PI / 4).scale(w, 1, l), cloth); roof.position.y = 2.75; g.add(roof);
   for (const s of [-1, 1]) g.add(box(w, 0.3, 0.03, navy, 0, 2.2, (s * l) / 2), box(0.03, 0.3, l, navy, (s * w) / 2, 2.2, 0));
   g.add(box(2.2, 0.05, 0.8, steel, 0.6, 0.75, 0), box(2, 0.72, 0.6, navy, 0.6, 0.36, 0), box(0.36, 0.02, 0.26, paint('#20262d'), 0.6, 0.79, 0), box(0.36, 0.24, 0.02, paint('#20262d'), 0.6, 0.91, -0.14));
+  // Ground Station screen on the pit tent laptop (1 extra draw call, skipped by join() because it has a map).
+  const scr = document.createElement('canvas'); scr.width = 256; scr.height = 160; const sg = scr.getContext('2d')!;
+  sg.fillStyle = '#0a1e33'; sg.fillRect(0, 0, 256, 160);
+  sg.fillStyle = '#16497b'; sg.fillRect(8, 8, 240, 20); sg.fillStyle = '#f2c900'; sg.fillRect(14, 12, 48, 12);
+  sg.fillStyle = '#5e704e'; sg.fillRect(8, 34, 152, 118); sg.strokeStyle = '#ffffff'; sg.lineWidth = 2; sg.beginPath(); sg.moveTo(28, 126); sg.lineTo(68, 62); sg.lineTo(132, 74); sg.lineTo(106, 130); sg.stroke();
+  sg.fillStyle = '#f2c900'; for (const [x, y] of [[28, 126], [68, 62], [132, 74], [106, 130]]) { sg.beginPath(); sg.arc(x, y, 4, 0, 7); sg.fill(); }
+  sg.fillStyle = '#102944'; sg.fillRect(166, 34, 82, 118); sg.strokeStyle = '#ffffff'; sg.lineWidth = 1.5; sg.beginPath(); sg.moveTo(176, 86); sg.lineTo(238, 86); sg.stroke();
+  sg.fillStyle = '#d6e3ef'; for (let i = 0; i < 5; i++) sg.fillRect(176, 102 + i * 9, i % 2 ? 42 : 60, 4);
+  const scrMap = new THREE.CanvasTexture(scr); scrMap.colorSpace = THREE.SRGBColorSpace;
+  const scrMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.2), new THREE.MeshBasicMaterial({ map: scrMap })); scrMesh.position.set(0.6, 0.91, -0.128); g.add(scrMesh);
   g.add(box(1.8, 0.05, 0.8, steel, -1.6, 0.75, 0.9), box(1.7, 0.7, 0.05, steel, -1.6, 0.37, 0.9), box(0.55, 0.28, 0.4, paint('#f2c900'), -2.1, 0.92, 0.9), box(0.4, 0.2, 0.3, paint('#20262d'), -1.2, 0.88, 0.9), box(1.1, 0.5, 0.6, paint('#2b6f9e'), 1.9, 0.25, 1.3));
   for (const [x, z] of [[0.2, 0.9], [1.1, 1], [-1.4, -0.3]]) g.add(box(0.45, 0.05, 0.45, paint('#b8322a'), x, 0.44, z), box(0.45, 0.5, 0.05, paint('#b8322a'), x, 0.7, z + 0.22), box(0.36, 0.42, 0.36, steel, x, 0.21, z));
   // The banner faces the strip.

@@ -50,8 +50,9 @@ export async function startGame() {
   const canvas = $<HTMLCanvasElement>('view'), renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
   const small = Math.min(innerWidth, innerHeight) < 600 || renderer.capabilities.maxTextureSize < 4096;
   renderer.toneMapping = THREE.NeutralToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-  const files = await loadMap(small), picture = files.ground.image as HTMLImageElement, world = buildWorld(renderer, small, files, (x, z) => bareAtField(x, z) || bareAtTargets(x, z)), { scene } = world, camera = new THREE.PerspectiveCamera(56, 1, 0.4, 12000);
+  const files = await loadMap(small), picture = files.ground.image as HTMLImageElement, world = buildWorld(renderer, small, files, (x, z) => bareAtField(x, z) || bareAtTargets(x, z)), { scene } = world, camera = new THREE.PerspectiveCamera(56, 1, 0.4, 12000), gcsCamera = new THREE.PerspectiveCamera(62, 16 / 9, 0.4, 12000);
   camera.layers.enable(HOUSING);
+  gcsCamera.layers.disable(HOUSING); // onboard live cam never sees its own housing
   const [craft, field] = await Promise.all([loadAircraft(small), buildAirfield(renderer)]), compass = new Compass($('compass'));
   craft.root.traverse((o) => { if (o.layers.isEnabled(HOUSING)) o.castShadow = false; }); // a few centimetres, but a dozen draw calls
   scene.add(craft.root, field.group);
@@ -62,7 +63,8 @@ export async function startGame() {
   const title = new Title(scene, craft, $('sign'), () => still.matches), hangar = new Hangar(scene, canvas, craft, input, () => still.matches, (cue) => sound.cue(cue));
   const floor = (x: number, z: number) => Math.max(0, groundHeight(x, z));
   let playing = false, launched = false, airborne = 0, over = 0, prop = Math.PI / 2, clock = 0, notice = '', noticed = 0, judged = 0, was = flight.phase, warned = false, from: 'launcher' | 'air' = 'launcher', ending = 0, record = false;
-  let autoPlan: AutoCommand[] | null = null, usedAuto = false, gcsAssist = false, gcsFromMenu = false;
+  let autoPlan: AutoCommand[] | null = null, usedAuto = false, gcsAssist = false, gcsFromMenu = false, trailTick = 0, gcsYaw = 0;
+  const trail: { x: number; z: number }[] = [], gcsGaze = new THREE.Euler(0, 0, 0, 'YXZ');
   const say = (text: string) => { notice = text; noticed = 2.5; };
   const judge = (v: Verdict) => { const e = $('verdict'); write(e.firstElementChild!, v.title); write(e.lastElementChild!, v.text); e.classList.toggle('good', v.good); e.classList.add('on'); judged = 3; };
 
@@ -87,7 +89,7 @@ export async function startGame() {
   const roofed = (on: boolean) => { field.solid.castShadow = on; for (const o of outside) o.receiveShadow = !on; const s = world.sun.shadow.camera, r = on ? 5.5 : 3; s.left = s.bottom = -r; s.right = s.top = r; s.updateProjectionMatrix(); world.shine(on); };
   /** The aircraft waits on the launcher, and the camera stands at `to`. */
   function settle(to: 'title' | 'missions' | 'hangar') {
-    if (hangar.on) hangar.leave(); flight.toLauncher(ON_RAIL); input.throttle = 0; prop = Math.PI / 2; pose(); craft.setDoors(0); usedAuto = false; sortie.reset(); board.refresh(); $('hud').hidden = $('lens').hidden = true; camera.layers.enable(HOUSING);
+    if (hangar.on) hangar.leave(); flight.toLauncher(ON_RAIL); input.throttle = 0; prop = Math.PI / 2; pose(); craft.setDoors(0); usedAuto = false; trail.length = 0; trailTick = 0; sortie.reset(); board.refresh(); $('hud').hidden = $('lens').hidden = true; camera.layers.enable(HOUSING);
     place = to; title.show(to === 'title'); $('hangar').hidden = to !== 'hangar'; $('touch').hidden = to !== 'hangar' && !touch; if (to === 'hangar') { hangar.enter(); (document.activeElement as HTMLElement | null)?.blur(); } else open(to === 'title' ? dialogs[0] : menu);
     roofed(to === 'hangar'); frameUp();
   }
@@ -99,7 +101,7 @@ export async function startGame() {
     if (what === 'launcher' && plan()?.kind === 'glide') what = 'air';
     if (what === 'launcher') { flight.toLauncher(ON_RAIL); input.throttle = 0; from = what; }
     if (what === 'air') { const s = plan()?.start ?? IN_AIR; flight.toAir(sight.set(s.x, s.y, s.z), s.heading, 27, s.power); input.throttle = s.power; from = what; }
-    if (what !== 'resume') { launched = warned = false; airborne = over = noticed = judged = ending = 0; was = flight.phase; sortie.reset(); link.reset(); views.snap(flight.attitude, flight.heading); views.show(views.id, flight.heading); }
+    if (what !== 'resume') { launched = warned = false; airborne = over = noticed = judged = ending = 0; trail.length = 0; trailTick = 0; was = flight.phase; sortie.reset(); link.reset(); views.snap(flight.attitude, flight.heading); views.show(views.id, flight.heading); }
     (document.activeElement as HTMLElement | null)?.blur(); // or Space would press the last button again
     $('hud').hidden = false; playing = true;
   }
@@ -131,7 +133,8 @@ export async function startGame() {
   const drop = () => { if (playing && sortie.drop()) sound.cue('doors'); };
   const report = () => {
     if (!playing || flight.phase !== 'air' || !sortie.mission?.subject) return;
-    const answer = sortie.mission.report(views.onboard ? sortie.sighted(camera) : null); if (typeof answer === 'string') say(answer); else { judge(answer); sound.cue('report'); }
+    const useGcs = gcs.open && gcs.tab === 'fly';
+    const answer = sortie.mission.report(useGcs ? sortie.sighted(gcsCamera) : views.onboard ? sortie.sighted(camera) : null); if (typeof answer === 'string') say(answer); else { judge(answer); sound.cue('report'); }
   };
   sortie.onRelease = () => sound.cue('release'); sortie.onStart = (plan) => { settings.mission = plan.id; board.show(plan.id); saveSettings(settings); say(`${plan.name} dimulai.`); };
   sortie.onLand = (verdict, place) => { sound.cue('impact', Math.min(1, 40 / place.distanceTo(camera.position))); if (verdict) { judge(verdict); sound.cue(verdict.good ? 'tepat' : 'meleset'); } };
@@ -168,18 +171,21 @@ export async function startGame() {
     onTabChange: () => {},
     onAutoTakeoff: () => {
       if (!autoPlan?.length || dead()) return;
-      gcsFromMenu = false; gcs.hide(); gcsAssist = false; input.muted = false;
-      place = null; title.show(false); camera.clearViewOffset(); roofed(false);
-      flight.toLauncher(ON_RAIL); input.throttle = 0; from = 'launcher';
-      launched = warned = false; airborne = over = noticed = judged = ending = 0; was = flight.phase;
-      sortie.reset(); link.reset(); views.snap(flight.attitude, flight.heading); views.show('chase', flight.heading);
-      $('hud').hidden = false; playing = true;
-      setAuto(true);
+      sweep(() => {
+        gcsFromMenu = false; gcs.hide(); gcsAssist = false; input.muted = false;
+        place = null; title.show(false); camera.clearViewOffset(); roofed(false);
+        flight.toLauncher(ON_RAIL); input.throttle = 0; from = 'launcher';
+        launched = warned = false; airborne = over = noticed = judged = ending = 0; trail.length = 0; trailTick = 0; was = flight.phase;
+        sortie.reset(); link.reset(); views.snap(flight.attitude, flight.heading); views.show('chase', flight.heading);
+        $('hud').hidden = false; playing = true;
+        setAuto(true);
+      });
     },
     onAuto: () => setAuto(link.pilot !== 'auto'),
     onRtl: () => turnHome(),
     onReport: () => report(),
     onDrop: () => drop(),
+    onTiltBy: (delta) => views.tiltBy(delta),
   });
   $('gcs-btn').onclick = (e) => { if (e.detail) $('gcs-btn').blur(); openGcs('fly', false); };
   addEventListener('keydown', (e) => {
@@ -279,7 +285,7 @@ export async function startGame() {
 
   // Grain for the picture of the gimbal when the signal gets weak.
   const grain = document.createElement('canvas').getContext('2d')!; grain.canvas.width = grain.canvas.height = 128; const dots = grain.createImageData(128, 128); for (let i = 0; i < dots.data.length; i += 4) { dots.data.fill(Math.random() * 255, i, i + 3); dots.data[i + 3] = 255; }
-  grain.putImageData(dots, 0, 0); $('noise').style.backgroundImage = `url(${grain.canvas.toDataURL()})`;
+  grain.putImageData(dots, 0, 0); const grainUrl = grain.canvas.toDataURL(); $('noise').style.backgroundImage = `url(${grainUrl})`; gcs.setNoiseImage(grainUrl);
   function showLens() {
     const on = views.onboard; $('lens').hidden = !on; if (!on) return;
     const noise = $('noise').style, aim = $('aim'); noise.opacity = String(THREE.MathUtils.clamp((0.55 - link.strength) * 1.1, 0, 0.5)); if (!still.matches) noise.backgroundPosition = `${Math.floor(Math.random() * 128) * 3}px ${Math.floor(Math.random() * 128) * 3}px`;
@@ -313,6 +319,14 @@ export async function startGame() {
       craft.root.position.lerpVectors(flight.lastPosition, flight.position, part); craft.root.quaternion.slerpQuaternions(flight.lastAttitude, flight.attitude, part);
       craft.setSurfaces(flight.surfaces);
       if (flight.phase === 'air') airborne += dt;
+      if (flight.phase === 'air' && (trailTick += dt) >= 0.5) {
+        trailTick = 0;
+        const last = trail.at(-1);
+        if (!last || Math.hypot(flight.position.x - last.x, flight.position.z - last.z) >= 15) {
+          trail.push({ x: flight.position.x, z: flight.position.z });
+          if (trail.length > 400) trail.shift();
+        }
+      }
       // Stopped, the blades lie level: a blade pointing down would be the first thing to touch the grass.
       if (flight.power > 0.02 || (flight.phase === 'air' && flight.above > 4)) prop += (6 + flight.power * 46) * dt;
       else { const rest = Math.round((prop - Math.PI / 2) / Math.PI) * Math.PI + Math.PI / 2; prop += (rest - prop) * (1 - Math.exp(-9 * dt)); }
@@ -334,6 +348,85 @@ export async function startGame() {
         requestAnimationFrame(frame);
         return; // zero 3D render cost while planning
       }
+      // Fly Data: render only inside the live cam frame via scissor test (no full-screen render).
+      const r = gcs.camRect();
+      const angleDiff = Math.atan2(Math.sin(flight.heading - gcsYaw), Math.cos(flight.heading - gcsYaw));
+      gcsYaw += angleDiff * (1 - Math.exp(-12 * dt));
+      if (r.width > 0 && r.height > 0) {
+        const aspect = r.width / r.height;
+        if (Math.abs(gcsCamera.aspect - aspect) > 0.01) gcsCamera.aspect = aspect;
+        craft.eye(gcsCamera.position);
+        gcsCamera.position.y = Math.max(gcsCamera.position.y, floor(gcsCamera.position.x, gcsCamera.position.z) + 0.5);
+        if (gcs.cam === 'fpv') {
+          gcsCamera.quaternion.copy(craft.root.quaternion);
+          gcsCamera.fov = aspect < 1 ? 92 : 78;
+        } else {
+          gcsCamera.up.set(0, 1, 0);
+          gcsCamera.quaternion.setFromEuler(gcsGaze.set(-views.tilt, -gcsYaw, 0));
+          gcsCamera.fov = aspect < 1 ? 74 : 62;
+        }
+        gcsCamera.updateProjectionMatrix();
+        if (link.strength >= LOST) {
+          renderer.info.reset();
+          renderer.setScissorTest(true);
+          const box = [r.left, canvas.clientHeight - (r.top + r.height), r.width, r.height] as const;
+          renderer.setViewport(...box);
+          renderer.setScissor(...box);
+          renderer.render(scene, gcsCamera);
+          renderer.setScissorTest(false);
+          renderer.setViewport(0, 0, canvas.clientWidth, canvas.clientHeight);
+        }
+      }
+      const noLink = link.strength < LOST;
+      let aimPx: { x: number; y: number } | null = null;
+      if (!noLink && settings.aim && sortie.drops && flight.phase === 'air' && sortie.bay.loaded && !sortie.falls && r.width > 0) {
+        gcsCamera.updateMatrixWorld();
+        sight.copy(sortie.aim()).project(gcsCamera);
+        if (Math.abs(sight.x) < 0.95 && Math.abs(sight.y) < 0.95 && sight.z < 1) {
+          aimPx = { x: ((sight.x + 1) / 2) * r.width, y: ((1 - sight.y) / 2) * r.height };
+        }
+      }
+      const nose = sight.set(0, 0, -1).applyQuaternion(flight.attitude);
+      const modeLabel = noLink ? 'NO LINK' : link.pilot === 'auto' ? 'AUTO' : link.pilot === 'rtl' || link.pilot === 'failsafe' ? 'RTL' : flight.assisted ? 'FBWA' : 'Manual';
+      const payloadState = !sortie.drops ? '-' : sortie.ready ? 'Loaded' : sortie.bay.loaded && !sortie.bay.dropping ? 'Falling' : 'Reloading';
+      const activeIdx = link.pilot === 'auto' ? autopilot.index : -1;
+      const activeCmd = link.pilot === 'auto' ? autopilot.active : null;
+      const cmdDist = activeCmd && 'x' in activeCmd ? Math.hypot(activeCmd.x - flight.position.x, activeCmd.z - flight.position.z) : null;
+      gcs.updateFly({
+        phase: flight.phase,
+        mode: modeLabel,
+        asKmh: flight.speed * 3.6,
+        gsKmh: Math.hypot(flight.velocity.x, flight.velocity.z) * 3.6,
+        altM: Math.round(flight.position.y - FIELD.height),
+        vsMs: flight.velocity.y,
+        hdgDeg: flight.heading * 57.296 + NORTH,
+        pitchRad: Math.asin(THREE.MathUtils.clamp(nose.y, -1, 1)),
+        rollRad: flight.bank,
+        thrPct: input.throttle * 100,
+        linkPct: link.strength * 100,
+        linkWeak: link.strength < WEAK,
+        noLink,
+        runwayDist: Math.hypot(FIELD.x - flight.position.x, FIELD.z - flight.position.z),
+        flightTime: airborne,
+        cmdLabel: link.pilot === 'auto' ? (activeCmd ? `${activeIdx + 1}/${autopilot.commands.length} ${activeCmd.kind.toUpperCase()}` : 'RTL') : modeLabel,
+        cmdDist,
+        payloadState,
+        hasPlan: !!autoPlan?.length,
+        dead: dead(),
+        subjectAvailable: !!sortie.mission?.subject,
+        canDrop: sortie.drops,
+        dropReady: sortie.ready,
+        autoActive: link.pilot === 'auto',
+        rtlActive: link.pilot === 'rtl' || link.pilot === 'failsafe',
+        tiltRad: views.tilt,
+        aimPx,
+        craft: { x: flight.position.x, z: flight.position.z, heading: flight.heading },
+        trail,
+        activeIndex: activeIdx,
+      }, still.matches);
+      if (!shown) { shown = true; $('loading').hidden = true; }
+      requestAnimationFrame(frame);
+      return;
     }
     renderer.info.reset(); renderer.render(scene, camera); if (!small && quality.scale === 1) rays.draw(renderer, camera); // the first thing to go when frames take too long
     if (hangar.on) { hangar.label(camera, canvas.clientWidth, canvas.clientHeight); hangar.inset(renderer, scene); }

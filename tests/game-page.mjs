@@ -186,10 +186,137 @@ async function thumbs(page, name) {
   await page.getByRole('button', { name: 'Pause' }).tap(); await opened(page, 'paused'); await page.waitForTimeout(200); await shot(page, `${name}-paused`); await fits(page, `${name} pause`);
 }
 
+async function gcs(page) {
+  const fitsGcs = async (p, where) => {
+    const wide = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+    ok(wide[0] <= wide[1], `${where}: wider than screen ${wide}`);
+    const tiny = await p.evaluate(() => [...document.querySelectorAll('#gcs button, #gcs input[type=number], #gcs select')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && getComputedStyle(e).visibility !== 'hidden' && (r.height < 44 || r.width < 44); }).map((e) => e.id || e.textContent || e.tagName));
+    ok(!tiny.length, `${where}: touch target below 44 px: ${tiny}`);
+    const bar = await p.evaluate(() => { const b = document.getElementById('gcs-bar').getBoundingClientRect(), panel = document.querySelector('#gcs [role=tabpanel]:not([hidden])').getBoundingClientRect(); return b.bottom <= panel.top + 1; });
+    ok(bar, `${where}: header overlaps tabpanel`);
+  };
+  // Corrupted saved plan yields an empty plan cleanly instead of breaking the game.
+  await page.evaluate(() => localStorage.setItem('espyro-flight-auto-plan', '{bad-json'));
+  await page.reload();
+  await menu(page);
+  await page.getByRole('button', { name: /Ground Station|GCS/ }).click();
+  await page.waitForFunction(() => !document.getElementById('gcs').hidden);
+  await still(page);
+  await fitsGcs(page, 'gcs plan desktop');
+  ok(await page.evaluate(() => window.espyro.gcs.commands.length === 0), 'corrupted plan was not cleared');
+  // Empty upload must fail validation with Indonesian message.
+  await page.click('#gcs-upload');
+  ok((await page.locator('#gcs-status').textContent()).includes('kosong'), 'empty plan upload was accepted');
+  // Add waypoints by clicking on the interactive map, then load from mission and upload.
+  const box = await page.locator('#gcs-plan-map').boundingBox();
+  await page.mouse.click(box.x + box.width * 0.45, box.y + box.height * 0.35);
+  await page.mouse.click(box.x + box.width * 0.6, box.y + box.height * 0.4);
+  ok(await page.evaluate(() => window.espyro.gcs.commands.length === 3), 'map click did not add takeoff + 2 waypoints');
+  await page.click('#gcs-load');
+  await page.waitForTimeout(150);
+  await page.click('#gcs-upload');
+  ok((await page.locator('#gcs-status').textContent()).includes('uploaded'), 'valid mission failed upload');
+  await page.waitForTimeout(150);
+  await shot(page, 'game-gcs-plan');
+  const saved = await page.evaluate(() => localStorage.getItem('espyro-flight-auto-plan'));
+  ok(saved && saved.includes('takeoff'), 'plan was not persisted to localStorage');
+  // Switch to Fly Data and trigger Auto Takeoff -> camera must move to chase.
+  await page.click('#gcs-tab-fly');
+  await page.waitForTimeout(200);
+  await page.click('#gcs-auto-takeoff');
+  await until(page, "f.phase === 'air' && f.position.y > 24", 12000);
+  await still(page);
+  const afterLaunch = await page.evaluate(() => ({ pilot: window.espyro.link.pilot, view: window.espyro.views.id, calls: window.espyro.renderer.info.render.calls }));
+  ok(afterLaunch.pilot === 'auto' && afterLaunch.view === 'chase', `auto takeoff state wrong: ${JSON.stringify(afterLaunch)}`);
+  const flightCalls = afterLaunch.calls;
+  // Measure frame time in normal flight.
+  const flightMs = await page.evaluate(() => new Promise((res) => { const t0 = performance.now(); let n = 0; const tick = () => { if (++n >= 10) res((performance.now() - t0) / n); else requestAnimationFrame(tick); }; requestAnimationFrame(tick); }));
+  // Press L to open Ground Station Fly Data while airborne; aircraft must keep moving.
+  await page.keyboard.press('l');
+  await page.waitForFunction(() => !document.getElementById('gcs').hidden && window.espyro.gcs.tab === 'fly');
+  await still(page);
+  await page.waitForTimeout(300);
+  const p0 = await page.evaluate(() => window.espyro.flight.position.toArray());
+  await page.waitForTimeout(600);
+  const p1 = await page.evaluate(() => window.espyro.flight.position.toArray());
+  const moved = Math.hypot(p1[0] - p0[0], p1[2] - p0[2]);
+  ok(moved > 5, `aircraft did not move while GCS open: ${moved}`);
+  await shot(page, 'game-gcs-fly');
+  await fitsGcs(page, 'gcs fly desktop');
+  const flyCalls = await page.evaluate(() => window.espyro.renderer.info.render.calls);
+  const flyMs = await page.evaluate(() => new Promise((res) => { const t0 = performance.now(); let n = 0; const tick = () => { if (++n >= 10) res((performance.now() - t0) / n); else requestAnimationFrame(tick); }; requestAnimationFrame(tick); }));
+  // Switch to Plan tab while airborne: typing in the table must not alter throttle, mode, or payload.
+  await page.click('#gcs-tab-plan');
+  await page.waitForTimeout(150);
+  const beforeType = await page.evaluate(() => ({ thr: window.espyro.input.throttle, pilot: window.espyro.link.pilot, loaded: window.espyro.sortie.bay.loaded, calls: window.espyro.renderer.info.render.calls }));
+  await page.evaluate(() => window.espyro.renderer.info.reset());
+  await page.waitForTimeout(250);
+  const planCalls = await page.evaluate(() => window.espyro.renderer.info.render.calls);
+  // Close GCS with L, take over with FBWA, confirm mode changes.
+  await page.keyboard.press('l');
+  await page.waitForFunction(() => document.getElementById('gcs').hidden);
+  await still(page);
+  await page.keyboard.press('l');
+  await page.waitForFunction(() => !document.getElementById('gcs').hidden);
+  await still(page);
+  await page.click('#gcs-tab-plan');
+  await page.waitForTimeout(100);
+  ok(await page.locator('#gcs-upload').isDisabled(), 'plan was not locked while AUTO active');
+  await page.click('#gcs-tab-fly');
+  await page.click('#gcs-view-btn');
+  await page.waitForFunction(() => document.getElementById('gcs').hidden);
+  await still(page);
+  // Take over with FBWA while airborne.
+  await page.click('#fbwa');
+  await page.waitForFunction(() => window.espyro.link.pilot === 'player' && window.espyro.flight.assisted);
+  // Typing in GCS table after unlocking must not alter throttle, payload, or flight mode.
+  await page.keyboard.press('l');
+  await page.waitForFunction(() => !document.getElementById('gcs').hidden);
+  await still(page);
+  await page.click('#gcs-tab-plan');
+  const thrBefore = await page.evaluate(() => window.espyro.input.throttle);
+  const altInput = page.locator('#gcs-table input[type=number]').first();
+  await altInput.focus();
+  await page.keyboard.type('12');
+  await page.keyboard.press(' ');
+  const afterType = await page.evaluate(() => ({ thr: window.espyro.input.throttle, loaded: window.espyro.sortie.bay.loaded, pilot: window.espyro.link.pilot }));
+  ok(Math.abs(afterType.thr - thrBefore) < 0.05 && afterType.loaded && afterType.pilot === 'player', `typing affected flight: ${JSON.stringify({ thrBefore, afterType })}`);
+  // Finish mission after AUTO was used: no stars and exact Indonesian notice must appear.
+  await page.evaluate(() => { const { sortie, flight, input } = window.espyro; if (sortie.mission) sortie.mission.done = true; input.setThrottle(0); flight.toAir(flight.position.clone().set(0.6, 16 + 150 * 0.105, 199), 0, 19, 0); });
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.getElementById('gcs').hidden);
+  await page.keyboard.down('z');
+  await opened(page, 'result');
+  await page.keyboard.up('z');
+  const resultText = await page.locator('#result').innerText();
+  ok(resultText.includes('Diterbangkan dengan AUTO, tanpa bintang dan rekor.'), `missing AUTO no-star notice: ${resultText}`);
+  ok((await page.evaluate(() => window.espyro.progress.stars)) === 0, 'AUTO run awarded stars');
+  await shot(page, 'game-gcs-result');
+  // Responsive checks at portrait (390x844) and landscape (844x390).
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => { document.getElementById('result').close('menu'); });
+  await opened(page, 'menu');
+  await page.click('#open-gcs');
+  await page.waitForFunction(() => !document.getElementById('gcs').hidden);
+  await still(page);
+  await page.click('#gcs-load');
+  await page.click('#gcs-upload');
+  await page.waitForTimeout(150);
+  await fitsGcs(page, 'gcs plan portrait');
+  await shot(page, 'game-gcs-portrait');
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.waitForTimeout(200);
+  await fitsGcs(page, 'gcs plan landscape');
+  await shot(page, 'game-gcs-landscape');
+  console.log(`gcs metrics: flightCalls=${flightCalls} (${flightMs.toFixed(1)} ms), flyDataCalls=${flyCalls} (${flyMs.toFixed(1)} ms), planCalls=${planCalls}`);
+  ok(flightCalls <= 120 && flyCalls <= 120 && planCalls === 0, `draw call budget exceeded: flight=${flightCalls}, fly=${flyCalls}, plan=${planCalls}`);
+  void beforeType;
+}
+
 const wide = { viewport: { width: 1440, height: 900 } }, phone = (width, height) => ({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
 try {
   await Promise.all([run('game-keyboard', wide, keyboard), run('game-landing', wide, landing), run('game-mission', wide, mission)]);
-  await Promise.all([run('game-fpv', { viewport: { width: 1000, height: 700 } }, fpv), run('game-trials', { viewport: { width: 1000, height: 700 } }, trials)]);
+  await Promise.all([run('game-fpv', { viewport: { width: 1000, height: 700 } }, fpv), run('game-trials', { viewport: { width: 1000, height: 700 } }, trials), run('game-gcs', wide, gcs)]);
   await Promise.all([
     run('game-link', { viewport: { width: 1000, height: 700 } }, link),
     run('game-modes', { viewport: { width: 1000, height: 700 } }, modes),
