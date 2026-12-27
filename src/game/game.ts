@@ -48,7 +48,7 @@ async function loadMap(small: boolean): Promise<MapFiles> {
 export async function startGame() {
   const canvas = $<HTMLCanvasElement>('view'), renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
   const small = Math.min(innerWidth, innerHeight) < 600 || renderer.capabilities.maxTextureSize < 4096;
-  renderer.toneMapping = THREE.NeutralToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.04; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   const files = await loadMap(small), picture = files.ground.image as HTMLImageElement, world = buildWorld(renderer, small, files, (x, z) => bareAtField(x, z) || bareAtTargets(x, z)), { scene } = world, camera = new THREE.PerspectiveCamera(56, 1, 0.4, 12000), gcsCamera = new THREE.PerspectiveCamera(62, 16 / 9, 0.4, 12000);
   camera.layers.enable(HOUSING);
   gcsCamera.layers.disable(HOUSING); // onboard live cam never sees its own housing
@@ -69,16 +69,40 @@ export async function startGame() {
 
   // ---- Screens ----
   const menu = $<HTMLDialogElement>('menu'), paused = $<HTMLDialogElement>('paused'), result = $<HTMLDialogElement>('result'), dialogs = [menu, paused, result];
-  menu.addEventListener('cancel', (e) => e.preventDefault());
+  const setPicker = (openPicker: boolean) => {
+    $('mission-picker').hidden = !openPicker;
+    $('home-stage').hidden = openPicker;
+    if (openPicker) { draw(); (menu.querySelector<HTMLInputElement>('#missions input:checked') ?? $('close-missions')).focus(); }
+    else $('open-missions').focus();
+  };
+  menu.addEventListener('cancel', (e) => { e.preventDefault(); if (!$('mission-picker').hidden) setPicker(false); });
+  menu.addEventListener('click', (e) => {
+    const pick = (e.target as Element).closest<HTMLElement>('[data-pick]');
+    if (pick) { setPicker(pick.dataset.pick === 'open'); return; }
+    if (e.target === $('mission-picker')) setPicker(false);
+  });
   const plan = () => PLANS.find((p) => p.id === settings.mission) ?? null, dead = () => sortie.mission instanceof Glide;
   /** Without a motor there is nothing to launch, so that mission has one way to begin. */
-  const offer = () => { const airborneOnly = plan()?.kind === 'glide'; for (const b of document.querySelectorAll<HTMLElement>('[data-do=launcher]')) b.hidden = airborneOnly; menu.querySelector('[data-do=air]')!.classList.toggle('primary', airborneOnly); paused.querySelector<HTMLElement>('[data-do=again]')!.hidden = !sortie.mission; };
-  const open = (d: HTMLDialogElement) => { playing = false; input.release(); d.returnValue = ''; offer(); d.showModal(); d.scrollTop = 0; draw(); };
+  const offer = () => {
+    const airborneOnly = plan()?.kind === 'glide';
+    for (const b of document.querySelectorAll<HTMLElement>('[data-do=launcher]')) b.hidden = airborneOnly;
+    for (const b of menu.querySelectorAll<HTMLElement>('[data-do=air]')) {
+      b.classList.toggle('primary', airborneOnly);
+      b.classList.toggle('cta-plate', airborneOnly);
+      b.classList.toggle('cta-ghost', !airborneOnly);
+    }
+    paused.querySelector<HTMLElement>('[data-do=again]')!.hidden = !sortie.mission;
+  };
+  const open = (d: HTMLDialogElement) => {
+    playing = false; input.release(); d.returnValue = '';
+    if (d === menu) { $('mission-picker').hidden = true; $('home-stage').hidden = false; }
+    offer(); d.showModal(); d.scrollTop = 0; draw();
+  };
   /** The maps on the screens that are open. */
-  const draw = () => { if (menu.open) drawPlan($<HTMLCanvasElement>('plan'), picture, plan()); if (paused.open) drawPlan($<HTMLCanvasElement>('where'), picture, plan(), { x: flight.position.x, z: flight.position.z, heading: flight.heading }); };
+  const draw = () => { if (menu.open && !$('mission-picker').hidden) drawPlan($<HTMLCanvasElement>('plan'), picture, plan()); if (paused.open) drawPlan($<HTMLCanvasElement>('where'), picture, plan(), { x: flight.position.x, z: flight.position.z, heading: flight.heading }); };
   const pose = () => { craft.root.position.copy(flight.position); craft.root.quaternion.copy(flight.attitude); craft.setSurfaces(flight.surfaces); craft.setProp(prop, 0); };
   /** Where the camera stands while nobody flies. */
-  let place: 'missions' | 'hangar' | null = null, openShare = 1; const middle = { x: 0.5, y: 0.5 };
+  let place: 'missions' | 'hangar' | null = null; const middle = { x: 0.5, y: 0.5 };
   /** Changes places behind a sweep over the whole screen. The popover lies above the dialogs, and is raised again above the one that opens behind it. */
   const sweep = (then: () => void) => {
     const e = $('sweep'); if (still.matches || e.matches(':popover-open')) { then(); return; }
@@ -241,16 +265,15 @@ export async function startGame() {
     const w = canvas.clientWidth, h = canvas.clientHeight, share = (id: string) => $(id).getBoundingClientRect();
     if (hangar.on) { const r = share('bench'), beside = r.left > w * 0.4; middle.x = beside ? r.left / w / 2 : 0.5; middle.y = beside ? 0.5 : (r.top + 64) / h / 2; hangar.shape(w / h, beside ? r.left / w : 1, beside ? 0.86 : (r.top - 110) / h); return; }
     if (!menu.open) return;
-    const dock = share('dock'), side = dock.width < w * 0.65;
-    if (side) { openShare = Math.max(0.45, (w - dock.right) / w); middle.x = (dock.right + w) / 2 / w; middle.y = 0.52; }
-    else { openShare = 1; middle.x = 0.5; middle.y = (dock.top + 36) / h / 2; }
+    if (w > h) { middle.x = 0.56; middle.y = 0.54; }
+    else { middle.x = 0.5; middle.y = 0.45; }
   };
   new ResizeObserver(() => { resize(); if (place) frameUp(); draw(); if (gcs.open && gcs.tab === 'plan') gcs.drawPlanMap(); }).observe(canvas.parentElement!); resize();
 
   /** Behind the start menu: the aircraft on its launcher, with the pit and its hangar behind. */
   function showLauncher() {
-    const a = 2.5 + (still.matches ? 0 : Math.sin(clock * 0.12) * 0.12), wide = camera.aspect > 1, r = wide ? Math.max(5.1, 3.6 / openShare) : 4.9;
-    camera.up.set(0, 1, 0); camera.fov = wide ? 42 : 58; camera.position.set(ON_RAIL.x + r * Math.cos(a), ON_RAIL.y + 1, ON_RAIL.z + r * Math.sin(a)); camera.lookAt(ON_RAIL.x, ON_RAIL.y + 0.35, ON_RAIL.z);
+    const a = 2.45 + (still.matches ? 0 : Math.sin(clock * 0.12) * 0.1), wide = camera.aspect > 1, r = wide ? (camera.aspect > 1.9 ? 5.1 : 4.75) : 4.75;
+    camera.up.set(0, 1, 0); camera.fov = wide ? 40 : 54; camera.position.set(ON_RAIL.x + r * Math.cos(a), ON_RAIL.y + 0.78, ON_RAIL.z + r * Math.sin(a)); camera.lookAt(ON_RAIL.x, ON_RAIL.y + 0.36, ON_RAIL.z);
   }
   /** Camera and aircraft while nobody flies. */
   function ashore(dt: number) {

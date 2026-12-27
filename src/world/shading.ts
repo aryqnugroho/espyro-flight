@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
-/** Direction to the morning sun, 27 degrees high. The strip points 11 degrees east of north, so east is a little toward +z. */
-export const SUN = new THREE.Vector3(0.7, 0.39, 0.3).normalize();
+/** Direction to the morning sun, ~19 degrees high for sculpted raking light. The strip points 11 degrees east of north, so east is a little toward +z. */
+export const SUN = new THREE.Vector3(0.76, 0.285, 0.34).normalize();
 export const GOLD = 2.399963; // golden angle
 /** Shared by everything that moves with the air: seconds, wind speed near the ground in m/s, and 0 to 1 for the mist at the edge of the map. */
 export const air = { time: { value: 0 }, breeze: { value: 0 }, mist: { value: 0 } };
@@ -34,6 +34,6 @@ export function painted(w: number, h: number, draw: (g: CanvasRenderingContext2D
 
 /** Dark once per spot, however many parts lie above it. For the shadows of things that never move. */
 export const stillShadow = (opacity: number) => new THREE.MeshBasicMaterial({
-  color: '#0a1a16', transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -90,
+  color: '#0c191c', transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -90,
   stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
 });

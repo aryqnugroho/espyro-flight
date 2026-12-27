@@ -143,8 +143,8 @@ function join(parts: THREE.Object3D) {
     for (let i = 0; i < n; i++) material.color.toArray(colours, i * 3);
     g.deleteAttribute('uv'); g.computeVertexNormals(); shapes.push(g.setAttribute('color', new THREE.BufferAttribute(colours, 3)));
   });
-  const whole = mergeGeometries(shapes), solid = new THREE.Mesh(whole, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, side: THREE.DoubleSide })); solid.receiveShadow = true;
-  const s = SUN, y = Y + 0.025, flat = new THREE.Mesh(whole, stillShadow(0.4));
+  const whole = mergeGeometries(shapes), solid = new THREE.Mesh(whole, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.56, side: THREE.DoubleSide })); solid.receiveShadow = true;
+  const s = SUN, y = Y + 0.025, flat = new THREE.Mesh(whole, stillShadow(0.44));
   flat.matrixAutoUpdate = false; flat.frustumCulled = false; flat.renderOrder = 2; flat.matrix.set(1, -s.x / s.y, 0, (y * s.x) / s.y, 0, 0, 0, y, 0, -s.z / s.y, 1, (y * s.z) / s.y, 0, 0, 0, 1);
   return { group: out.add(solid, flat), solid };
 }

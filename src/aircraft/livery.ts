@@ -19,7 +19,7 @@ export async function loadSkins(small: boolean): Promise<Record<Skin, THREE.Mate
     return t;
   }));
   const paint = (kind: 'WING' | 'TAIL' | 'BODY', a: THREE.Texture) => {
-    const m = new THREE.MeshStandardMaterial({ color: '#f1f4f7', roughness: 0.5 });
+    const m = new THREE.MeshPhysicalMaterial({ color: '#f4f6f9', roughness: 0.34, metalness: 0.04, clearcoat: 0.65, clearcoatRoughness: 0.18, envMapIntensity: 1.15 });
     m.defines = { ...m.defines, [kind]: '' };
     m.customProgramCacheKey = () => kind;
     m.onBeforeCompile = (s) => {

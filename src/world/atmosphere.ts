@@ -8,8 +8,8 @@ import { SUN } from './shading';
  */
 type Colour = [number, number, number];
 const EARTH = 6.36e6, TOP = 6.42e6, HIGH_R = 8000, HIGH_M = 1200; // m: radius, end of the air, height over which the air and the dust thin out
-const RAYLEIGH: Colour = [5.8e-6, 13.5e-6, 33.1e-6], MIE = 5e-6, FORWARD = 0.8; // per metre at the ground; a hazy morning at the coast
-const SIZE = 48, HORIZON = 0.7; // cells of a table, brightness of the horizon at right angles to the sun
+const RAYLEIGH: Colour = [5.8e-6, 13.5e-6, 33.1e-6], MIE = 6.8e-6, FORWARD = 0.82; // per metre at the ground; a golden hazy morning at the coast
+const SIZE = 48, HORIZON = 0.72; // cells of a table, brightness of the horizon at right angles to the sun
 
 const phaseR = (c: number) => (3 / (16 * Math.PI)) * (1 + c * c);
 const phaseM = (c: number) => { const g = FORWARD; return ((3 / (8 * Math.PI)) * (1 - g * g) * (1 + c * c)) / ((2 + g * g) * (1 + g * g - 2 * g * c) ** 1.5); };
@@ -71,6 +71,6 @@ chunk.fog_pars_fragment = `#ifdef USE_FOG\nuniform float fogDensity; varying vec
 chunk.tonemapping_fragment = `#ifdef USE_FOG
   { float far = length(vHazeWay), mist = fogDensity * fogDensity; vec3 way = vHazeWay / far; float side = dot(normalize(way.xz + 1e-5), ${sunSide});
     vec3 light = ${r0} + side * (${r1} + side * ${r2}) + (${m0} + side * (${m1} + side * ${m2})) * hazePhase(min(dot(way, ${sunWay}), 0.93));
-    vec3 clear = exp(-${vec([0.62, 0.84, 1.3], 6.5e-5 * 1e3)} * 0.001 * far * (1.0 + far / 3600.0) - 0.0035 * mist * far);
+    vec3 clear = exp(-${vec([0.62, 0.84, 1.3], 7.6e-5 * 1e3)} * 0.001 * far * (1.0 + far / 3600.0) - 0.0035 * mist * far);
     gl_FragColor.rgb = mix(mix(light, vec3(0.66, 0.74, 0.78), mist), gl_FragColor.rgb, clear); }
 #endif\n${chunk.tonemapping_fragment}`;

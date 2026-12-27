@@ -40,7 +40,7 @@ export async function loadAircraft(small: boolean) {
   frame.position.copy(CG).multiplyScalar(-0.001).applyEuler(frame.rotation);
   root.add(frame);
 
-  const fittings = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.15 });
+  const fittings = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.45 });
   const blades = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, transparent: true });
   const parts = Object.fromEntries([...Object.keys(SKIN), 'bay', 'fittings', 'prop'].map((name) => [name, gltf.scene.getObjectByName(name) as THREE.Mesh]));
   for (const [name, m] of Object.entries(parts)) {

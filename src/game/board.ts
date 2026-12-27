@@ -27,12 +27,15 @@ export class Board {
   /** Marks the chosen mission and tells what it is about, what it asks for, and how it went so far. */
   show(id: string) {
     const plan: Plan | null = PLANS.find((p) => p.id === id) ?? null, set = (name: string, text: string) => { document.getElementById(name)!.textContent = text; }, best = plan && this.progress.best[plan.id];
+    const name = plan?.name ?? 'Free Flight', text = plan?.text ?? 'Terbang sesuka hati. Dekati bintang kuning untuk memulai misi.', bestText = best ? `Best ${tell(plan, best.value)}` : '';
     this.id = plan ? id : 'bebas'; const { input } = this.rows.get(this.id)!, list = input.closest('.list')!, row = input.parentElement!; input.checked = true; if (list.scrollWidth > list.clientWidth) list.scrollLeft = row.offsetLeft - (list.clientWidth - row.offsetWidth) / 2; // on a portrait phone the list scrolls sideways
-    set('plan-name', plan?.name ?? 'Free Flight'); set('plan-text', plan?.text ?? 'Terbang sesuka hati. Dekati bintang kuning untuk memulai misi.'); set('plan-best', best ? `Best ${tell(plan, best.value)}` : '');
+    set('plan-name', name); set('plan-text', text); set('plan-best', bestText);
+    set('home-mission-name', name); set('home-mission-text', text); set('home-mission-best', bestText);
+    document.getElementById('home-mission-stars')!.replaceChildren(...(plan ? [stars(best?.stars ?? 0)] : []));
     document.getElementById('goals')!.replaceChildren(...goals(plan).map(([count, text]) => { const li = make('li'); li.append(stars(count), make('span', '', text)); return li; }));
   }
   refresh() {
-    const { best, stars: sum, most } = this.progress; document.getElementById('sum')!.textContent = `${sum}/${most} stars`; document.getElementById('wipe')!.hidden = !sum;
+    const { best, stars: sum, most } = this.progress, tally = `${sum}/${most} stars`; document.getElementById('sum')!.textContent = tally; document.getElementById('home-sum')!.textContent = tally; document.getElementById('wipe')!.hidden = !sum;
     for (const p of PLANS) this.rows.get(p.id)!.won.replaceChildren(stars(best[p.id]?.stars ?? 0)); this.show(this.id);
   }
 }

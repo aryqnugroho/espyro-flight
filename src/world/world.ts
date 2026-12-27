@@ -53,9 +53,10 @@ function buildTerrain(ground: THREE.Texture, small: boolean, noise: THREE.Textur
     // Fish ponds: larger basins with earth banks, brown-green water and the sky in it.
     vec3 way = normalize(vWorld - cameraPosition); float bank = texture2D(plotMap, (at + bend * 420.0) / ${(PLOTS * 2.6).toFixed(1)} + 0.37).b, ripple = texture2D(noiseMap, at / 14.0 + seconds * vec2(0.012, 0.02)).r + texture2D(noiseMap, at / 5.3 - seconds * vec2(0.03, 0.015)).r - 1.0;
     float mirror = 0.05 + 0.95 * pow(1.0 - min(1.0, abs(way.y) + 0.05 * abs(ripple)), 4.0); vec3 pond = mix(vec3(0.115, 0.13, 0.085) * (0.8 + 0.5 * broad), min(skyAt(normalize(reflect(way, vec3(0.0, 1.0, 0.0)) + vec3(ripple * 0.05, 0.0, ripple * 0.04))), 1.4) / 0.55, mirror); // the light on the pond is taken out again
-    vec3 up = normalize(vec3(ripple * 0.09, 1.0, ripple * 0.07)); pond += vec3(1.0, 0.85, 0.6) * 0.9 * pow(max(dot(reflect(way, up), sunWay), 0.0), 420.0);
+    vec3 up = normalize(vec3(ripple * 0.09, 1.0, ripple * 0.07)); pond += vec3(1.0, 0.88, 0.62) * 1.35 * pow(max(0.0001, dot(reflect(way, up), sunWay)), 420.0);
     pond = mix(pond, land * vec3(1.0, 0.92, 0.75), smoothstep(0.25, 0.7, bank));
-    diffuseColor.rgb = mix(mix(land, crop, farm), pond, wet);`.replace('sunWay', `vec3(${SUN.toArray().map((v) => v.toFixed(4)).join()})`) });
+    vec3 meadow = mix(land, crop, farm) + vec3(1.0, 0.92, 0.72) * 0.08 * pow(max(0.0001, dot(reflect(way, vec3(0.0, 1.0, 0.0)), sunWay)), 48.0);
+    diffuseColor.rgb = mix(meadow, pond, wet);`.replaceAll('sunWay', `vec3(${SUN.toArray().map((v) => v.toFixed(4)).join()})`) });
   for (let cj = 0; cj < CELLS; cj += CHUNK) for (let ci = 0; ci < CELLS; ci += CHUNK) {
     const n = CHUNK + 1, position = new Float32Array(n * n * 3), uv = new Float32Array(n * n * 2), index: number[] = [];
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -121,7 +122,7 @@ function buildSky(noise: THREE.Texture) {
         vec3 c = skyAt(way) + light * 6.0 * smoothstep(0.99985, 0.99995, near);
         // Fair-weather clouds on a flat layer; the side toward the sun is brighter.
         vec2 p = way.xz / (up + 0.09) * 0.075 + seconds * 0.00012; float d = cloud(p), thick = smoothstep(0.57, 0.74, d), lit = clamp(0.72 + 3.2 * (d - cloud(p + sun.xz * 0.012)), 0.0, 1.0);
-        c = mix(c, mix(vec3(0.50, 0.58, 0.68), light * 1.12, lit) * (0.9 + 1.1 * pow(near, 12.0) * (1.0 - 0.6 * thick)), thick * 0.9 * smoothstep(0.03, 0.2, up));
+        c = mix(c, mix(vec3(0.42, 0.50, 0.62), light * 1.24, lit) * (0.9 + 1.1 * pow(near, 12.0) * (1.0 - 0.6 * thick)), thick * 0.9 * smoothstep(0.03, 0.2, up));
         c = mix(c, vec3(0.66, 0.74, 0.78), mist * (1.0 - smoothstep(0.1, 0.9, up)));
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
@@ -140,13 +141,13 @@ export function buildWorld(renderer: THREE.WebGLRenderer, small: boolean, files:
   const light = new THREE.PMREMGenerator(renderer), open = light.fromScene(reflected, 0.03, 1, 10000).texture; land.material.color.setRGB(0.5, 0.53, 0.58); const roofed = light.fromScene(reflected, 0.03, 1, 10000).texture; // in the hangar a pale floor lies below instead of the green land
 
   // The shadow box follows the aircraft along the light, so its shadow shows on the ground from any height.
-  const sun = new THREE.DirectionalLight(SUNLIGHT, 4.6);
+  const sun = new THREE.DirectionalLight(SUNLIGHT, 5.2);
   sun.castShadow = true; sun.shadow.mapSize.setScalar(small ? 512 : 1024); sun.shadow.normalBias = 0.01; sun.shadow.bias = -0.0006;
   Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 1 });
   scene.add(sky, skyline.group, buildTerrain(files.ground, small, noise), roads.mesh, houses.group, sea, trees.group, grass.mesh, sun, sun.target);
 
   return {
-    scene, sun, /** Daylight in the open, or through the cloth of the hangar. */ shine(indoors: boolean) { scene.environment = indoors ? roofed : open; scene.environmentIntensity = indoors ? 1.9 : 1.35; }, blocked: (p: THREE.Vector3) => trees.hits(p) || houses.hits(p),
+    scene, sun, /** Daylight in the open, or through the cloth of the hangar. */ shine(indoors: boolean) { scene.environment = indoors ? roofed : open; scene.environmentIntensity = indoors ? 1.85 : 1.05; }, blocked: (p: THREE.Vector3) => trees.hits(p) || houses.hits(p),
     /** `mist` from 0 to 1 closes the view at the edge of the map; `zoom` is above 1 for a long lens. */
     update(dt: number, eye: THREE.Vector3, craft: THREE.Vector3, breeze = 0, mist = 0, zoom = 1) {
       air.time.value += dt; air.breeze.value = breeze; air.mist.value = mist; fog.density = mist; skyline.material.opacity = Math.max(0, 1 - 1.4 * mist);
