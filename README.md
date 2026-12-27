@@ -2,7 +2,7 @@
 
 Game terbang UAV di browser dengan PRIGATEIR sebagai pesawat pemain. Proyek ini berdiri sendiri. Model, livery, dan tema berasal dari ESPYRO Base.
 
-**Status:** tahap 5 dari 6, dengan peta lapangan latihan tim di Raci, Pasuruan. Pesawat dilontarkan ke utara, menjalankan misi, lalu didaratkan dari selatan dengan perut di landasan beton. Ada enam misi dengan bintang dan rekor tersimpan, lima kamera, angin, sinyal, RTL, suara, dan musik. Hangar berada di dalam game, di sebelah tenda pit.
+**Status:** tahap 5 dari 6, dengan peta lapangan latihan tim di Raci, Pasuruan. Pesawat dilontarkan ke utara, menjalankan misi, lalu didaratkan dari selatan dengan perut di landasan beton. Ada enam misi dengan bintang dan rekor tersimpan, lima kamera, angin, sinyal, RTL, suara, dan musik. Hangar berada di dalam game, di sebelah tenda pit. Pekerjaan berikutnya, mode AUTO dan Ground Station, dijelaskan di [PRD.md](PRD.md).
 
 ## Menjalankan
 
