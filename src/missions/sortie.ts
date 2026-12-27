@@ -49,7 +49,7 @@ export class Sortie {
     return Math.abs(p.x) < 0.95 && Math.abs(p.y) < 0.95 && p.z < 1 ? away : null;
   }
 
-  update(dt: number, camera: THREE.PerspectiveCamera, onboard: boolean, tilt: number) {
+  update(dt: number, camera: THREE.PerspectiveCamera, onboard: boolean, tilt: number, auto = false) {
     const { bay, craft, flight, fall, mission, puff } = this;
     if (bay.update(dt)) { this.falling = this.parcel.clone(); this.falling.rotation.y = -Math.PI / 2 - flight.heading; this.scene.add(this.falling); fall.release(flight.position, flight.velocity, flight.time); this.onRelease(); }
     craft.setDoors(bay.door); craft.payload.visible = bay.loaded; flight.mass = bay.loaded ? MASS : MASS - PACKAGE;
@@ -66,7 +66,7 @@ export class Sortie {
     if (mission && (flight.phase === 'stopped' || flight.phase === 'crashed')) mission.end(flight.landing && !flight.crash ? flight.landing : null);
     if (mission?.done && !this.told) { this.told = true; this.onDone(mission); }
     this.scenery.update(mission); const goal = mission?.target; this.targets.mark(mission ? (goal ? [goal] : []) : STARS.map((p) => p.star), camera, !mission || mission instanceof Race ? 0 : mission instanceof Delivery ? (onboard ? SEEN : 0) : 300);
-    if (!mission) { // in free flight a star is an invitation
+    if (!mission && !auto) { // in free flight a star is an invitation, unless AUTO is flying
       const near = STARS.map(({ star: s }) => Math.hypot(s.x - flight.position.x, s.z - flight.position.z)), i = near.findIndex((d) => d < NEAR);
       if (near.every((d) => d > LEAVE)) this.armed = true; else if (this.armed && i >= 0) { this.begin(STARS[i]); this.onStart(STARS[i]); }
     }

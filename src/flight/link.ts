@@ -15,24 +15,26 @@ export function signalAt(p: Vector3, field: { x: number; z: number; height: numb
   return clamp(1 - (d / RANGE) ** 2, 0, 1) * (1 - 0.6 * (1 - clamp(clear, 0, 1)) * clamp(d / 1200, 0, 1));
 }
 
-export type Pilot = 'player' | 'rtl' | 'failsafe';
+export type Pilot = 'player' | 'auto' | 'rtl' | 'failsafe';
 /** Watches the link and decides who flies. The return after a lost link ends by itself; the one the player asked for ends at a touch of the stick. */
 export class Link {
   strength = 1; pilot: Pilot = 'player';
   /** Seconds left until the return takes over, or 0. */
   countdown = 0;
-  reset() { this.strength = 1; this.pilot = 'player'; this.countdown = 0; }
-  toggle() { this.pilot = this.pilot === 'player' ? 'rtl' : 'player'; this.countdown = 0; }
+  private resume: 'player' | 'auto' = 'player';
+  reset() { this.strength = 1; this.pilot = 'player'; this.countdown = 0; this.resume = 'player'; }
+  toggle() { if (this.pilot === 'failsafe') return; this.pilot = this.pilot === 'rtl' ? 'player' : 'rtl'; this.countdown = 0; }
+  setAuto(on: boolean) { if (this.pilot === 'failsafe') return; if (on) { this.pilot = 'auto'; this.countdown = 0; } else if (this.pilot === 'auto') this.pilot = 'player'; }
 
   /** Returns what has just changed, for the message on the screen. */
   update(dt: number, signal: number, stick: Controls): 'taken' | 'returned' | null {
     this.strength += (signal - this.strength) * (1 - Math.exp(-2.5 * dt));
     if (this.pilot === 'rtl' && Math.max(Math.abs(stick.roll), Math.abs(stick.pitch), Math.abs(stick.yaw)) > 0.3) { this.pilot = 'player'; return 'returned'; }
-    if (this.pilot === 'failsafe') { if (this.strength > BACK) { this.pilot = 'player'; return 'returned'; } return null; }
+    if (this.pilot === 'failsafe') { if (this.strength > BACK) { this.pilot = this.resume; return 'returned'; } return null; }
     if (this.pilot === 'rtl') return null;
     if (this.strength > LOST + 0.03) this.countdown = 0;
     else if (this.strength < LOST && !this.countdown) this.countdown = WAIT;
-    else if (this.countdown && (this.countdown -= dt) <= 0) { this.countdown = 0; this.pilot = 'failsafe'; return 'taken'; }
+    else if (this.countdown && (this.countdown -= dt) <= 0) { this.countdown = 0; this.resume = this.pilot === 'auto' ? 'auto' : 'player'; this.pilot = 'failsafe'; return 'taken'; }
     return null;
   }
 }

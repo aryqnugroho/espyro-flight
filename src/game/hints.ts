@@ -15,6 +15,7 @@ export function hint(f: Flight, airborne: number, launched: boolean, touch: bool
   if (f.phase === 'rail') return launched ? '' : `${touch ? 'Seret sisi kanan layar' : 'Seret layar'} untuk melihat sekitar.`;
   if (f.phase !== 'air') return '';
   if (link.pilot === 'failsafe') return 'Sinyal hilang. RTL membawa pesawat pulang.';
+  if (link.pilot === 'auto') return 'AUTO aktif. Pilih FBWA, Manual, atau RTL untuk mengambil alih.';
   if (link.pilot === 'rtl') return touch ? 'RTL aktif. Geser stik untuk mengambil alih.' : 'RTL aktif. Tekan [W] [A] [S] [D] untuk mengambil alih.';
   if (link.countdown > 0) return `Sinyal hilang. RTL aktif dalam ${Math.ceil(link.countdown)} detik.`;
   if (f.speed < 1.12 * f.stallSpeed && f.above > 3) return dead ? 'Kecepatan rendah. Turunkan hidung.' : 'Kecepatan rendah. Tambah throttle atau turunkan hidung.';

@@ -206,7 +206,20 @@ describe('survey grid, validation and storage parsing', () => {
     expect(parseAutoPlan(JSON.stringify(good))).toEqual(good);
   });
 
-  it('keeps Link.pilot contract ready', () => {
-    expect(new Link().pilot).toBe('player');
+  it('resumes AUTO after signal recovery and ignores stick during AUTO', () => {
+    const l = new Link();
+    const step = (signal: number, s: number, stick = { roll: 0, pitch: 0, yaw: 0, throttle: 0.5 }) => {
+      let last: string | null = null;
+      for (let i = 0; i < s * 60; i++) last = l.update(1 / 60, signal, stick) ?? last;
+      return last;
+    };
+    l.setAuto(true);
+    expect(l.pilot).toBe('auto');
+    step(0.9, 1, { roll: 1, pitch: -1, yaw: 0, throttle: 0.5 });
+    expect(l.pilot).toBe('auto');
+    expect(step(0, 13)).toBe('taken');
+    expect(l.pilot).toBe('failsafe');
+    expect(step(0.9, 3)).toBe('returned');
+    expect(l.pilot).toBe('auto');
   });
 });

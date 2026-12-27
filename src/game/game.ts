@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { loadAircraft } from '../aircraft/aircraft';
 import { HOUSING, TILT_MAX } from '../aircraft/gimbal';
 import { Sound } from '../audio/sound';
+import { Autopilot, type AutoCommand } from '../flight/auto';
 import { Flight, type Ground } from '../flight/flight';
 import { LOST, Link, WEAK, homeward, signalAt } from '../flight/link';
 import { FROM, edge, windAt } from '../flight/wind';
@@ -55,11 +56,12 @@ export async function startGame() {
   scene.add(craft.root, field.group);
 
   const settings = loadSettings(), ground: Ground = { height: groundHeight, water: isWater, blocked: (p) => blockedAtField(p) || world.blocked(p), wind: (p, above, time, out) => { windAt(p, above, time, settings.wind, out); } };
-  const flight = new Flight(ground), sortie = new Sortie(scene, craft, flight, ground, renderer), sound = new Sound(), input = new Input($('zone'), $('stick'), $('gas'));
+  const flight = new Flight(ground), autopilot = new Autopilot(ground), sortie = new Sortie(scene, craft, flight, ground, renderer), sound = new Sound(), input = new Input($('zone'), $('stick'), $('gas'));
   const still = matchMedia('(prefers-reduced-motion: reduce)'), views = new Views(camera, canvas, () => still.matches, craft.eye), quality = new Quality(), link = new Link(), rays = new Rays(), progress = new Progress(), breeze = new THREE.Vector3(), sight = new THREE.Vector3();
   const title = new Title(scene, craft, $('sign'), () => still.matches), hangar = new Hangar(scene, canvas, craft, input, () => still.matches, (cue) => sound.cue(cue));
   const floor = (x: number, z: number) => Math.max(0, groundHeight(x, z));
   let playing = false, launched = false, airborne = 0, over = 0, prop = Math.PI / 2, clock = 0, notice = '', noticed = 0, judged = 0, was = flight.phase, warned = false, from: 'launcher' | 'air' = 'launcher', ending = 0, record = false;
+  let autoPlan: AutoCommand[] | null = null, usedAuto = false;
   const say = (text: string) => { notice = text; noticed = 2.5; };
   const judge = (v: Verdict) => { const e = $('verdict'); write(e.firstElementChild!, v.title); write(e.lastElementChild!, v.text); e.classList.toggle('good', v.good); e.classList.add('on'); judged = 3; };
 
@@ -84,14 +86,14 @@ export async function startGame() {
   const roofed = (on: boolean) => { field.solid.castShadow = on; for (const o of outside) o.receiveShadow = !on; const s = world.sun.shadow.camera, r = on ? 5.5 : 3; s.left = s.bottom = -r; s.right = s.top = r; s.updateProjectionMatrix(); world.shine(on); };
   /** The aircraft waits on the launcher, and the camera stands at `to`. */
   function settle(to: 'title' | 'missions' | 'hangar') {
-    if (hangar.on) hangar.leave(); flight.toLauncher(ON_RAIL); input.throttle = 0; prop = Math.PI / 2; pose(); craft.setDoors(0); sortie.reset(); board.refresh(); $('hud').hidden = $('lens').hidden = true; camera.layers.enable(HOUSING);
+    if (hangar.on) hangar.leave(); flight.toLauncher(ON_RAIL); input.throttle = 0; prop = Math.PI / 2; pose(); craft.setDoors(0); usedAuto = false; sortie.reset(); board.refresh(); $('hud').hidden = $('lens').hidden = true; camera.layers.enable(HOUSING);
     place = to; title.show(to === 'title'); $('hangar').hidden = to !== 'hangar'; $('touch').hidden = to !== 'hangar' && !touch; if (to === 'hangar') { hangar.enter(); (document.activeElement as HTMLElement | null)?.blur(); } else open(to === 'title' ? dialogs[0] : menu);
     roofed(to === 'hangar'); frameUp();
   }
   function act(what: string) {
     if (what === 'title' || what === 'hangar') { sweep(() => settle(what as 'title' | 'hangar')); return; } if (what === 'menu') { if (place) sweep(() => settle('missions')); else settle('missions'); return; }
     place = null; title.show(false); camera.clearViewOffset(); roofed(false);
-    if (what === 'again') { sortie.begin(plan()); what = from; }
+    if (what === 'again') { usedAuto = false; sortie.begin(plan()); what = from; }
     if (what === 'launcher' && plan()?.kind === 'glide') what = 'air';
     if (what === 'launcher') { flight.toLauncher(ON_RAIL); input.throttle = 0; from = what; }
     if (what === 'air') { const s = plan()?.start ?? IN_AIR; flight.toAir(sight.set(s.x, s.y, s.z), s.heading, 27, s.power); input.throttle = s.power; from = what; }
@@ -108,10 +110,20 @@ export async function startGame() {
   $('leave').onclick = () => act('title'); addEventListener('keydown', (e) => { if (hangar.on && e.code === 'Escape') { e.preventDefault(); act('title'); } });
   const pause = () => { if (!playing) return; const m = sortie.mission; write($('paused-text'), m ? `${m.plan.name}. ${m.label}.` : 'Free Flight.'); open(paused); };
   const launch = () => { if (playing && flight.phase === 'rail' && !launched) { launched = true; flight.launch(); input.launch(); sound.cue('launch'); } };
-  const turnHome = () => { if (playing && dead()) { say('Motor mati, jadi RTL tidak bisa dipakai.'); return; } if (playing && flight.phase === 'air' && link.pilot !== 'failsafe') { link.toggle(); noticed = 0; sound.cue('click'); if (link.pilot === 'player') say('Kendali kembali ke Anda.'); } };
+  const turnHome = () => { if (playing && dead()) { say('Motor mati, jadi RTL tidak bisa dipakai.'); return; } if (playing && flight.phase === 'air' && link.pilot !== 'failsafe') { if (link.pilot === 'auto') link.setAuto(false); link.toggle(); noticed = 0; sound.cue('click'); if (link.pilot === 'player') say('Kendali kembali ke Anda.'); } };
+  const setAuto = (on = true) => {
+    if (!playing) return;
+    if (dead()) { say('Motor mati, jadi AUTO tidak tersedia.'); return; }
+    if (link.pilot === 'failsafe') { say('Sinyal hilang. RTL selesai begitu sinyal pulih.'); return; }
+    if (!on) { link.setAuto(false); sound.cue('click'); say('Kendali kembali ke Anda.'); return; }
+    if (!autoPlan?.length) { say('Upload rencana misi dulu di Ground Station.'); return; }
+    if (flight.phase === 'rail' && !launched) { launched = true; flight.launch(); input.launch(); sound.cue('launch'); }
+    autopilot.start(autoPlan, flight, flight.phase === 'air');
+    link.setAuto(true); usedAuto = true; noticed = 0; sound.cue('click'); say('AUTO aktif mengikuti rencana misi.');
+  };
   const setMode = (assisted: boolean) => {
     if (!playing) return; if (link.pilot === 'failsafe') { say('Sinyal hilang. RTL selesai begitu sinyal pulih.'); return; }
-    if (link.pilot === 'rtl') link.toggle(); settings.assisted = assisted; apply(); saveSettings(settings); sound.cue('click'); say(assisted ? 'FBWA: sayap rata sendiri dan stall dicegah.' : 'Manual: stik mengatur laju putar, awas stall.');
+    if (link.pilot === 'rtl') link.toggle(); if (link.pilot === 'auto') link.setAuto(false); settings.assisted = assisted; apply(); saveSettings(settings); sound.cue('click'); say(assisted ? 'FBWA: sayap rata sendiri dan stall dicegah.' : 'Manual: stik mengatur laju putar, awas stall.');
   };
   const look = (to?: View) => { if (playing) { say(to ? views.show(to, flight.heading) : views.next(flight.heading)); apply(); } };
   const drop = () => { if (playing && sortie.drop()) sound.cue('doors'); };
@@ -123,10 +135,10 @@ export async function startGame() {
   sortie.onLand = (verdict, place) => { sound.cue('impact', Math.min(1, 40 / place.distanceTo(camera.position))); if (verdict) { judge(verdict); sound.cue(verdict.good ? 'tepat' : 'meleset'); } };
   sortie.onNews = ({ cue, say: text }) => { if (cue) sound.cue(cue); if (text) say(text); };
   sortie.onDone = (m) => {
-    record = progress.add(m); sortie.ghost = progress.ghost; if (m instanceof Glide) return; sound.cue('done');
-    if (m instanceof Delivery) say(record ? 'Misi selesai dengan rekor baru.' : 'Misi selesai.'); else { ending = 3; if (m instanceof Race || m instanceof Survey) judge({ title: timed(m.time), text: record ? 'Rekor baru' : m.label, good: true }); }
+    record = usedAuto ? false : progress.add(m); sortie.ghost = progress.ghost; if (m instanceof Glide) return; sound.cue('done');
+    if (m instanceof Delivery) say(usedAuto ? 'Misi selesai dengan AUTO, tanpa bintang dan rekor.' : record ? 'Misi selesai dengan rekor baru.' : 'Misi selesai.'); else { ending = 3; if (m instanceof Race || m instanceof Survey) judge({ title: timed(m.time), text: usedAuto ? 'AUTO, tanpa rekor' : record ? 'Rekor baru' : m.label, good: true }); }
   };
-  for (const [id, work] of [['pause', pause], ['launch', launch], ['rtl', turnHome], ['fbwa', () => setMode(true)], ['manual', () => setMode(false)], ['cam', () => look()], ['drop', drop], ['report', report], ['to-gimbal', () => look('gimbal')]] as const) $(id).onclick = (e) => { if (e.detail) $(id).blur(); work(); }; // after a click Space must launch or drop, not press the same button again
+  for (const [id, work] of [['pause', pause], ['launch', launch], ['rtl', turnHome], ['fbwa', () => setMode(true)], ['manual', () => setMode(false)], ['auto', () => setAuto(link.pilot !== 'auto')], ['cam', () => look()], ['drop', drop], ['report', report], ['to-gimbal', () => look('gimbal')]] as const) $(id).onclick = (e) => { if (e.detail) $(id).blur(); work(); }; // after a click Space must launch or drop, not press the same button again
   for (const type of ['click', 'keydown', 'pointerup']) addEventListener(type, () => sound.start());
   addEventListener('keydown', (e) => {
     if (!playing || e.repeat) return;
@@ -140,7 +152,7 @@ export async function startGame() {
   /** After a landing or a crash, and in the air at the end of a race, a survey or a search. */
   function showResult(ended: boolean) {
     const { mission } = sortie, done = !!mission?.done, { title, text, facts } = !ended ? { title: 'Mission Complete', text: '', facts: [] } : flight.crash ? crashed(flight.crash) : landed(flight.landing!, flight.position), points = mission?.facts() ?? [];
-    write($('result-title'), title); write($('result-text'), [done && record ? 'Rekor baru.' : '', mission?.summary() ?? '', text].filter(Boolean).join(' ')); $('won').replaceChildren(...(done ? [stars(mission!.result().stars)] : []));
+    write($('result-title'), title); write($('result-text'), [usedAuto ? 'Diterbangkan dengan AUTO, tanpa bintang dan rekor.' : done && record ? 'Rekor baru.' : '', mission?.summary() ?? '', text].filter(Boolean).join(' ')); $('won').replaceChildren(...(done && !usedAuto ? [stars(mission!.result().stars)] : []));
     // A delivery goes on after a crash; every other mission starts over.
     const again = ['again', 'Restart Mission'], menu = ['menu', 'Missions'], options = !ended ? [['resume', 'Resume'], again, menu] : done || (mission && !(mission instanceof Delivery)) ? [again, menu] : [['launcher', 'Launcher Start'], ['air', 'Air Start'], menu];
     $('choices').replaceChildren(...options.map(([what, name], i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.dataset.do = what; b.classList.toggle('primary', !i); b.autofocus = !i; return b; })); result.dataset.escape = options[0][0]; judged = 0; $('verdict').classList.remove('on');
@@ -154,7 +166,7 @@ export async function startGame() {
     for (const e of $('settings').querySelectorAll<HTMLInputElement>('input')) e.checked = e.name === 'mode' ? settings.assisted === (e.value === 'assisted') : settings[e.name as Switch];
   };
   for (const e of $('settings').querySelectorAll<HTMLInputElement>('input')) e.onchange = () => { if (e.name === 'mode') settings.assisted = e.value === 'assisted'; else settings[e.name as Switch] = e.checked; apply(); saveSettings(settings); };
-  const board = new Board(progress, (id) => { settings.mission = id; saveSettings(settings); sortie.ghost = progress.ghost; sortie.begin(plan()); offer(); draw(); });
+  const board = new Board(progress, (id) => { settings.mission = id; saveSettings(settings); usedAuto = false; sortie.ghost = progress.ghost; sortie.begin(plan()); offer(); draw(); });
   apply(); board.show(settings.mission); board.refresh(); sortie.ghost = progress.ghost; sortie.begin(plan());
   let touch = false;
   function setTouch(on: boolean) {
@@ -200,8 +212,10 @@ export async function startGame() {
     write($('wind').lastElementChild!, blows ? 'Wind N, 3 m/s' : 'No Wind');
     $('launch').hidden = flight.phase !== 'rail' || launched;
     const signal = Math.round(link.strength * 100); write($('signal'), String(signal)); $('gauges').classList.toggle('weak', link.strength < WEAK); write($('link'), link.strength < LOST ? 'NO LINK' : link.strength < WEAK ? 'LOW LINK' : 'LINK');
-    const home = link.pilot !== 'player'; for (const [id, on] of [['rtl', home], ['fbwa', !home && settings.assisted], ['manual', !home && !settings.assisted]] as const) $(id).setAttribute('aria-pressed', String(on));
+    const home = link.pilot === 'rtl' || link.pilot === 'failsafe', autoOn = link.pilot === 'auto';
+    for (const [id, on] of [['rtl', home], ['auto', autoOn], ['fbwa', !home && !autoOn && settings.assisted], ['manual', !home && !autoOn && !settings.assisted]] as const) $(id).setAttribute('aria-pressed', String(on));
     $<HTMLButtonElement>('rtl').disabled = flight.phase !== 'air' || dead();
+    $<HTMLButtonElement>('auto').disabled = !autoPlan?.length || dead() || link.pilot === 'failsafe';
 
     const { mission } = sortie, target = mission?.target, gimbal = views.id === 'gimbal', busy = !!mission && !mission.done && !(mission instanceof Delivery) && !dead(), flying = flight.phase === 'air', away = target ? Math.hypot(target.x - p.x, target.z - p.z) : 0, task = $('task'), way = (x: number, z: number) => (Math.atan2(x - p.x, p.z - z) - flight.heading) * 57.296;
     compass.update(flight.heading * 57.296 + NORTH, way(FIELD.x, FIELD.z), target ? way(target.x, target.z) : null);
@@ -231,7 +245,19 @@ export async function startGame() {
     const ms = now - before, dt = Math.min(0.1, ms / 1000); before = now; clock += dt;
     if (playing) {
       let controls = input.read(dt); noticed -= dt; judged -= dt; views.tiltBy(input.tilt * 0.9 * dt);
-      if (flight.phase === 'air') { if (link.update(dt, signalAt(flight.position, FIELD, groundHeight), controls) === 'returned') say('Kendali kembali ke Anda.'); if (link.pilot !== 'player') { controls = homeward(flight, FIELD); input.setThrottle(input.throttle + (controls.throttle - input.throttle) * Math.min(1, 3 * dt)); controls.throttle = input.throttle; } }
+      if (flight.phase === 'air') {
+        const changed = link.update(dt, signalAt(flight.position, FIELD, groundHeight), controls);
+        if (changed === 'returned') say(link.pilot === 'auto' ? 'Sinyal pulih. AUTO dilanjutkan.' : 'Kendali kembali ke Anda.');
+        if (link.pilot === 'auto') {
+          const step = autopilot.step(flight, sortie.bay.wait, sortie.ready);
+          controls = step.controls; input.setThrottle(input.throttle + (controls.throttle - input.throttle) * Math.min(1, 3 * dt)); controls.throttle = input.throttle;
+          if (step.drop && sortie.ready && sortie.drop()) sound.cue('doors');
+          if (step.status === 'done-rtl' || step.status === 'aborted-rtl') { link.setAuto(false); link.toggle(); if (step.notice) say(step.notice); }
+          else if (step.notice) say(step.notice);
+        } else if (link.pilot === 'rtl' || link.pilot === 'failsafe') {
+          controls = homeward(flight, FIELD); input.setThrottle(input.throttle + (controls.throttle - input.throttle) * Math.min(1, 3 * dt)); controls.throttle = input.throttle;
+        }
+      }
       if (dead()) { input.setThrottle(0); controls.throttle = 0; }
       flight.assisted = settings.assisted || link.pilot !== 'player';
       const part = flight.advance(dt, controls);
@@ -244,7 +270,7 @@ export async function startGame() {
       craft.setProp(prop, flight.power);
       craft.setTilt(THREE.MathUtils.clamp(views.tilt + Math.asin(sight.set(0, 0, -1).applyQuaternion(craft.root.quaternion).y), 0, TILT_MAX));
       views.update(dt, craft.root.position, craft.root.quaternion, flight.heading, flight.speed, flight.phase === 'rail' && !launched, floor);
-      sortie.update(dt, camera, views.onboard, views.tilt); readouts(); showLens();
+      sortie.update(dt, camera, views.onboard, views.tilt, link.pilot === 'auto'); readouts(); showLens();
       if (flight.phase !== was) { was = flight.phase; if (was === 'slide') sound.cue('belly'); if (was === 'crashed') sound.cue('crash'); }
       const lost = link.countdown > 0 || link.pilot === 'failsafe'; if (lost && !warned) sound.cue('alarm'); warned = lost;
       if ((flight.phase === 'stopped' || flight.phase === 'crashed') && (over += dt) > 0.8) showResult(true); else if (ending > 0 && (ending -= dt) <= 0) showResult(false);
@@ -263,6 +289,6 @@ export async function startGame() {
   showLauncher(); world.update(0, camera.position, ON_RAIL);
   await renderer.compileAsync(scene, camera);
   settle('title');
-  Object.assign(window, { espyro: { craft, hangar, flight, input, link, sortie, views, sound, progress, rays, renderer, scene, camera } }); // for the page test and for measuring
+  Object.assign(window, { espyro: { craft, hangar, flight, input, link, autopilot, sortie, views, sound, progress, rays, renderer, scene, camera, setAutoPlan: (p: AutoCommand[] | null) => { autoPlan = p; } } }); // for the page test and for measuring
   requestAnimationFrame((now) => { before = now; frame(now); });
 }
