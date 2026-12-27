@@ -1,7 +1,10 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Flight, RAIL, type Controls } from '../src/flight/flight';
-import { FIELD, TOUCHDOWN, gridHeight, gridX, gridZ, groundHeight } from '../src/world/terrain';
+import { readFileSync } from 'node:fs';
+import { FIELD, HALF, TOUCHDOWN, gridAt, gridHeight, groundHeight, isWater, setGround, wooded } from '../src/world/terrain';
+
+const file = readFileSync('public/map/ground.bin'); setGround(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
 
 const neutral: Controls = { roll: 0, pitch: 0, yaw: 0, throttle: 0.45 };
 const sky = { height: () => 0 }, land = { height: () => 5 }, KMH = 3.6, DEG = Math.PI / 180;
@@ -59,16 +62,17 @@ describe('launcher', () => {
   });
 });
 
-describe('landing on the island', () => {
-  const island = { height: groundHeight };
-  const approach = (o: Partial<{ away: number; x: number }> = {}) => { const f = new Flight(island), away = o.away ?? 450; f.toAir(new Vector3(o.x ?? 0, FIELD.height + away * TOUCHDOWN.slope, TOUCHDOWN.z + away), 0, 20, 0.2); return f; };
+describe('landing on the strip', () => {
+  const place = { height: groundHeight, water: isWater };
+  const approach = (o: Partial<{ away: number; x: number }> = {}) => { const f = new Flight(place), away = o.away ?? 450; f.toAir(new Vector3(o.x ?? 0, FIELD.height + away * TOUCHDOWN.slope, TOUCHDOWN.z + away), 0, 20, 0.2); return f; };
   it('lands on the strip from the glide path with the throttle closed and hands off', () => {
     const f = run(approach(), 60, { throttle: 0 });
     expect(f.phase).toBe('stopped'); expect(f.landing!.sink).toBeLessThan(2); expect(Math.abs(f.position.z - FIELD.z)).toBeLessThan(FIELD.length / 2); expect(f.landing!.slide).toBeLessThan(60);
     expect(f.position.y - FIELD.height).toBeCloseTo(0.11, 1);
   });
+  it('ends in the water of a pond', () => { const f = new Flight({ height: () => 5, water: () => true }); f.toAir(new Vector3(0, 9, 0), 0, 20, 0); expect(run(f, 20, { throttle: 0 }).crash).toBe('water'); });
   it('tells water, a wing first and a dive apart', () => {
-    const sea = new Flight(island); sea.toAir(new Vector3(0, 15, 1800), Math.PI, 20, 0); expect(run(sea, 30, { throttle: 0 }).crash).toBe('water');
+    const sea = new Flight(place); sea.toAir(new Vector3(4300, 15, -3300), 0.7, 20, 0); expect(run(sea, 30, { throttle: 0 }).crash).toBe('water');
     const wing = new Flight(land); wing.assisted = false; wing.toAir(new Vector3(0, 11, 0), 0, 22, 0.4); expect(run(wing, 6, { roll: 0.35 }).crash).toBe('bank');
     const dive = new Flight(land); dive.assisted = false; dive.toAir(new Vector3(0, 65, 0), 0, 22, 0.4); run(dive, 0.7, { pitch: -1 }); expect(run(dive, 8).crash).toBe('nose');
   });
@@ -81,11 +85,11 @@ describe('time', () => {
   });
 });
 
-describe('island', () => {
-  it('has a level airfield, a ridge, and sea all around', () => {
-    for (let z = -125; z <= 125; z += 25) for (const x of [-30, 0, 30]) expect(groundHeight(x, FIELD.z + z)).toBeCloseTo(FIELD.height, 3);
-    let top = 0; for (let j = 0; j <= 160; j++) for (let i = 0; i <= 200; i++) { const h = gridHeight(i, j); top = Math.max(top, h); if (!i || !j || i === 200 || j === 160) expect(h).toBeLessThan(-10); }
-    expect(top).toBeGreaterThan(220); expect(top).toBeLessThan(380);
+describe('map of Raci', () => {
+  it('has a level airfield, land around it and the strait in the north-east', () => {
+    for (let z = -100; z <= 100; z += 25) for (const x of [-50, 0, 50]) expect(groundHeight(x, FIELD.z + z)).toBeCloseTo(FIELD.height, 1);
+    expect(groundHeight(HALF - 100, -HALF + 100)).toBeLessThan(0); expect(isWater(HALF - 100, -HALF + 100)).toBe(true);
+    let top = 0; for (let i = 0; i < 201 * 201; i++) top = Math.max(top, gridHeight(i % 201, Math.floor(i / 201))); expect(top).toBeGreaterThan(40); expect(top).toBeLessThan(80);
   });
-  it('reads the same height as the grid it draws', () => { expect(groundHeight(gridX(80), gridZ(70))).toBeCloseTo(gridHeight(80, 70), 3); });
+  it('reads the same height as the grid it draws, and stays defined outside', () => { expect(groundHeight(gridAt(80), gridAt(70))).toBeCloseTo(gridHeight(80, 70), 3); expect(groundHeight(9000, 9000)).toBeGreaterThan(0); expect(wooded(9000, 0)).toBe(0); });
 });

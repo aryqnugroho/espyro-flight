@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0a1e33">
-  <meta name="description" content="Terbangkan PRIGATEIR, UAV sayap tetap tim ESPYRO, di atas pulau pesisir.">
+  <meta name="description" content="Terbangkan PRIGATEIR, UAV sayap tetap tim ESPYRO, dari lapangan latihan di Raci, Pasuruan.">
   <title>ESPYRO Flight</title>
   <link rel="icon" href="/brand/nav-mark.png">
 </head>
@@ -32,11 +32,12 @@
     <dialog id="menu" aria-labelledby="menu-title" data-escape="launcher">
       <img src="/brand/nav-word-navy.png" width="132" height="34" alt="ESPYRO">
       <h1 id="menu-title">Terbangkan PRIGATEIR</h1>
-      <p>Lontarkan dari launcher, jelajahi pulau, lalu daratkan dengan perut di landasan rumput.</p>
+      <p>Lontarkan dari launcher di lapangan Raci, terbang di atas Pasuruan, lalu daratkan dengan perut di landasan.</p>
       <button class="primary" type="button" data-do="launcher" autofocus>Terbang dari launcher</button>
       <button type="button" data-do="air">Mulai di udara</button>
       <div class="controls"></div>
       <a href="/hangar.html">Lihat pesawat di hangar</a>
+      <small>Peta: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, Overture Maps, Copernicus Sentinel-2 2026, SRTM</small>
     </dialog>
 
     <dialog id="paused" aria-labelledby="paused-title" data-escape="resume">
@@ -65,7 +66,7 @@
       <button type="button" data-do="air">Lanjut di udara</button>
     </dialog>
 
-    <p id="status" role="status">Memuat pulau dan pesawat…</p>
+    <p id="status" role="status">Memuat peta dan pesawat…</p>
   </main>
   <script type="module" src="/src/game/main.ts"></script>
 </body>

@@ -39,7 +39,8 @@ dialog img { width: 132px; height: auto; margin-bottom: 4px; }
 h1 { font-size: 26px; }
 dialog h2 { font-size: 22px; }
 dialog p { color: var(--body); margin-bottom: 4px; text-wrap: pretty; }
-dialog a { display: flex; align-items: center; min-height: 44px; margin-bottom: -12px; }
+dialog > a { display: flex; align-items: center; min-height: 44px; margin-bottom: -12px; }
+dialog > small { margin-top: 8px; color: var(--muted); font-size: 12px; } dialog > small a { color: inherit; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .pair button { padding: 0 8px; }
 fieldset { border: 0; padding: 0; min-width: 0; }

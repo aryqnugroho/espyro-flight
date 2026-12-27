@@ -4,16 +4,16 @@ import { HOUSING } from '../aircraft/gimbal';
 import { Flight } from '../flight/flight';
 import { Input } from '../input/input';
 import { Quality } from '../quality';
-import { ON_RAIL, buildAirfield, hitsBuilding, whiteLamps } from '../world/airfield';
-import { FIELD, groundHeight } from '../world/terrain';
-import { buildWorld } from '../world/world';
+import { ON_RAIL, blockedAtField, buildAirfield, whiteLamps } from '../world/airfield';
+import { FIELD, groundHeight, isWater, setGround } from '../world/terrain';
+import { buildWorld, type MapFiles } from '../world/world';
 import { Chase } from './chase';
 import { crashed, distance, hint, landed, whole } from './hints';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const write = (e: Element, text: string) => { if (e.textContent !== text) e.textContent = text; };
-/** Over the sea in line with the strip: the island ahead and a landing within reach. */
-const IN_AIR = new THREE.Vector3(0, 112, 1930);
+/** Over the fields in line with the strip, with a landing within reach. */
+const IN_AIR = new THREE.Vector3(0, 112, 880);
 const KEYS = [['Naik, turun', 'S, W'], ['Belok', 'A, D'], ['Yaw', 'Q, E'], ['Gas', 'Shift, Z'], ['Jeda', 'Esc']], THUMBS = [['Naik, turun, belok', 'Stik kiri'], ['Gas', 'Slider kanan']];
 
 const STORE = 'espyro-flight', DEFAULTS = { assisted: true, guide: true, invert: false };
@@ -25,16 +25,23 @@ function loadSettings() {
 }
 const saveSettings = (s: typeof DEFAULTS) => { try { localStorage.setItem(STORE, JSON.stringify(s)); } catch { /* private mode: the choice lasts until the page closes */ } };
 
+async function loadMap(small: boolean): Promise<MapFiles> {
+  const at = `${import.meta.env.BASE_URL}map/`, get = async (name: string) => { const r = await fetch(at + name); if (!r.ok) throw new Error(`${name}: ${r.status}`); return r; };
+  const [picture, ground, buildings, features] = await Promise.all([new THREE.TextureLoader().loadAsync(`${at}ground${small ? '-s' : ''}.webp`), get('ground.bin').then((r) => r.arrayBuffer()), get('buildings.bin').then((r) => r.arrayBuffer()), get('features.json').then((r) => r.json())]);
+  picture.colorSpace = THREE.SRGBColorSpace; picture.anisotropy = 4; setGround(ground);
+  return { ground: picture, buildings: new Int16Array(buildings), features };
+}
+
 export async function startGame() {
-  const canvas = $<HTMLCanvasElement>('view'), renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const canvas = $<HTMLCanvasElement>('view'), renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
   const small = Math.min(innerWidth, innerHeight) < 600 || renderer.capabilities.maxTextureSize < 4096;
   renderer.toneMapping = THREE.NeutralToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-  const world = buildWorld(renderer, small), { scene } = world, camera = new THREE.PerspectiveCamera(56, 1, 0.4, 12000);
+  const world = buildWorld(renderer, small, await loadMap(small)), { scene } = world, camera = new THREE.PerspectiveCamera(56, 1, 0.4, 12000);
   camera.layers.enable(HOUSING); world.sun.shadow.camera.layers.enable(HOUSING);
   const [craft, field] = await Promise.all([loadAircraft(small), buildAirfield(renderer)]);
   scene.add(craft.root, field.group);
 
-  const flight = new Flight({ height: groundHeight, blocked: (p) => hitsBuilding(p) || world.hitsTree(p) }), input = new Input($('zone'), $('stick'), $('gas'));
+  const flight = new Flight({ height: groundHeight, water: isWater, blocked: (p) => blockedAtField(p) || world.blocked(p) }), input = new Input($('zone'), $('stick'), $('gas'));
   const still = matchMedia('(prefers-reduced-motion: reduce)'), chase = new Chase(camera, () => still.matches), quality = new Quality(), settings = loadSettings();
   const floor = (x: number, z: number) => Math.max(0, groundHeight(x, z));
   let playing = false, launched = false, airborne = 0, over = 0, prop = Math.PI / 2, clock = 0;
@@ -93,11 +100,11 @@ export async function startGame() {
   };
   new ResizeObserver(resize).observe(canvas.parentElement!); resize();
 
-  /** Behind the start menu: the aircraft on its launcher, seen from the side with room for the panel. */
+  /** Behind the start menu: the aircraft on its launcher with the pit and its trees, and room for the panel. */
   function showLauncher() {
-    const a = still.matches ? 0 : Math.sin(clock * 0.12) * 0.16, wide = camera.aspect > 1;
-    camera.up.set(0, 1, 0); camera.fov = wide ? 42 : 58; camera.position.set(ON_RAIL.x + 4.6 * Math.cos(0.75 + a), ON_RAIL.y + 1.05, ON_RAIL.z + 4.6 * Math.sin(0.75 + a));
-    camera.lookAt(ON_RAIL.x - (wide ? 1.2 : 0), ON_RAIL.y + (wide ? 0.1 : -1.1), ON_RAIL.z - (wide ? -0.5 : 0)); camera.updateProjectionMatrix();
+    const a = 2.5 + (still.matches ? 0 : Math.sin(clock * 0.12) * 0.12), wide = camera.aspect > 1, side = wide ? 1.3 : 0, r = 4.9;
+    camera.up.set(0, 1, 0); camera.fov = wide ? 42 : 58; camera.position.set(ON_RAIL.x + r * Math.cos(a), ON_RAIL.y + 1, ON_RAIL.z + r * Math.sin(a));
+    camera.lookAt(ON_RAIL.x - side * Math.sin(a), ON_RAIL.y + (wide ? 0.35 : -1.1), ON_RAIL.z + side * Math.cos(a)); camera.updateProjectionMatrix();
   }
 
   function readouts() {

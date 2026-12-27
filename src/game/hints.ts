@@ -21,14 +21,14 @@ export function hint(f: Flight, airborne: number, launched: boolean, touch: bool
     if (white < 2) return 'Terlalu rendah. Naik sampai dua lampu putih.';
     return 'Jalur pas. Ikuti bingkai kuning ke landasan.';
   }
-  if (Math.hypot(f.position.x, f.position.z) > 2600) return 'Pulau sudah jauh. Panah di atas menunjuk ke landasan.';
+  if (Math.hypot(f.position.x, f.position.z) > 3000) return 'Lapangan sudah jauh. Panah di atas menunjuk ke landasan.';
   return '';
 }
 
 export interface Verdict { title: string; text: string; facts: [string, string][] }
 const FAILED: Record<Crash, [string, string]> = {
-  water: ['Tercebur ke laut', 'Jaga ketinggian di atas air, dan tambah gas sebelum pesawat turun.'],
-  hard: ['Turun terlalu keras', 'Tarik hidung naik sedikit tepat sebelum menyentuh rumput.'],
+  water: ['Tercebur ke air', 'Jaga ketinggian di atas air, dan tambah gas sebelum pesawat turun.'],
+  hard: ['Turun terlalu keras', 'Tarik hidung naik sedikit tepat sebelum menyentuh landasan.'],
   bank: ['Sayap menyentuh lebih dulu', 'Ratakan sayap sebelum pesawat dekat dengan tanah.'],
   nose: ['Menukik ke tanah', 'Angkat hidung lebih awal, dan jaga kecepatan saat berbelok.'],
   fast: ['Terlalu cepat', 'Tutup gas lebih awal. Kecepatan yang nyaman untuk mendarat sekitar 65 km/jam.'],
@@ -42,7 +42,7 @@ export function landed(l: Landing, end: Vector3): Verdict {
   const title = !on ? 'Mendarat di luar landasan' : soft && level && aside < 3 && stayed ? 'Mendarat mulus' : 'Mendarat di landasan';
   const text = !on ? 'Pesawat selamat. Coba luruskan dengan garis tengah sejak jauh.'
     : !stayed ? 'Pesawat meluncur keluar landasan. Datang lebih lurus atau lebih pelan.'
-    : !soft ? 'Turunnya agak keras. Tarik hidung naik sedikit di atas rumput.'
+    : !soft ? 'Turunnya agak keras. Tarik hidung naik sedikit di atas landasan.'
     : !level ? 'Sayap masih miring saat menyentuh. Ratakan lebih awal.'
     : aside >= 3 ? 'Turunnya halus. Berikutnya, incar garis tengah.' : 'Halus, rata, dan dekat garis tengah.';
   const facts: [string, string][] = [['Laju turun', `${tenth(l.sink)} m/dtk`], ['Kemiringan sayap', `${whole(Math.abs(l.bank) * 57.3)}°`], ['Kecepatan sentuh', `${whole(l.speed * 3.6)} km/jam`]];

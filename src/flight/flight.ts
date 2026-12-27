@@ -22,7 +22,7 @@ const REST_PITCH = -0.093, REST_HEIGHT = 0.11, FRICTION = 0.36;
 export interface Controls extends Stick { throttle: number }
 export type Phase = 'rail' | 'air' | 'slide' | 'stopped' | 'crashed';
 export type Crash = 'water' | 'hard' | 'bank' | 'nose' | 'fast' | 'obstacle';
-export interface Ground { height(x: number, z: number): number; blocked?(p: Vector3): boolean }
+export interface Ground { height(x: number, z: number): number; water?(x: number, z: number): boolean; blocked?(p: Vector3): boolean }
 export interface Landing { sink: number; bank: number; speed: number; x: number; z: number; slide: number }
 
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
@@ -164,13 +164,14 @@ export class Flight {
     const foot = this.v;
     if (!FEET.some((f) => { foot.copy(f).applyQuaternion(this.attitude).add(this.position); return foot.y < Math.max(0, this.ground.height(foot.x, foot.z)); })) return;
     const { x, z } = this.position, sink = -this.velocity.dot(this.normal(x, z)), flat = Math.hypot(this.velocity.x, this.velocity.z), pitch = Math.asin(unit(this.nose.set(0, 0, -1).applyQuaternion(this.attitude).y));
-    if (this.ground.height(x, z) < 0.1) this.fail('water');
+    if (this.wet(x, z)) this.fail('water');
     else if (Math.abs(this.bank) > 0.6) this.fail('bank');
     else if (pitch < -0.35) this.fail('nose');
     else if (sink > 3.2) this.fail('hard');
     else if (flat > 32) this.fail('fast');
     else { this.landing = { sink: Math.max(0, sink), bank: this.bank, speed: flat, x, z, slide: 0 }; this.phase = 'slide'; }
   }
+  private wet(x: number, z: number) { return this.ground.height(x, z) < 0.1 || !!this.ground.water?.(x, z); }
   private fail(why: Crash) { this.crash = why; this.phase = 'crashed'; this.velocity.set(0, 0, 0); this.position.y = Math.max(this.position.y, Math.max(0, this.ground.height(this.position.x, this.position.z)) + REST_HEIGHT); }
 
   private normal(x: number, z: number) {
@@ -178,11 +179,11 @@ export class Flight {
     return this.up.set(h(x - e, z) - h(x + e, z), 2 * e, h(x, z - e) - h(x, z + e)).normalize();
   }
 
-  /** On its belly: the grass slows it down, the rudder still turns it a little. */
+  /** On its belly: the ground slows it down, the rudder still turns it a little. */
   private slide(c: Controls) {
     const speed = Math.max(0, Math.hypot(this.velocity.x, this.velocity.z) - FRICTION * G * STEP), heading = this.heading + c.yaw * 0.5 * Math.min(1, speed / 12) * STEP;
     const { x, z } = this.position, ground = this.ground.height(x, z);
-    if (ground < 0.1) { this.fail('water'); return; }
+    if (this.wet(x, z)) { this.fail('water'); return; }
     if (this.ground.blocked?.(this.position)) { this.fail('obstacle'); return; }
     this.velocity.set(Math.sin(heading) * speed, 0, -Math.cos(heading) * speed); this.position.addScaledVector(this.velocity, STEP); this.landing!.slide += speed * STEP;
     this.position.y += (ground + REST_HEIGHT - this.position.y) * 0.12;

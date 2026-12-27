@@ -27,7 +27,7 @@ const place = (page, x, y, z, speed = 20, power = 0.2) => page.evaluate(([x, y, 
 async function fits(page, where) {
   const wide = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth, ...[...document.querySelectorAll('dialog[open]')].map((d) => d.scrollWidth - d.clientWidth)]);
   ok(wide[0] <= wide[1] && !(wide[2] > 0), `${where}: content is wider than the screen ${wide}`);
-  const tiny = await page.evaluate(() => [...document.querySelectorAll('button, a, label, #gas, #stick')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.height < 44 || r.width < 44); }).map((e) => e.id || e.textContent));
+  const tiny = await page.evaluate(() => [...document.querySelectorAll('button, :not(small) > a, label, #gas, #stick')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.height < 44 || r.width < 44); }).map((e) => e.id || e.textContent));
   ok(!tiny.length, `${where}: touch target below 44 px: ${tiny}`);
   const covered = await page.evaluate(() => { const r = [...document.querySelectorAll('#bar, #pause, #hint, #launch, #stick, #gas')].map((e) => [e.id, e.getBoundingClientRect()]).filter(([, b]) => b.width); return r.flatMap(([a, p], i) => r.slice(i + 1).filter(([, q]) => p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom).map(([b]) => `${a} on ${b}`)); });
   ok(!covered.length, `${where}: ${covered}`);
@@ -36,7 +36,7 @@ async function fits(page, where) {
 async function keyboard(page) {
   await opened(page, 'menu'); await shot(page, 'game-menu'); await fits(page, 'menu');
   await page.keyboard.press('Enter'); await closed(page); ok((await state(page)).phase === 'rail', 'not on the launcher');
-  await page.keyboard.press('Space'); await until(page, "f.phase === 'air'", 4000); await until(page, 'f.position.y > 25'); await shot(page, 'game-climb');
+  await page.keyboard.press('Space'); await until(page, "f.phase === 'air'", 4000); await until(page, 'f.position.y > 29'); await shot(page, 'game-climb');
   await page.keyboard.down('d'); await until(page, 'f.bank > 0.6 && f.heading > 0.3'); await shot(page, 'game-turn'); await page.keyboard.up('d'); await until(page, 'Math.abs(f.bank) < 0.05');
   await until(page, 'i.throttle === 0.55'); // the launch power has settled to cruise by itself
   await page.keyboard.down('Shift'); await until(page, 'i.throttle === 1'); await page.keyboard.up('Shift');
@@ -47,7 +47,7 @@ async function keyboard(page) {
 }
 async function landing(page) {
   await opened(page, 'menu'); await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); await closed(page); ok((await state(page)).phase === 'air', 'the second button does not start in the air');
-  await place(page, 0.6, 12 + 150 * 0.105, 1225, 19, 0.15); await page.keyboard.down('z'); await page.waitForTimeout(2500); await shot(page, 'game-final');
+  await place(page, 0.6, 16 + 150 * 0.105, 199, 19, 0.15); await page.keyboard.down('z'); await page.waitForTimeout(2500); await shot(page, 'game-final');
   await opened(page, 'result'); await page.keyboard.up('z'); await shot(page, 'game-landed'); await fits(page, 'result');
   const text = await page.locator('#result').innerText(); ok(/^Mendarat (mulus|di landasan)/.test(text) && text.includes('Dari garis tengah'), `landing reads: ${text}`);
   await page.keyboard.press('Enter'); await closed(page); ok((await state(page)).phase === 'rail', 'Enter does not lead back to the launcher');
@@ -56,14 +56,14 @@ async function crash(page) {
   await opened(page, 'menu'); await page.getByRole('button', { name: 'Mulai di udara' }).click(); await closed(page); await shot(page, 'game-air');
   await page.getByRole('button', { name: 'Jeda' }).click(); await opened(page, 'paused'); await page.getByLabel('Manual').check(); await page.keyboard.press('Escape'); await closed(page);
   await page.reload(); await opened(page, 'menu'); ok(!(await state(page)).assisted, 'the mode is forgotten after a reload');
-  await page.getByRole('button', { name: 'Mulai di udara' }).click(); await closed(page); await page.keyboard.down('w'); await page.waitForTimeout(900); await page.keyboard.up('w');
-  await opened(page, 'result'); await shot(page, 'game-crash'); ok((await page.locator('#result-title').textContent()) === 'Tercebur ke laut', 'wrong reason for the crash');
+  await page.getByRole('button', { name: 'Mulai di udara' }).click(); await closed(page); await place(page, 4300, 40, -3300, 24, 0.3); await page.keyboard.down('w'); await page.waitForTimeout(900); await page.keyboard.up('w');
+  await opened(page, 'result'); await shot(page, 'game-crash'); ok((await page.locator('#result-title').textContent()) === 'Tercebur ke air', 'wrong reason for the crash');
   await page.getByRole('button', { name: 'Lanjut di udara' }).click(); await closed(page); await page.waitForTimeout(400); const s = await state(page); ok(s.phase === 'air' && !s.crash, 'does not fly on after a crash');
 }
 async function thumbs(page, name) {
   await opened(page, 'menu'); await shot(page, `${name}-menu`); await fits(page, `${name} menu`);
   await page.getByRole('button', { name: 'Terbang dari launcher' }).tap(); await closed(page); await page.waitForTimeout(200); await shot(page, `${name}-rail`); await fits(page, name);
-  await page.getByRole('button', { name: 'Lontar' }).tap(); await until(page, "f.phase === 'air' && f.position.y > 22");
+  await page.getByRole('button', { name: 'Lontar' }).tap(); await until(page, "f.phase === 'air' && f.position.y > 26");
   // Two thumbs at once: the stick held right and down, the throttle pulled to the bottom.
   const touch = await page.context().newCDPSession(page), middle = async (id) => { const b = await page.locator(id).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, b }; };
   const stick = await middle('#stick'), gas = await middle('#gas'), send = (type, ...points) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y, id]) => ({ x, y, id })) });

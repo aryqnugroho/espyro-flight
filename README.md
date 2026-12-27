@@ -2,7 +2,7 @@
 
 Game terbang UAV di browser dengan PRIGATEIR sebagai pesawat pemain. Proyek ini berdiri sendiri. Model, livery, dan tema berasal dari ESPYRO Base.
 
-**Status:** tahap 1 dari 4. Pesawat bisa dilontarkan, diterbangkan di atas pulau, dan didaratkan dengan perut. Halaman hangar dari tahap 0 tetap ada. Angin, batas alami, RSSI, dan RTL menyusul di tahap 2, misi dan suara di tahap 3.
+**Status:** tahap 1 dari 4, dengan peta lapangan latihan tim di Raci, Pasuruan. Pesawat bisa dilontarkan, diterbangkan, dan didaratkan dengan perut di landasan beton. Angin, batas alami, RSSI, dan RTL menyusul di tahap 2, misi dan suara di tahap 3.
 
 ## Menjalankan
 
@@ -17,6 +17,7 @@ pnpm dev        # game di http://localhost:5173, hangar di /hangar.html, alamat 
 | `pnpm test` | Uji model terbang, pendaratan, petunjuk, campuran kendali, dan model pesawat |
 | `pnpm test:page` | Terbangkan game dan uji hangar di browser sungguhan, jalankan `pnpm build` dulu |
 | `pnpm bake` | Buat ulang model dan livery dari ESPYRO Base di `../ESPYRO-BASE` |
+| `python scripts/bake-map.py map-data` | Buat ulang peta. Bahannya ada di `map-data/`, tidak ikut Git, dan dijelaskan di awal skrip |
 
 ## Kendali terbang
 
@@ -29,7 +30,7 @@ pnpm dev        # game di http://localhost:5173, hangar di /hangar.html, alamat 
 | Gas naik, turun | Shift atau X, Z | Slider kanan |
 | Jeda dan pengaturan | Esc | Tombol jeda |
 
-Mode Bantu meratakan sayap sendiri dan mencegah stall. Mode Manual, arah pitch terbalik, dan bingkai jalur turun ada di layar jeda. Lampu di kanan landasan adalah PAPI: dua putih dan dua merah berarti jalur turunnya pas, lebih banyak putih berarti terlalu tinggi.
+Mode Bantu meratakan sayap sendiri dan mencegah stall. Mode Manual, arah pitch terbalik, dan bingkai jalur turun ada di layar jeda. Lampu di kiri landasan adalah PAPI: dua putih dan dua merah berarti jalur turunnya pas, lebih banyak putih berarti terlalu tinggi.
 
 ## Kendali di hangar
 
@@ -38,6 +39,22 @@ Mode Bantu meratakan sayap sendiri dan mencegah stall. Mode Manual, arah pitch t
 | Hidung naik, turun | S, W | Stik ke bawah, ke atas |
 | Miring kiri, kanan | A, D | Stik ke samping |
 | Yaw kiri, kanan | Q, E | Slider Yaw |
+
+## Peta
+
+Peta mencakup 9,6 x 9,6 km di sekitar landasan dan dibuat dari data terbuka:
+
+| Data | Sumber |
+| :--- | :--- |
+| Warna tanah, pohon, tambak | Copernicus Sentinel-2, 24 April 2026 dan tiga citra musim kemarau 2026 |
+| Jalan dan rel | © OpenStreetMap contributors, ODbL |
+| Denah bangunan | Overture Maps (OpenStreetMap, Microsoft, Google), ODbL |
+| Ketinggian dan siluet gunung | SRTM lewat Terrain Tiles |
+
+- Landasan diukur dari citra: sekitar 148 x 10 m, arah 11° dari utara. Seluruh peta diputar supaya landasan sejajar dengan sumbu z.
+- Letak 12 pohon pit, tanah terbuka, dan jalan setapak dijiplak dari gambar pemilik.
+- Tinggi bangunan, bentuk atap, petak ladang, dan isi tenda adalah perkiraan. Beberapa atap besar yang tidak ada di data dibaca dari citra.
+- Lapangan ini berada di kawasan TNI AU. Mintalah izin pengelola sebelum game dipublikasikan.
 
 ## Yang perlu diketahui tentang model
 
