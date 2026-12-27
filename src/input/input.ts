@@ -8,13 +8,16 @@ const curve = (x: number) => clamp(x) * (0.45 + 0.55 * clamp(x) ** 2);
 
 /** Keyboard and touch in one stick. Back (S, or the thumb pulled down) lifts the nose unless `invert` is set. */
 export class Input {
-  throttle = 0; invert = false;
+  throttle = 0; invert = false; muted = false;
   /** Set by the launch: full power for the climb, then cruise, until the player moves the throttle. */
   private automatic = 0;
   private keys = new Set<string>(); private held = { roll: 0, pitch: 0, yaw: 0 }; private thumb = { x: 0, y: 0 };
 
   constructor(zone: HTMLElement, stick: HTMLElement, gas: HTMLElement) {
-    addEventListener('keydown', (e) => { if (!e.ctrlKey && !e.metaKey && !e.altKey) this.keys.add(e.code); });
+    addEventListener('keydown', (e) => {
+      if (this.muted || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return;
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) this.keys.add(e.code);
+    });
     addEventListener('keyup', (e) => this.keys.delete(e.code)); addEventListener('blur', () => this.release());
 
     // The stick starts wherever the thumb lands.

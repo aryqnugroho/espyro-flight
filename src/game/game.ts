@@ -19,6 +19,7 @@ import { Rays } from '../world/rays';
 import { buildWorld, type MapFiles } from '../world/world';
 import { Board, stars } from './board';
 import { Compass } from './compass';
+import { Gcs } from './gcs';
 import { Hangar } from './hangar';
 import { advice, crashed, distance, hint, landed, whole } from './hints';
 import { drawPlan } from './plan-map';
@@ -32,7 +33,7 @@ const write = (e: Element, text: string) => { if (e.textContent !== text) e.text
 /** Free flight begins where the first mission does: over the fields in line with the strip. */
 const IN_AIR: Start = PLANS[0].start;
 /** What the hands do; names of keys stand in brackets. The first ones are also shown before the launch. */
-const KEYS = [['Roll', '[A] [D]'], ['Pitch Up, Down', '[S] [W]'], ['Throttle Up, Down', '[Shift] [Z]'], ['Gimbal Camera', '[G]'], ['Drop Payload, Report', '[Space] [T]'], ['Yaw', '[Q] [E]'], ['FPV Camera', '[V]'], ['Next Camera', '[C]'], ['Gimbal Tilt', '[R] [F]'], ['FBWA, Manual', '[M]'], ['RTL', '[H]'], ['Pause', '[Esc]']], FIRST = 5, THUMBS = [['Pitch, Roll', 'Stik kiri'], ['Throttle', 'Slider kanan'], ['Gimbal Tilt', 'Seret sisi kanan'], ['Mode, Camera', 'Tombol di atas']];
+const KEYS = [['Roll', '[A] [D]'], ['Pitch Up, Down', '[S] [W]'], ['Throttle Up, Down', '[Shift] [Z]'], ['Gimbal Camera', '[G]'], ['Drop Payload, Report', '[Space] [T]'], ['Yaw', '[Q] [E]'], ['FPV Camera', '[V]'], ['Next Camera', '[C]'], ['Gimbal Tilt', '[R] [F]'], ['FBWA, Manual', '[M]'], ['RTL', '[H]'], ['Ground Station', '[L]'], ['Pause', '[Esc]']], FIRST = 5, THUMBS = [['Pitch, Roll', 'Stik kiri'], ['Throttle', 'Slider kanan'], ['Gimbal Tilt', 'Seret sisi kanan'], ['Mode, Camera', 'Tombol di atas']];
 /** Text with every [key] drawn as a key. */
 const keyed = (text: string) => text.split(/\[(.+?)\]/).map((t, i) => { if (!(i % 2)) return t; const k = document.createElement('kbd'); k.textContent = t; return k; });
 const table = (rows: string[][]) => rows.flatMap(([what, how]) => { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = what; dd.append(...keyed(how)); return [dt, dd]; });
@@ -61,7 +62,7 @@ export async function startGame() {
   const title = new Title(scene, craft, $('sign'), () => still.matches), hangar = new Hangar(scene, canvas, craft, input, () => still.matches, (cue) => sound.cue(cue));
   const floor = (x: number, z: number) => Math.max(0, groundHeight(x, z));
   let playing = false, launched = false, airborne = 0, over = 0, prop = Math.PI / 2, clock = 0, notice = '', noticed = 0, judged = 0, was = flight.phase, warned = false, from: 'launcher' | 'air' = 'launcher', ending = 0, record = false;
-  let autoPlan: AutoCommand[] | null = null, usedAuto = false;
+  let autoPlan: AutoCommand[] | null = null, usedAuto = false, gcsAssist = false, gcsFromMenu = false;
   const say = (text: string) => { notice = text; noticed = 2.5; };
   const judge = (v: Verdict) => { const e = $('verdict'); write(e.firstElementChild!, v.title); write(e.lastElementChild!, v.text); e.classList.toggle('good', v.good); e.classList.add('on'); judged = 3; };
 
@@ -91,6 +92,7 @@ export async function startGame() {
     roofed(to === 'hangar'); frameUp();
   }
   function act(what: string) {
+    if (what === 'gcs') { openGcs('plan', true); return; }
     if (what === 'title' || what === 'hangar') { sweep(() => settle(what as 'title' | 'hangar')); return; } if (what === 'menu') { if (place) sweep(() => settle('missions')); else settle('missions'); return; }
     place = null; title.show(false); camera.clearViewOffset(); roofed(false);
     if (what === 'again') { usedAuto = false; sortie.begin(plan()); what = from; }
@@ -140,8 +142,55 @@ export async function startGame() {
   };
   for (const [id, work] of [['pause', pause], ['launch', launch], ['rtl', turnHome], ['fbwa', () => setMode(true)], ['manual', () => setMode(false)], ['auto', () => setAuto(link.pilot !== 'auto')], ['cam', () => look()], ['drop', drop], ['report', report], ['to-gimbal', () => look('gimbal')]] as const) $(id).onclick = (e) => { if (e.detail) $(id).blur(); work(); }; // after a click Space must launch or drop, not press the same button again
   for (const type of ['click', 'keydown', 'pointerup']) addEventListener(type, () => sound.start());
+  const openGcs = (tab: 'plan' | 'fly', fromMenu = false) => {
+    if (gcs.open) return;
+    gcsFromMenu = fromMenu;
+    sweep(() => {
+      if (!fromMenu && playing && !settings.assisted && link.pilot === 'player') gcsAssist = true; // G5: keep aircraft level without changing saved mode
+      input.muted = true; input.release();
+      gcs.setLocked(link.pilot === 'auto');
+      gcs.show(tab);
+      if (tab === 'plan') gcs.drawPlanMap();
+    });
+  };
+  const closeGcs = () => {
+    if (!gcs.open) return;
+    sweep(() => {
+      gcs.hide(); gcsAssist = false; input.muted = false;
+      if (gcsFromMenu) { gcsFromMenu = false; settle('missions'); }
+      else { (document.activeElement as HTMLElement | null)?.blur(); $('hud').hidden = false; }
+    });
+  };
+  const gcs = new Gcs(picture, {
+    getMission: plan,
+    onUpload: (uploaded) => { autoPlan = uploaded.map((c) => ({ ...c })); },
+    onClose: closeGcs,
+    onTabChange: () => {},
+    onAutoTakeoff: () => {
+      if (!autoPlan?.length || dead()) return;
+      gcsFromMenu = false; gcs.hide(); gcsAssist = false; input.muted = false;
+      place = null; title.show(false); camera.clearViewOffset(); roofed(false);
+      flight.toLauncher(ON_RAIL); input.throttle = 0; from = 'launcher';
+      launched = warned = false; airborne = over = noticed = judged = ending = 0; was = flight.phase;
+      sortie.reset(); link.reset(); views.snap(flight.attitude, flight.heading); views.show('chase', flight.heading);
+      $('hud').hidden = false; playing = true;
+      setAuto(true);
+    },
+    onAuto: () => setAuto(link.pilot !== 'auto'),
+    onRtl: () => turnHome(),
+    onReport: () => report(),
+    onDrop: () => drop(),
+  });
+  $('gcs-btn').onclick = (e) => { if (e.detail) $('gcs-btn').blur(); openGcs('fly', false); };
   addEventListener('keydown', (e) => {
-    if (!playing || e.repeat) return;
+    if (e.repeat) return;
+    if (gcs.open) {
+      if (e.code === 'Escape') { e.preventDefault(); closeGcs(); }
+      else if (e.code === 'KeyL' && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement)) { e.preventDefault(); closeGcs(); }
+      return;
+    }
+    if (!playing) return;
+    if (e.code === 'KeyL') { e.preventDefault(); openGcs('fly', false); return; }
     if (e.code === 'KeyC') look(); if (e.code === 'KeyG') look(views.id === 'gimbal' ? 'chase' : 'gimbal'); if (e.code === 'KeyV') look(views.id === 'fpv' ? 'chase' : 'fpv'); if (e.code === 'KeyH') turnHome(); if (e.code === 'KeyM') setMode(!settings.assisted); if (e.code === 'KeyT') report();
     if (e.code === 'Escape') { e.preventDefault(); pause(); }
     if (e.code === 'Space' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); if (flight.phase === 'rail') launch(); else drop(); }
@@ -187,7 +236,7 @@ export async function startGame() {
     title.shape(w / h); if (hangar.on) { const r = share('bench'), beside = r.left > w * 0.4; middle.x = beside ? r.left / w / 2 : 0.5; middle.y = beside ? 0.5 : (r.top + 64) / h / 2; hangar.shape(w / h, beside ? r.left / w : 1, beside ? 0.86 : (r.top - 110) / h); return; }
     if (!menu.open) return; const dock = share('dock'); middle.x = 0.5; middle.y = (dock.top + 40) / h / 2; // the aircraft in the open picture above the dock
   };
-  new ResizeObserver(() => { resize(); if (place) frameUp(); draw(); }).observe(canvas.parentElement!); resize();
+  new ResizeObserver(() => { resize(); if (place) frameUp(); draw(); if (gcs.open && gcs.tab === 'plan') gcs.drawPlanMap(); }).observe(canvas.parentElement!); resize();
 
   /** Behind the start menu: the aircraft on its launcher, with the pit and its hangar behind. */
   function showLauncher() {
@@ -259,7 +308,7 @@ export async function startGame() {
         }
       }
       if (dead()) { input.setThrottle(0); controls.throttle = 0; }
-      flight.assisted = settings.assisted || link.pilot !== 'player';
+      flight.assisted = settings.assisted || link.pilot !== 'player' || gcsAssist;
       const part = flight.advance(dt, controls);
       craft.root.position.lerpVectors(flight.lastPosition, flight.position, part); craft.root.quaternion.slerpQuaternions(flight.lastAttitude, flight.attitude, part);
       craft.setSurfaces(flight.surfaces);
@@ -273,11 +322,19 @@ export async function startGame() {
       sortie.update(dt, camera, views.onboard, views.tilt, link.pilot === 'auto'); readouts(); showLens();
       if (flight.phase !== was) { was = flight.phase; if (was === 'slide') sound.cue('belly'); if (was === 'crashed') sound.cue('crash'); }
       const lost = link.countdown > 0 || link.pilot === 'failsafe'; if (lost && !warned) sound.cue('alarm'); warned = lost;
-      if ((flight.phase === 'stopped' || flight.phase === 'crashed') && (over += dt) > 0.8) showResult(true); else if (ending > 0 && (ending -= dt) <= 0) showResult(false);
+      if ((flight.phase === 'stopped' || flight.phase === 'crashed') && (over += dt) > 0.8) { if (gcs.open) { gcs.hide(); gcsAssist = false; input.muted = false; gcsFromMenu = false; } showResult(true); } else if (ending > 0 && (ending -= dt) <= 0) { if (gcs.open) { gcs.hide(); gcsAssist = false; input.muted = false; gcsFromMenu = false; } showResult(false); }
     } else if (place) { flight.time += dt; ashore(dt); }
     sound.update(playing ? { power: flight.power, speed: flight.speed, away: craft.root.position.distanceTo(camera.position), sliding: flight.phase === 'slide' } : hangar.on ? { power: hangar.power * 0.7, speed: 0, away: STAND.distanceTo(camera.position), sliding: false } : null);
     const moving = playing || !!place, eye = camera.position; field.sock.update(windAt(field.sock.at, 4, flight.time, settings.wind, breeze), flight.time);
     world.update(moving ? dt : 0, eye, craft.root.position, breeze.length(), edge(eye.x, eye.z), playing ? views.zoom : 1); field.updatePapi(craft.root.position, camera.position);
+    if (gcs.open) {
+      gcs.setLocked(link.pilot === 'auto');
+      if (gcs.tab === 'plan') {
+        if (!shown) { shown = true; $('loading').hidden = true; }
+        requestAnimationFrame(frame);
+        return; // zero 3D render cost while planning
+      }
+    }
     renderer.info.reset(); renderer.render(scene, camera); if (!small && quality.scale === 1) rays.draw(renderer, camera); // the first thing to go when frames take too long
     if (hangar.on) { hangar.label(camera, canvas.clientWidth, canvas.clientHeight); hangar.inset(renderer, scene); }
     if (playing && airborne > 1 && quality.feed(ms)) resize();
@@ -289,6 +346,6 @@ export async function startGame() {
   showLauncher(); world.update(0, camera.position, ON_RAIL);
   await renderer.compileAsync(scene, camera);
   settle('title');
-  Object.assign(window, { espyro: { craft, hangar, flight, input, link, autopilot, sortie, views, sound, progress, rays, renderer, scene, camera, setAutoPlan: (p: AutoCommand[] | null) => { autoPlan = p; } } }); // for the page test and for measuring
+  Object.assign(window, { espyro: { craft, hangar, flight, input, link, autopilot, gcs, sortie, views, sound, progress, rays, renderer, scene, camera, setAutoPlan: (p: AutoCommand[] | null) => { autoPlan = p; } } }); // for the page test and for measuring
   requestAnimationFrame((now) => { before = now; frame(now); });
 }
