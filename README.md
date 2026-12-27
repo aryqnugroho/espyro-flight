@@ -28,7 +28,8 @@ pnpm dev        # game di http://localhost:5173, hangar di /hangar.html, alamat 
 | Belok | A, D atau panah samping | Stik kiri ke samping |
 | Yaw | Q, E | Otomatis |
 | Gas naik, turun | Shift atau X, Z | Slider kanan |
-| Ganti kamera: Kejar, Bebas, Menara | C | Tombol kamera |
+| Lihat sekitar sebelum dilontar | Seret, roda mouse | Seret sisi kanan layar |
+| Ganti kamera: Kejar, Bebas, Pilot | C | Tombol kamera |
 | Putar dan zoom kamera Bebas | Seret, roda mouse | Seret sisi kanan layar |
 | Pulang sendiri (RTL) | H | Tombol RTL |
 | Jeda dan pengaturan | Esc | Tombol jeda |
@@ -37,7 +38,8 @@ Mode Bantu meratakan sayap sendiri dan mencegah stall. Mode Manual, arah pitch t
 
 ## Angin, sinyal, dan batas peta
 
-- Angin bertiup dari utara sekitar 3 m/dtk dengan hembusan, lebih lemah di dekat tanah. Windsock di kiri landasan menunjukkan arah dan kekuatannya. Angin bisa dimatikan di layar jeda. Kecepatan di layar adalah kecepatan terhadap udara.
+- Kamera Pilot berdiri setinggi mata di samping belakang launcher. Bila pohon pit menutupi pesawat, kamera naik sebentar supaya pesawat tetap terlihat.
+- Angin bertiup dari utara sekitar 3 m/dtk dengan hembusan, lebih lemah di dekat tanah. Windsock di kiri landasan menunjukkan arah dan kekuatannya, dan sebelum lontar ada panah yang menunjuk ke mana angin bertiup menurut arah kamera. Angin bisa dimatikan di layar jeda. Kecepatan di layar adalah kecepatan terhadap udara.
 - Mulai 3,6 km dari landasan, kabut menebal, hembusan menguat, dan angin mendorong balik.
 - Sinyal melemah menurut jarak, dan lebih cepat bila terbang rendah di tempat jauh. Sinyal habis sekitar 4,3 km dari pit.
 - Bila sinyal hilang 10 detik, RTL mengambil alih: naik ke 100 m di atas landasan, pulang, lalu berputar. Kendali kembali ke pemain saat sinyal pulih. RTL yang dinyalakan pemain berhenti begitu stik digerakkan.

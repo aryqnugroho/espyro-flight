@@ -2,7 +2,9 @@ import { Vector3 } from 'three';
 
 /** Distances from the strip in metres: the air gets rough from EDGE on and pushes back fully at LIMIT. */
 export const EDGE = 3600, LIMIT = 4400;
-const STEADY = 3, FROM = 0.14, GUST = 1.1, PUSH = 9; // m/s, and radians east of the strip direction: a light sea breeze, mostly along the strip
+/** Where the wind comes from, in radians east of the strip direction. */
+export const FROM = 0.14;
+const STEADY = 3, GUST = 1.1, PUSH = 9; // m/s: a light sea breeze, mostly along the strip
 const smooth = (t: number) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
 /** 0 inside the map, 1 at its limit. The mist follows the same number. */
 export const edge = (x: number, z: number) => smooth((Math.hypot(x, z) - EDGE) / (LIMIT - EDGE));

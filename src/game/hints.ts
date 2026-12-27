@@ -9,7 +9,7 @@ export const distance = (m: number) => (m < 995 ? `${whole(Math.round(m / 10) * 
 
 /** One line of help for the moment, or nothing. `airborne` counts seconds since the launch, `white` the white PAPI lamps. */
 export function hint(f: Flight, airborne: number, launched: boolean, touch: boolean, white: number, link: Pick<Link, 'pilot' | 'countdown' | 'strength'>): string {
-  if (f.phase === 'rail') return touch ? 'Ketuk Lontar. Gas naik sendiri.' : 'Tekan Spasi untuk melontar. Gas naik sendiri.';
+  if (f.phase === 'rail') return launched ? '' : `${touch ? 'Seret sisi kanan layar' : 'Seret layar'} untuk melihat sekitar.`;
   if (f.phase !== 'air') return '';
   if (link.pilot === 'failsafe') return 'Sinyal hilang. RTL membawa pesawat pulang.';
   if (link.pilot === 'rtl') return touch ? 'RTL aktif. Geser stik untuk mengambil alih.' : 'RTL aktif. Tekan W, A, S, atau D untuk mengambil alih.';

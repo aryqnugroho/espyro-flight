@@ -3,7 +3,7 @@ import { loadAircraft } from '../aircraft/aircraft';
 import { HOUSING } from '../aircraft/gimbal';
 import { Flight } from '../flight/flight';
 import { Link, WEAK, homeward, signalAt } from '../flight/link';
-import { edge, windAt } from '../flight/wind';
+import { FROM, edge, windAt } from '../flight/wind';
 import { Input } from '../input/input';
 import { Quality } from '../quality';
 import { ON_RAIL, bareAtField, blockedAtField, buildAirfield, whiteLamps } from '../world/airfield';
@@ -44,7 +44,7 @@ export async function startGame() {
   scene.add(craft.root, field.group);
 
   const settings = loadSettings(), flight = new Flight({ height: groundHeight, water: isWater, blocked: (p) => blockedAtField(p) || world.blocked(p), wind: (p, above, time, out) => { windAt(p, above, time, settings.wind, out); } }), input = new Input($('zone'), $('stick'), $('gas'));
-  const still = matchMedia('(prefers-reduced-motion: reduce)'), views = new Views(camera, canvas, () => still.matches), quality = new Quality(), link = new Link(), breeze = new THREE.Vector3();
+  const still = matchMedia('(prefers-reduced-motion: reduce)'), views = new Views(camera, canvas, () => still.matches), quality = new Quality(), link = new Link(), breeze = new THREE.Vector3(), sight = new THREE.Vector3();
   const floor = (x: number, z: number) => Math.max(0, groundHeight(x, z));
   let playing = false, launched = false, airborne = 0, over = 0, prop = Math.PI / 2, clock = 0, notice = '', noticed = 0;
   const say = (text: string) => { notice = text; noticed = 2.5; };
@@ -55,7 +55,7 @@ export async function startGame() {
   function act(what: string) {
     if (what === 'launcher') { flight.toLauncher(ON_RAIL); input.throttle = 0; }
     if (what === 'air') { flight.toAir(IN_AIR, 0, 27, 0.5); input.throttle = 0.5; }
-    if (what !== 'resume') { launched = false; airborne = over = noticed = 0; link.reset(); views.snap(flight.attitude); }
+    if (what !== 'resume') { launched = false; airborne = over = noticed = 0; link.reset(); views.snap(flight.attitude, flight.heading); }
     (document.activeElement as HTMLElement | null)?.blur(); // or Space would press the last button again
     $('hud').hidden = false; playing = true;
   }
@@ -84,7 +84,7 @@ export async function startGame() {
   }
 
   // ---- Settings and touch ----
-  const apply = () => { flight.assisted = settings.assisted; field.guide.visible = settings.guide && views.id !== 'tower'; input.invert = settings.invert; };
+  const apply = () => { flight.assisted = settings.assisted; field.guide.visible = settings.guide && views.id !== 'pilot'; input.invert = settings.invert; };
   for (const e of paused.querySelectorAll<HTMLInputElement>('input')) {
     e.checked = e.name === 'mode' ? settings.assisted === (e.value === 'assisted') : settings[e.name as 'guide' | 'invert' | 'wind'];
     e.onchange = () => { if (e.name === 'mode') settings.assisted = e.value === 'assisted'; else settings[e.name as 'guide' | 'invert' | 'wind'] = e.checked; apply(); saveSettings(settings); };
@@ -117,6 +117,10 @@ export async function startGame() {
     write($('speed'), whole(flight.speed * 3.6)); write($('height'), whole(Math.round(p.y - FIELD.height) || 0)); write($('power'), String(gas)); write($('home'), distance(Math.hypot(dx, dz)));
     $('arrow').style.rotate = `${Math.round((Math.atan2(dx, -dz) - flight.heading) * 57.3)}deg`;
     $('gas').style.setProperty('--gas', String(gas / 100)); $('gas').setAttribute('aria-valuenow', String(gas));
+    // Before the launch: where the wind blows to, as seen by the camera. Its mean comes from 19 degrees east of north (see windAt, and the map is turned by 11).
+    $('wind').hidden = flight.phase !== 'rail'; const view = camera.getWorldDirection(sight), blows = flight.wind.lengthSq() > 0;
+    $('wind').firstElementChild!.toggleAttribute('hidden', !blows); $('wind').querySelector('svg')!.style.rotate = `${Math.round((Math.atan2(-Math.sin(FROM), -Math.cos(FROM)) - Math.atan2(view.x, -view.z)) * 57.3)}deg`;
+    write($('wind').lastElementChild!, blows ? 'Angin dari utara, 3 m/dtk' : 'Tidak ada angin');
     $('launch').hidden = flight.phase !== 'rail' || launched;
     const signal = Math.round(link.strength * 100); write($('signal'), String(signal)); $('signal').parentElement!.classList.toggle('weak', link.strength < WEAK); $('rtl').setAttribute('aria-pressed', String(link.pilot !== 'player'));
     write($('hint'), noticed > 0 ? notice : hint(flight, airborne, launched, touch, whiteLamps(p), link));
@@ -137,7 +141,7 @@ export async function startGame() {
       if (flight.power > 0.02 || (flight.phase === 'air' && flight.above > 4)) prop += (6 + flight.power * 46) * dt;
       else { const rest = Math.round((prop - Math.PI / 2) / Math.PI) * Math.PI + Math.PI / 2; prop += (rest - prop) * (1 - Math.exp(-9 * dt)); }
       craft.setProp(prop, flight.power);
-      views.update(dt, craft.root.position, craft.root.quaternion, flight.speed, floor);
+      views.update(dt, craft.root.position, craft.root.quaternion, flight.heading, flight.speed, flight.phase === 'rail' && !launched, floor);
       readouts();
       if ((flight.phase === 'stopped' || flight.phase === 'crashed') && (over += dt) > 0.8) showResult();
     } else if (menu.open) { flight.time += dt; showLauncher(); }

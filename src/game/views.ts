@@ -1,38 +1,58 @@
 import { MathUtils, Vector3, type PerspectiveCamera, type Quaternion } from 'three';
-import { TOWER } from '../world/airfield';
+import { PILOT, behindTrees } from '../world/airfield';
 import { Chase } from './chase';
 
-const { clamp } = MathUtils, NORMAL = Math.tan(MathUtils.degToRad(28));
+const { clamp, lerp } = MathUtils, NORMAL = Math.tan(MathUtils.degToRad(28)), LIFT = 0.26, AWAY = 4.6, SETTLE = 1.4; // rad, m, s from looking around to following
 const VIEWS = [
   { id: 'chase', text: 'Kamera Kejar' },
   { id: 'free', text: 'Kamera Bebas. Seret layar untuk memutar.' },
-  { id: 'tower', text: 'Kamera Menara, dari atas lapangan.' },
+  { id: 'pilot', text: 'Kamera Pilot, dari samping launcher.' },
 ] as const;
 
-/** The three ways to look at the aircraft. None of them changes what the stick does. */
+/** The three ways to look at the aircraft. None of them changes what the stick does. On the launcher the first one can look around too. */
 export class Views {
-  private now = 0; private turn = 0; private lift = 0.3; private away = 6; private at = new Vector3(); private chase: Chase;
-  constructor(private camera: PerspectiveCamera, canvas: HTMLElement, calm: () => boolean) {
+  private now = 0; private turn = 0; private lift = LIFT; private away = AWAY; private at = new Vector3(); private chase: Chase;
+  private around = 0; private waiting = false; private raised = 0; private eye = new Vector3();
+  constructor(private camera: PerspectiveCamera, private canvas: HTMLElement, calm: () => boolean) {
     this.chase = new Chase(camera, calm); let from: { x: number; y: number } | null = null;
-    canvas.addEventListener('pointerdown', (e) => { if (this.id === 'free') { from = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); } });
-    canvas.addEventListener('pointermove', (e) => { if (!from || !canvas.hasPointerCapture(e.pointerId)) return; this.turn -= (e.clientX - from.x) * 0.006; this.lift = clamp(this.lift + (e.clientY - from.y) * 0.005, -0.5, 1.45); from = { x: e.clientX, y: e.clientY }; });
+    canvas.addEventListener('pointerdown', (e) => { if (this.turnable) { from = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); } });
+    canvas.addEventListener('pointermove', (e) => { if (!from || !this.turnable || !canvas.hasPointerCapture(e.pointerId)) return; this.turn -= (e.clientX - from.x) * 0.006; this.lift = clamp(this.lift + (e.clientY - from.y) * 0.005, -0.5, 1.45); from = { x: e.clientX, y: e.clientY }; });
     for (const type of ['pointerup', 'pointercancel'] as const) canvas.addEventListener(type, () => { from = null; });
-    canvas.addEventListener('wheel', (e) => { if (this.id === 'free') { e.preventDefault(); this.away = clamp(this.away * Math.exp(e.deltaY * 0.001), 3, 40); } }, { passive: false });
+    canvas.addEventListener('wheel', (e) => { if (this.turnable) { e.preventDefault(); this.away = clamp(this.away * Math.exp(e.deltaY * 0.001), 3, 40); } }, { passive: false });
   }
   get id() { return VIEWS[this.now].id; }
+  private get turnable() { return this.id === 'free' || (this.id === 'chase' && this.waiting); }
   /** How much closer than normal the lens brings things. */
   get zoom() { return clamp(NORMAL / Math.tan(MathUtils.degToRad(this.camera.fov / 2)), 1, 2.4); }
-  snap(attitude: Quaternion) { this.chase.snap(attitude); }
+  private behind(heading: number) { this.turn = -heading; this.lift = LIFT; this.away = AWAY; }
+  snap(attitude: Quaternion, heading: number) { this.chase.snap(attitude); this.behind(heading); this.around = 0; }
   /** Goes to the next view and returns its name for the screen. */
-  next(heading: number) { this.now = (this.now + 1) % VIEWS.length; this.turn = -heading; this.lift = 0.3; return VIEWS[this.now].text; }
+  next(heading: number) { this.now = (this.now + 1) % VIEWS.length; this.behind(heading); this.around = this.raised = 0; return VIEWS[this.now].text; }
 
-  update(dt: number, position: Vector3, attitude: Quaternion, speed: number, floor: (x: number, z: number) => number) {
-    this.chase.update(dt, position, attitude, speed, floor); if (this.id === 'chase') return; // it keeps following, so changing back does not swing
-    const { camera, at } = this; camera.up.set(0, 1, 0); let fov = 56;
-    if (this.id === 'free') {
-      camera.position.set(Math.sin(this.turn) * Math.cos(this.lift), Math.sin(this.lift), Math.cos(this.turn) * Math.cos(this.lift)).multiplyScalar(this.away * (camera.aspect < 1 ? 1.4 : 1)).add(position);
-      camera.position.y = Math.max(camera.position.y, floor(camera.position.x, camera.position.z) + 0.6); camera.lookAt(at.copy(position));
-    } else { camera.position.copy(TOWER); fov = clamp(2 * MathUtils.radToDeg(Math.atan(6 / TOWER.distanceTo(position))), 0.9, 56); camera.lookAt(at.copy(position)); }
+  /** `waiting` is true until the launch. */
+  update(dt: number, position: Vector3, attitude: Quaternion, heading: number, speed: number, waiting: boolean, floor: (x: number, z: number) => number) {
+    const { camera, at, eye } = this; this.waiting = waiting; this.chase.update(dt, position, attitude, speed, floor); // it keeps following, so changing back does not swing
+    this.canvas.style.cursor = this.turnable ? 'grab' : '';
+    let fov = 56;
+    if (this.id === 'pilot') {
+      // The pilot stands on the ground. When the trees of the pit hide the aircraft, the camera rises above them for that time.
+      this.raised += (Number(behindTrees(position)) - this.raised) * (1 - Math.exp(-5 * dt)); camera.position.copy(PILOT); camera.position.y += 13.5 * this.raised;
+      const away = camera.position.distanceTo(position), rise = Math.asin(clamp((position.y - camera.position.y) / away, 0, 1));
+      fov = clamp(56 * (16 / away) ** 0.95, 0.9, 56); camera.up.set(0, 1, 0); camera.lookAt(at.copy(position)); const half = MathUtils.degToRad(fov / 2); camera.rotateX(-Math.min(rise, half * 0.45) * (1 - MathUtils.smoothstep(rise, half * 1.3, half * 2.2))); // a little above the middle while that brings the horizon in
+    } else {
+      if (this.id === 'chase') {
+        if (waiting) this.around = 1;
+        else if (this.around > 0) { // launched: swing behind the aircraft and hand over to the chase
+          this.around = Math.max(0, this.around - dt / SETTLE); const k = 1 - Math.exp(-5 * dt), off = -heading - this.turn;
+          this.turn += Math.atan2(Math.sin(off), Math.cos(off)) * k; this.lift += (LIFT - this.lift) * k; this.away += (AWAY - this.away) * k;
+        }
+        if (!this.around) return;
+      }
+      const part = this.id === 'free' ? 1 : MathUtils.smoothstep(this.around, 0, 1);
+      eye.set(Math.sin(this.turn) * Math.cos(this.lift), Math.sin(this.lift), Math.cos(this.turn) * Math.cos(this.lift)).multiplyScalar(this.away * (camera.aspect < 1 ? 1.4 : 1)).add(position); eye.y = Math.max(eye.y, floor(eye.x, eye.z) + 0.6);
+      camera.position.lerp(eye, part); camera.position.y = Math.max(camera.position.y, floor(camera.position.x, camera.position.z) + 0.6);
+      camera.up.lerp(at.set(0, 1, 0), part).normalize(); camera.lookAt(at.copy(position).addScaledVector(camera.up, 0.5 * (1 - part))); fov = lerp(camera.fov, 56, part);
+    }
     if (Math.abs(fov - camera.fov) > 0.005) { camera.fov = fov; camera.updateProjectionMatrix(); }
   }
 }
