@@ -2,7 +2,7 @@
 
 Game terbang UAV di browser dengan PRIGATEIR sebagai pesawat pemain. Proyek ini berdiri sendiri. Model, livery, dan tema berasal dari ESPYRO Base.
 
-**Status:** tahap 4 dari 4, dengan peta lapangan latihan tim di Raci, Pasuruan. Pesawat dilontarkan ke utara, menjalankan misi, lalu didaratkan dari selatan dengan perut di landasan beton. Ada enam misi dengan bintang dan rekor tersimpan, lima kamera, angin, sinyal, RTL, suara, dan musik. Hangar berada di dalam game, di sebelah tenda pit.
+**Status:** tahap 5 dari 6, dengan peta lapangan latihan tim di Raci, Pasuruan. Pesawat dilontarkan ke utara, menjalankan misi, lalu didaratkan dari selatan dengan perut di landasan beton. Ada enam misi dengan bintang dan rekor tersimpan, lima kamera, angin, sinyal, RTL, suara, dan musik. Hangar berada di dalam game, di sebelah tenda pit.
 
 ## Menjalankan
 
@@ -21,71 +21,74 @@ pnpm dev        # game di http://localhost:5173, alamat untuk HP ikut tampil
 
 ## Layar
 
-- **Menu:** daftar misi di kiri dan rencana terbang di kanan, berisi peta, tugas, syarat bintang, dan hasil terbaik. Tombol Hangar dan Pengaturan ada di kanan atas.
-- **Saat terbang:** kompas di tengah atas. Bintang kuning adalah tujuan misi dan garis putih adalah landasan. Tanda yang menempel di tepi dengan panah berarti Anda perlu berbelok ke sisi itu. Huruf arah mengikuti utara sebenarnya, jadi landasan mengarah 11° ke kanan dari U.
-- **Dekat titik misi** muncul satu tombol untuk langkah berikutnya: Kamera Gimbal dulu, lalu Lapor dan Lepas paket. Spasi tetap bisa melepas paket kapan saja.
-- **Jeda** menampilkan peta dengan posisi pesawat. Mode terbang, bantuan, suara, dan daftar tombol ada di Pengaturan, yang bisa dibuka dari menu dan dari jeda.
+Nama fitur, tombol, dan data memakai istilah penerbangan bahasa Inggris. Penjelasannya bahasa Indonesia.
+
+- **Menu:** satu dock di bawah berisi pilihan misi, peta, tugas, syarat bintang, dan tombol mulai. Hangar dan Settings ada di kanan atas.
+- **Saat terbang:** pita kompas tipis di tengah atas dengan `AS` (airspeed), `ALT` (tinggi di atas runway), dan `HDG`. Bintang kuning adalah target dan garis putih adalah runway. Tanda yang menempel di tepi dengan panah berarti Anda perlu berbelok ke sisi itu. Arah mengikuti utara sebenarnya, jadi runway mengarah ke 011°.
+- **Kiri atas:** `THR` (throttle) dan `LINK` dengan lima batang sinyal. Batangnya padam satu per satu, lalu tulisannya berubah menjadi LOW LINK dan NO LINK.
+- **Dekat target** muncul satu tombol untuk langkah berikutnya: Gimbal Camera dulu, lalu Report dan Drop Payload. Spasi tetap bisa melepas payload kapan saja.
+- **Pause** menampilkan peta dengan posisi pesawat. Flight Mode, bantuan, suara, dan daftar tombol ada di Settings.
 
 ## Kendali terbang
 
 | Aksi | Keyboard | Sentuh |
 | :--- | :--- | :--- |
-| Lontar | Spasi | Tombol Lontar |
-| Naik, turun | S, W atau panah bawah, atas | Stik kiri ke bawah, ke atas |
-| Belok | A, D atau panah samping | Stik kiri ke samping |
+| Launch | Spasi | Tombol Launch |
+| Pitch | S naik, W turun, atau panah bawah, atas | Stik kiri ke bawah, ke atas |
+| Roll | A, D atau panah samping | Stik kiri ke samping |
 | Yaw | Q, E | Otomatis |
-| Gas naik, turun | Shift atau X, Z | Slider kanan |
-| Lihat sekitar sebelum dilontar | Seret, roda mouse | Seret sisi kanan layar |
-| Ganti kamera: Kejar, FPV, Gimbal, Bebas, Pilot | C, V untuk FPV, G untuk Gimbal | Tombol kamera |
-| Tilt gimbal | R, F, seret, atau roda mouse | Seret sisi kanan layar |
-| Lepas paket | Spasi | Tombol Lepas paket |
-| Lapor titik biru atau pesawat hilang | T | Tombol Lapor |
-| Mode FBWA atau Manual | M | Tombol FBWA, Manual |
-| Putar dan zoom kamera Bebas | Seret, roda mouse | Seret sisi kanan layar |
-| Pulang sendiri (RTL) | H | Tombol RTL |
-| Jeda dan pengaturan | Esc | Tombol jeda |
+| Throttle | Shift atau X naik, Z turun | Slider kanan |
+| Lihat sekitar sebelum launch | Seret, roda mouse | Seret sisi kanan layar |
+| Next Camera: Chase, FPV, Gimbal, Free, Pilot | C, V untuk FPV, G untuk Gimbal | Tombol kamera |
+| Gimbal Tilt | R, F, seret, atau roda mouse | Seret sisi kanan layar |
+| Drop Payload | Spasi | Tombol Drop Payload |
+| Report target biru atau pesawat hilang | T | Tombol Report |
+| FBWA atau Manual | M | Tombol FBWA, Manual |
+| Putar dan zoom kamera Free | Seret, roda mouse | Seret sisi kanan layar |
+| RTL | H | Tombol RTL |
+| Pause dan Settings | Esc | Tombol pause |
 
 Kamera FPV terpasang mati di pesawat, jadi gambarnya ikut miring dan mendongak. Kamera Gimbal ditahan rata oleh gimbalnya.
 
-Mode yang aktif selalu terlihat di kanan atas (FBWA, Manual, atau RTL) dan bisa diganti di tempat yang sama. FBWA meratakan sayap sendiri dan mencegah stall. Saat stik di tengah, FBWA di game ini juga menjaga ketinggian, jadi lebih mirip FBWB di ArduPilot. Arah pitch terbalik, dan bingkai jalur turun ada di Pengaturan. Lampu di kiri landasan adalah PAPI: dua putih dan dua merah berarti jalur turunnya pas, lebih banyak putih berarti terlalu tinggi.
+Mode yang aktif selalu terlihat di kanan atas (FBWA, Manual, atau RTL) dan bisa diganti di tempat yang sama. FBWA meratakan sayap sendiri dan mencegah stall. Saat stik di tengah, FBWA di game ini juga menjaga ketinggian, jadi lebih mirip FBWB di ArduPilot. Invert Pitch dan Approach Guide ada di Settings. Lampu di kiri runway adalah PAPI: dua putih dan dua merah berarti glide path pas, lebih banyak putih berarti terlalu tinggi.
 
 ## Misi
 
 | Misi | Tugas | 3 bintang | 2 bintang |
 | :--- | :--- | :--- | :--- |
-| Latihan dekat | 3 titik paket atau lapor, sampai 700 m dari landasan | Semua benar | Satu salah |
-| Keliling Raci | 5 titik, sampai 2,3 km dari landasan | Semua benar | Satu salah |
-| Lintasan gerbang | 12 gerbang secara berurutan, waktu berjalan sejak gerbang pertama | Sampai 1:35 | Sampai 2:05 |
-| Survei foto | Potret 12 petak lahan, gimbal menghadap ke bawah, tinggi 40 sampai 140 m | Sampai 1:15 | Sampai 2:00 |
-| Cari pesawat hilang | Ikuti kekuatan suar, lapor dari jarak paling jauh 250 m | Menurut jarak tempatnya | Menurut jarak tempatnya |
-| Pulang tanpa motor | Mendarat di landasan sedekat mungkin dengan lampu PAPI | Di landasan, sampai 25 m | Di landasan |
+| Short Range Delivery | 3 target drop atau report, sampai 700 m dari runway | Semua benar | Satu salah |
+| Raci Circuit | 5 target, sampai 2,3 km dari runway | Semua benar | Satu salah |
+| Gate Race | 12 gate secara berurutan, waktu berjalan sejak gate pertama | Sampai 1:35 | Sampai 2:05 |
+| Photo Survey | Potret 12 petak lahan, gimbal menghadap ke bawah, tinggi 40 sampai 140 m | Sampai 1:15 | Sampai 2:00 |
+| Search and Rescue | Ikuti kekuatan beacon, report dari jarak paling jauh 250 m | Menurut jarak tempatnya | Menurut jarak tempatnya |
+| Engine-Out Landing | Mendarat di runway sedekat mungkin dengan lampu PAPI | Di runway, sampai 25 m | Di runway |
 
-Pilih misi di menu, atau tekan Pilih misi saat jeda. Saat terbang bebas, beberapa misi juga dimulai dengan mendekati bintang kuningnya.
+Pilih misi di menu, atau tekan Missions saat Pause. Pada Free Flight, beberapa misi juga dimulai dengan mendekati bintang kuningnya.
 
-- **Lintasan gerbang:** rekor terakhir ikut terbang sebagai bayangan pucat, dan selisih waktunya tampil di tiap gerbang.
-- **Cari pesawat hilang:** angka suar naik saat pesawat mendekat dan saat hidung mengarah ke sana, bunyinya makin rapat. Tempatnya dipilih acak dari 12 lokasi.
-- **Pulang tanpa motor:** selalu mulai di udara. Gas dan RTL tidak berfungsi.
+- **Gate Race:** rekor terakhir ikut terbang sebagai bayangan pucat, dan selisih waktunya tampil di tiap gate.
+- **Search and Rescue:** angka beacon naik saat pesawat mendekat dan saat hidung mengarah ke sana, bunyinya makin rapat. Tempatnya dipilih acak dari 12 lokasi.
+- **Engine-Out Landing:** selalu mulai di udara. Throttle dan RTL tidak berfungsi.
 
-Batas waktu bintang diuji dengan pilot simulasi sederhana. Bintang dan rekor disimpan di browser (`localStorage`) dan bisa dihapus dengan Hapus kemajuan di Pengaturan.
+Batas waktu bintang diuji dengan pilot simulasi sederhana. Bintang dan rekor disimpan di browser (`localStorage`) dan bisa dihapus dengan Reset Progress di Settings.
 
-### Paket dan laporan
+### Payload dan report
 
-1. Terbang ke titik misi.
-2. Buka Kamera Gimbal di dekat titik, lalu kenali warna terpal. Warna diacak setiap misi, dan tiap warna punya simbol sendiri.
-3. **Oranye (segitiga) atau merah (kotak):** lepas paket. **Biru (lingkaran):** lapor dari jarak paling jauh 450 m, dengan terpal terlihat di gambar.
-4. Paket yang jatuh di dalam lingkaran putih (10 m dari pusat) dinilai **TEPAT**, di luarnya **MELESET**. Paket yang jatuh lebih dari 80 m dari titik tidak dihitung dan boleh diulang.
-5. Paket terisi lagi otomatis. Hasil per titik tampil setelah mendarat. Misi yang belum selesai berlanjut setelah jatuh atau kembali ke launcher.
+1. Terbang ke target.
+2. Buka Gimbal Camera di dekat target, lalu kenali warna terpal. Warna diacak setiap misi, dan tiap warna punya simbol sendiri.
+3. **Oranye (segitiga) atau merah (kotak):** Drop Payload. **Biru (lingkaran):** Report dari jarak paling jauh 450 m, dengan terpal terlihat di gambar.
+4. Payload yang jatuh di dalam lingkaran putih (10 m dari pusat) dinilai **ON TARGET**, di luarnya **MISSED**. Payload yang jatuh lebih dari 80 m dari target tidak dihitung dan boleh diulang.
+5. Payload terisi lagi otomatis. Hasil per target tampil setelah mendarat. Misi yang belum selesai berlanjut setelah jatuh atau kembali ke launcher.
 
-Lingkaran kuning di Kamera Gimbal dan FPV menunjukkan tempat paket akan jatuh bila dilepas saat itu, termasuk pengaruh angin dan waktu buka pintu. Tanda ini bisa dimatikan di Pengaturan. Batas 10 m, 80 m, 450 m, dan hambatan udara paket dipilih untuk permainan, bukan aturan KRTI atau hasil pengukuran.
+Lingkaran kuning Impact Point di kamera Gimbal dan FPV menunjukkan tempat payload akan jatuh bila dilepas saat itu, termasuk pengaruh angin dan waktu buka pintu. Tanda ini bisa dimatikan di Settings. Batas 10 m, 80 m, 450 m, dan hambatan udara payload dipilih untuk permainan, bukan aturan KRTI atau hasil pengukuran.
 
 ## Suara
 
-Semua suara dan musik dibuat langsung oleh browser, tanpa rekaman atau lagu orang lain. Efek dan musik bisa dimatikan terpisah di Pengaturan.
+Semua suara dan musik dibuat langsung oleh browser, tanpa rekaman atau lagu orang lain. Efek dan musik bisa dimatikan terpisah di Settings.
 
 ## Angin, sinyal, dan batas peta
 
 - Kamera Pilot berdiri setinggi mata di samping belakang launcher. Bila pohon pit menutupi pesawat, kamera naik sebentar supaya pesawat tetap terlihat.
-- Angin bertiup dari utara sekitar 3 m/dtk dengan hembusan, lebih lemah di dekat tanah. Windsock di kiri landasan menunjukkan arah dan kekuatannya, dan sebelum lontar ada panah yang menunjuk ke mana angin bertiup menurut arah kamera. Angin bisa dimatikan di Pengaturan. Kecepatan di layar adalah kecepatan terhadap udara.
+- Angin bertiup dari utara sekitar 3 m/dtk dengan hembusan, lebih lemah di dekat tanah. Windsock di kiri landasan menunjukkan arah dan kekuatannya, dan sebelum launch ada panah yang menunjuk ke mana angin bertiup menurut arah kamera. Angin bisa dimatikan di Settings. Kecepatan di layar adalah kecepatan terhadap udara.
 - Mulai 3,6 km dari landasan, kabut menebal, hembusan menguat, dan angin mendorong balik.
 - Sinyal melemah menurut jarak, dan lebih cepat bila terbang rendah di tempat jauh. Sinyal habis sekitar 4,3 km dari pit.
 - Bila sinyal hilang 10 detik, RTL mengambil alih: naik ke 100 m di atas landasan, pulang, lalu berputar. Kendali kembali ke pemain saat sinyal pulih. RTL yang dinyalakan pemain berhenti begitu stik digerakkan.
@@ -104,8 +107,8 @@ Buka dari menu. Pesawat berdiri di penyangga dengan hidung menghadap landasan.
 
 - Stik, gas, dan tombol keyboard sama dengan saat terbang, jadi hangar juga cocok untuk belajar kendali. Yaw juga punya slider.
 - Nama dan sudut tiap aileron dan ruddervator tampil di pesawatnya.
-- Seret layar untuk memutar pandangan, atau pilih Samping, Hidung, Perut, Ekor.
-- Panel kanan berisi gambar gimbal, tilt, pintu payload, dan uji jatuhkan paket ke terpal di lantai.
+- Seret layar untuk memutar pandangan, atau pilih Side, Nose, Belly, Tail.
+- Panel kanan berisi gambar gimbal, Gimbal Tilt, Open Doors, dan uji Drop Payload ke terpal di lantai.
 - Esc atau tombol kembali membawa kamera ke launcher.
 - Bentuk dan isi hangar adalah rancangan untuk game.
 

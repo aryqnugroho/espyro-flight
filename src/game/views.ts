@@ -5,11 +5,11 @@ import { Chase } from './chase';
 
 const { clamp, lerp } = MathUtils, NORMAL = Math.tan(MathUtils.degToRad(28)), LIFT = 0.26, AWAY = 4.6, SETTLE = 1.4; // rad, m, s from looking around to following
 const VIEWS = [
-  { id: 'chase', name: 'Kejar', text: 'Kamera Kejar' },
-  { id: 'fpv', name: 'FPV', text: 'Kamera FPV. Gambar ikut miring bersama pesawat.' },
-  { id: 'gimbal', name: 'Gimbal', text: 'Kamera Gimbal. Seret layar untuk tilt.' },
-  { id: 'free', name: 'Bebas', text: 'Kamera Bebas. Seret layar untuk memutar.' },
-  { id: 'pilot', name: 'Pilot', text: 'Kamera Pilot, dari samping launcher.' },
+  { id: 'chase', name: 'Chase', text: 'Chase Camera' },
+  { id: 'fpv', name: 'FPV', text: 'FPV Camera. Gambar ikut miring bersama pesawat.' },
+  { id: 'gimbal', name: 'Gimbal', text: 'Gimbal Camera. Seret layar untuk tilt.' },
+  { id: 'free', name: 'Free', text: 'Free Camera. Seret layar untuk memutar.' },
+  { id: 'pilot', name: 'Pilot', text: 'Pilot Camera, dari samping launcher.' },
 ] as const;
 export type View = (typeof VIEWS)[number]['id'];
 const angle = (x: number) => Math.atan2(Math.sin(x), Math.cos(x));

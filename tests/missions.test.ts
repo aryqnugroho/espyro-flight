@@ -45,17 +45,17 @@ describe('missions', () => {
   it('always mixes points to drop on and points to report', () => { for (const plan of PLANS) for (let i = 0; i < 200; i++) { const blue = new Delivery(plan).points.filter((p) => p.kind === 'blue').length; expect(blue).toBeGreaterThan(0); expect(blue).toBeLessThan(plan.points.length); } });
   const at = (kind: 'blue' | 'orange') => { for (;;) { const m = new Delivery(PLANS[0]); if ((m.target!.kind === 'blue') === (kind === 'blue')) return m; } };
   it('scores a drop by the white ring and leaves out drops that were not meant for the point', () => {
-    const near = at('orange'), t = near.target!; expect(near.landed(t.x + FAR + 5, t.z)!.title).toBe('Tidak dihitung'); expect(near.number).toBe(1);
-    expect(near.landed(t.x, t.z + RING - 1)).toMatchObject({ title: 'TEPAT', text: '9 m dari titik', good: true }); expect(near.number).toBe(2);
-    const far = at('orange'); expect(far.landed(far.target!.x + RING + 1, far.target!.z)).toMatchObject({ title: 'MELESET', good: false });
-    const wrong = at('blue'); expect(wrong.landed(wrong.target!.x, wrong.target!.z)!.title).toBe('SALAH'); expect(wrong.scores[0].outcome).toBe('salah');
+    const near = at('orange'), t = near.target!; expect(near.landed(t.x + FAR + 5, t.z)!.title).toBe('NOT COUNTED'); expect(near.number).toBe(1);
+    expect(near.landed(t.x, t.z + RING - 1)).toMatchObject({ title: 'ON TARGET', text: '9 m dari target', good: true }); expect(near.number).toBe(2);
+    const far = at('orange'); expect(far.landed(far.target!.x + RING + 1, far.target!.z)).toMatchObject({ title: 'MISSED', good: false });
+    const wrong = at('blue'); expect(wrong.landed(wrong.target!.x, wrong.target!.z)!.title).toBe('WRONG TARGET'); expect(wrong.scores[0].outcome).toBe('salah');
   });
   it('takes a report only for a blue point that the camera sees from near', () => {
-    const m = at('blue'); expect(m.report(null)).toContain('belum terlihat'); expect(m.report(SEEN + 1)).toContain('Terlalu jauh'); expect(m.number).toBe(1); expect(m.report(200)).toMatchObject({ title: 'DILAPORKAN' }); expect(m.number).toBe(2);
-    expect(at('orange').report(200)).toContain('Lepaskan paket');
+    const m = at('blue'); expect(m.report(null)).toContain('belum terlihat'); expect(m.report(SEEN + 1)).toContain('Terlalu jauh'); expect(m.number).toBe(1); expect(m.report(200)).toMatchObject({ title: 'REPORTED' }); expect(m.number).toBe(2);
+    expect(at('orange').report(200)).toContain('Drop Payload di sini');
   });
   it('ends after the last point and sums up', () => {
     const m = new Delivery(PLANS[0], () => 0.4); while (m.target) { if (m.target.kind === 'blue') m.report(100); else m.landed(m.target.x, m.target.z + 3); }
-    expect(m.done).toBe(true); expect(m.landed(0, 0)).toBeNull(); expect(m.summary()).toBe('Misi Latihan dekat selesai: 3 dari 3 titik benar.'); expect(m.facts()).toHaveLength(3); expect(m.facts().map((f) => f[1])).toContain('TEPAT, 3 m');
+    expect(m.done).toBe(true); expect(m.landed(0, 0)).toBeNull(); expect(m.summary()).toBe('3 dari 3 target benar di Short Range Delivery.'); expect(m.facts()).toHaveLength(3); expect(m.facts().map((f) => f[1])).toContain('ON TARGET, 3 m');
   });
 });

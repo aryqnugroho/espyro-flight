@@ -21,12 +21,12 @@ export function drawPlan(canvas: HTMLCanvasElement, picture: HTMLImageElement, p
   const home = at(FIELD), long = Math.max(14, FIELD.length * scale);
   if (plan?.kind === 'race') line(spots.map(at)); if (plan?.kind === 'drop') line([home, ...spots.map(at)], [2, 6]); if (plan?.kind === 'glide') line([at(plan.start), home], [2, 6]);
   if (plan?.kind === 'survey') { const { across, along, cell } = plan, [x, y] = at(plan.area), s = cell * scale; for (let i = 0; i <= across; i++) line([[x + (i - across / 2) * s, y - (along / 2) * s], [x + (i - across / 2) * s, y + (along / 2) * s]]); for (let j = 0; j <= along; j++) line([[x - (across / 2) * s, y + (j - along / 2) * s], [x + (across / 2) * s, y + (j - along / 2) * s]]); }
-  if (plan?.kind === 'search') { const [x, y] = at(FIELD), ring = Array.from({ length: 73 }, (_, i) => [x + Math.cos(i / 11.46) * 1300 * scale, y + Math.sin(i / 11.46) * 1300 * scale] as const); line(ring, [2, 7]); word('Di suatu tempat di sekitar garis ini', x, y - 1300 * scale + 18, 'center'); }
-  g.fillStyle = NAVY; g.fillRect(home[0] - 4, home[1] - long / 2 - 1.5, 8, long + 3); g.fillStyle = '#ffffff'; g.fillRect(home[0] - 2.5, home[1] - long / 2, 5, long); word('Landasan', home[0] + 9, home[1] + 1);
-  if (plan?.kind === 'glide') { const [x, y] = at(plan.start); mark(dart, x, y, '#ffffff', 0.8); word('Motor mati di sini', x + 12, y); }
-  else if (plan?.kind !== 'survey') spots.forEach((p, i) => { if (plan?.kind === 'race' && i && i < spots.length - 1) return; const [x, y] = at(p); mark(star, x, y, YELLOW, 0.85, 0, 10); if (plan) word(plan.kind === 'race' ? (i ? 'Akhir' : 'Mulai') : String(i + 1), x + (plan.kind === 'race' && i ? -12 : 10), y + (plan.kind === 'race' && i ? 0 : -8), plan.kind === 'race' && i ? 'right' : 'left'); });
-  if (craft) { const [x, y] = at(craft); mark(dart, x, y, YELLOW, 1, craft.heading); word('Anda', x + 12, y); }
+  if (plan?.kind === 'search') { const [x, y] = at(FIELD), ring = Array.from({ length: 73 }, (_, i) => [x + Math.cos(i / 11.46) * 1300 * scale, y + Math.sin(i / 11.46) * 1300 * scale] as const); line(ring, [2, 7]); word('Search area', x, y - 1300 * scale + 18, 'center'); }
+  g.fillStyle = NAVY; g.fillRect(home[0] - 4, home[1] - long / 2 - 1.5, 8, long + 3); g.fillStyle = '#ffffff'; g.fillRect(home[0] - 2.5, home[1] - long / 2, 5, long); word('Runway', home[0] + 9, home[1] + 1);
+  if (plan?.kind === 'glide') { const [x, y] = at(plan.start); mark(dart, x, y, '#ffffff', 0.8); word('Engine out', x + 12, y); }
+  else if (plan?.kind !== 'survey') spots.forEach((p, i) => { if (plan?.kind === 'race' && i && i < spots.length - 1) return; const [x, y] = at(p); mark(star, x, y, YELLOW, 0.85, 0, 10); if (plan) word(plan.kind === 'race' ? (i ? 'Finish' : 'Start') : String(i + 1), x + (plan.kind === 'race' && i ? -12 : 10), y + (plan.kind === 'race' && i ? 0 : -8), plan.kind === 'race' && i ? 'right' : 'left'); });
+  if (craft) { const [x, y] = at(craft); mark(dart, x, y, YELLOW, 1, craft.heading); word('UAV', x + 12, y); }
 
   const step = [200, 500, 1000, 2000].find((m) => m * scale > 34) ?? 2000; line([[12, h - 14], [12 + step * scale, h - 14]]); word(step < 1000 ? `${step} m` : `${step / 1000} km`, 20 + step * scale, h - 14);
-  mark(new Path2D('M0-9 4 3-4 3Z'), w - 18, 27, '#ffffff', 1, -0.19); word('U', w - 18, 12, 'center');
+  mark(new Path2D('M0-9 4 3-4 3Z'), w - 18, 27, '#ffffff', 1, -0.19); word('N', w - 18, 12, 'center');
 }

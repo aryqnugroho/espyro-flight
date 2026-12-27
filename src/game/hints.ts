@@ -16,18 +16,18 @@ export function hint(f: Flight, airborne: number, launched: boolean, touch: bool
   if (f.phase !== 'air') return '';
   if (link.pilot === 'failsafe') return 'Sinyal hilang. RTL membawa pesawat pulang.';
   if (link.pilot === 'rtl') return touch ? 'RTL aktif. Geser stik untuk mengambil alih.' : 'RTL aktif. Tekan [W] [A] [S] [D] untuk mengambil alih.';
-  if (link.countdown > 0) return `Sinyal hilang. RTL mulai dalam ${Math.ceil(link.countdown)} detik.`;
-  if (f.speed < 1.12 * f.stallSpeed && f.above > 3) return dead ? 'Kecepatan rendah. Turunkan hidung.' : 'Kecepatan rendah. Tambah gas atau turunkan hidung.';
-  if (link.strength < WEAK) return 'Sinyal melemah. Berbaliklah ke landasan.';
+  if (link.countdown > 0) return `Sinyal hilang. RTL aktif dalam ${Math.ceil(link.countdown)} detik.`;
+  if (f.speed < 1.12 * f.stallSpeed && f.above > 3) return dead ? 'Kecepatan rendah. Turunkan hidung.' : 'Kecepatan rendah. Tambah throttle atau turunkan hidung.';
+  if (link.strength < WEAK) return 'Sinyal melemah. Berbaliklah ke runway.';
   if (launched && airborne < 5) return 'Pesawat menanjak sendiri.';
   if (airborne < 11 && !trial) return touch ? 'Geser stik kiri untuk berbelok, tarik ke bawah untuk naik.' : '[A] [D] berbelok, [S] naik, [W] turun.';
-  if (airborne < 16 && !trial) return touch ? 'Slider kanan mengatur gas.' : '[Shift] menambah gas, [Z] mengurangi.';
+  if (airborne < 16 && !trial) return touch ? 'Slider kanan mengatur throttle.' : '[Shift] menambah throttle, [Z] mengurangi.';
   const away = f.position.z - TOUCHDOWN.z, aside = Math.abs(f.position.x - FIELD.x);
   if (!(trial && !dead && !mission.done) && away > 0 && away < 950 && aside < 30 + away * 0.25 && Math.abs(f.heading) < 0.7 && f.position.y < 180) {
-    if (away < 90 && f.position.y - FIELD.height < 9) return dead ? 'Biarkan pesawat turun sendiri.' : 'Gas ke nol, biarkan pesawat turun sendiri.';
-    if (white > 2) return dead ? 'Terlalu tinggi. Belok kiri dan kanan untuk membuang ketinggian.' : 'Terlalu tinggi. Kurangi gas dan turunkan hidung.';
-    if (white < 2) return dead ? 'Agak rendah. Meluncurlah lurus ke landasan.' : 'Terlalu rendah. Naik sampai dua lampu putih.';
-    return 'Jalur pas. Ikuti bingkai kuning ke landasan.';
+    if (away < 90 && f.position.y - FIELD.height < 9) return dead ? 'Biarkan pesawat turun sendiri.' : 'Throttle idle, biarkan pesawat turun sendiri.';
+    if (white > 2) return dead ? 'Terlalu tinggi. Belok kiri dan kanan untuk membuang ketinggian.' : 'Terlalu tinggi. Kurangi throttle dan turunkan hidung.';
+    if (white < 2) return dead ? 'Agak rendah. Meluncurlah lurus ke runway.' : 'Terlalu rendah. Naik sampai dua lampu putih.';
+    return 'Glide path pas. Ikuti bingkai kuning ke runway.';
   }
   return task;
 }
@@ -35,47 +35,47 @@ export function hint(f: Flight, airborne: number, launched: boolean, touch: bool
 /** What to do next in the mission. The colours are explained on the first two points only. */
 export function advice(m: Mission | null, away: number, gimbal: boolean, touch: boolean, tilt = 0, above = 0): string {
   if (!m) return '';
-  if (m instanceof Race) return m.done ? 'Lintasan selesai. Daratkan pesawat, atau pilih misi lain di layar jeda.' : m.next ? '' : 'Lewati gerbang kuning. Waktu berjalan sejak gerbang pertama.';
+  if (m instanceof Race) return m.done ? 'Semua gate selesai. Daratkan pesawat, atau pilih misi lain lewat Pause.' : m.next ? '' : 'Lewati gate kuning. Waktu berjalan sejak gate pertama.';
   if (m instanceof Survey) {
     if (m.done) return 'Semua petak terpotret. Pulang dan daratkan dari selatan.';
-    if (tilt < STEEP) return touch ? 'Arahkan gimbal lurus ke bawah: buka Kamera Gimbal, lalu seret ke atas.' : 'Arahkan gimbal lurus ke bawah: tahan [F].';
+    if (tilt < STEEP) return touch ? 'Arahkan gimbal lurus ke bawah: buka Gimbal Camera, lalu seret ke atas.' : 'Arahkan gimbal lurus ke bawah: tahan [F].';
     if (away < 400 && above > TALL) return `Terlalu tinggi untuk foto. Turun ke bawah ${TALL} m.`; if (away < 400 && above < LOW) return `Terlalu rendah untuk foto. Naik ke atas ${LOW} m.`;
     return m.count ? '' : 'Terbang lurus di atas petak putih. Foto diambil sendiri.';
   }
   if (m instanceof Search) {
     if (m.done) return 'Pesawat ditemukan. Pulang dan daratkan dari selatan.';
-    return m.strength > 0.66 ? `Suar dekat. Cari parasut oranye, lalu lapor dari jarak ${CLOSE} m.` : m.time < 40 ? 'Berputar sampai suar paling kuat, lalu terbang ke arah itu.' : '';
+    return m.strength > 0.66 ? `Beacon dekat. Cari parasut oranye, lalu Report dari jarak ${CLOSE} m.` : m.time < 40 ? 'Berputar sampai beacon paling kuat, lalu terbang ke arah itu.' : '';
   }
-  if (m instanceof Glide) return 'Motor mati. Jaga ketinggian untuk sampai ke landasan.';
+  if (m instanceof Glide) return 'Motor mati. Jaga ketinggian untuk sampai ke runway.';
   if (!(m instanceof Delivery)) return '';
-  if (m.done) return 'Semua titik selesai. Pulang dan daratkan dari selatan.';
-  if (!gimbal && away < 700) return touch ? 'Titik sudah dekat. Buka Kamera Gimbal.' : 'Titik sudah dekat. Tekan [G] untuk Kamera Gimbal.';
+  if (m.done) return 'Semua target selesai. Pulang dan daratkan dari selatan.';
+  if (!gimbal && away < 700) return touch ? 'Target sudah dekat. Buka Gimbal Camera.' : 'Target sudah dekat. Tekan [G] untuk Gimbal Camera.';
   if (m.number > 2) return '';
   if (away >= 700) return m.number === 1 ? 'Belok sampai bintang kuning ada di tengah kompas.' : '';
-  return touch ? 'Terpal oranye atau merah: lepas paket. Biru: lapor.' : 'Terpal oranye atau merah: [Spasi] untuk melepas paket. Biru: [T] untuk lapor.';
+  return touch ? 'Terpal oranye atau merah: Drop Payload. Biru: Report.' : 'Terpal oranye atau merah: [Space] Drop Payload. Biru: [T] Report.';
 }
 
 export interface Report { title: string; text: string; facts: [string, string][] }
 const FAILED: Record<Crash, [string, string]> = {
-  water: ['Tercebur ke air', 'Jaga ketinggian di atas air, dan tambah gas sebelum pesawat turun.'],
-  hard: ['Turun terlalu keras', 'Tarik hidung naik sedikit tepat sebelum menyentuh landasan.'],
-  bank: ['Sayap menyentuh lebih dulu', 'Ratakan sayap sebelum pesawat dekat dengan tanah.'],
-  nose: ['Menukik ke tanah', 'Angkat hidung lebih awal, dan jaga kecepatan saat berbelok.'],
-  fast: ['Terlalu cepat', 'Tutup gas lebih awal. Kecepatan yang nyaman untuk mendarat sekitar 65 km/jam.'],
-  obstacle: ['Menabrak pohon atau bangunan', 'Beri jarak lebih saat terbang rendah.'],
+  water: ['Water Impact', 'Jaga ketinggian di atas air, dan tambah throttle sebelum pesawat turun.'],
+  hard: ['Hard Impact', 'Tarik hidung naik sedikit tepat sebelum menyentuh runway.'],
+  bank: ['Wingtip Strike', 'Sayap menyentuh tanah lebih dulu. Ratakan sayap sebelum pesawat dekat dengan tanah.'],
+  nose: ['Nose-Down Impact', 'Pesawat menukik ke tanah. Angkat hidung lebih awal, dan jaga kecepatan saat berbelok.'],
+  fast: ['Overspeed Touchdown', 'Tutup throttle lebih awal. Kecepatan yang nyaman untuk mendarat sekitar 65 km/h.'],
+  obstacle: ['Obstacle Collision', 'Pesawat menabrak pohon atau bangunan. Beri jarak lebih saat terbang rendah.'],
 };
 export const crashed = (why: Crash): Report => ({ title: FAILED[why][0], text: FAILED[why][1], facts: [] });
 
 export function landed(l: Landing, end: Vector3): Report {
   const inside = (x: number, z: number) => Math.abs(x - FIELD.x) < FIELD.width / 2 && Math.abs(z - FIELD.z) < FIELD.length / 2;
   const aside = Math.abs(l.x - FIELD.x), on = inside(l.x, l.z), stayed = inside(end.x, end.z), soft = l.sink < 1.2, level = Math.abs(l.bank) < 0.14;
-  const title = !on ? 'Mendarat di luar landasan' : soft && level && aside < 3 && stayed ? 'Mendarat mulus' : 'Mendarat di landasan';
-  const text = !on ? 'Pesawat selamat. Coba luruskan dengan garis tengah sejak jauh.'
-    : !stayed ? 'Pesawat meluncur keluar landasan. Datang lebih lurus atau lebih pelan.'
-    : !soft ? 'Turunnya agak keras. Tarik hidung naik sedikit di atas landasan.'
+  const title = !on ? 'Off-Runway Landing' : soft && level && aside < 3 && stayed ? 'Smooth Landing' : 'Runway Landing';
+  const text = !on ? 'Pesawat selamat. Coba luruskan dengan centerline sejak jauh.'
+    : !stayed ? 'Pesawat meluncur keluar runway. Datang lebih lurus atau lebih pelan.'
+    : !soft ? 'Turunnya agak keras. Tarik hidung naik sedikit di atas runway.'
     : !level ? 'Sayap masih miring saat menyentuh. Ratakan lebih awal.'
-    : aside >= 3 ? 'Turunnya halus. Berikutnya, incar garis tengah.' : 'Halus, rata, dan dekat garis tengah.';
-  const facts: [string, string][] = [['Laju turun', `${tenth(l.sink)} m/dtk`], ['Kemiringan sayap', `${whole(Math.abs(l.bank) * 57.3)}°`], ['Kecepatan sentuh', `${whole(l.speed * 3.6)} km/jam`]];
-  if (on) facts.push(['Dari garis tengah', `${tenth(aside)} m`]);
-  return { title, text, facts: [...facts, ['Jarak seluncur', `${whole(l.slide)} m`]] };
+    : aside >= 3 ? 'Turunnya halus. Berikutnya, incar centerline.' : 'Halus, rata, dan dekat centerline.';
+  const facts: [string, string][] = [['Sink Rate', `${tenth(l.sink)} m/s`], ['Bank Angle', `${whole(Math.abs(l.bank) * 57.3)}°`], ['Touchdown Speed', `${whole(l.speed * 3.6)} km/h`]];
+  if (on) facts.push(['Centerline Offset', `${tenth(aside)} m`]);
+  return { title, text, facts: [...facts, ['Slide Distance', `${whole(l.slide)} m`]] };
 }

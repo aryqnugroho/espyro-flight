@@ -1,10 +1,10 @@
 # ESPYRO Flight: contract for coding agents
 
-- Reply to the owner in Indonesian. UI copy is Indonesian with English aviation terms; code comments and this file are English. No em dashes.
-- `D:\ESPYRO-BASE` is read-only source material. Its `DESIGN.md` decides colours, type and shapes; `src/style.css` holds the tokens used here. Its `motionGraph/lela-3d` and `lela-2026.stl` feed `scripts/bake-aircraft.mjs`.
+- Reply to the owner in Indonesian. Names of features, buttons, titles and data labels on the screen are English aviation terms, sentences that explain are Indonesian (owner, 2026-12-27); code comments and this file are English. No em dashes.
+- `D:\ESPYRO-BASE` is read-only source material. Its `DESIGN.md` decides colours, type and shapes, except that panels here are transparent (owner, 2026-12-27); `src/style.css` holds the tokens used here. Its `motionGraph/lela-3d` and `lela-2026.stl` feed `scripts/bake-aircraft.mjs`.
 - Stack: Three.js, TypeScript, Vite. No React, no physics engine, no server, no request to another host.
 - Owner's decisions: launch from the bungee launcher and land on the belly (no wheels); ailerons and ruddervators only (no flaps); gimbal tilts 0 to -90 degrees and is stabilised; orange or red target = drop, blue = report; assisted flight is the default; nothing is published yet. The map is the team's practice field near Raci, Pasuruan, with the pit under the trees and the launcher beside the strip; it replaced the fictional island.
-- Stages: 0 hangar, 1 flight, 2 island, 3 missions (MVP), 4 extra missions, saved progress, light. After that: the screens were redesigned and the hangar moved into the world beside the pit. Stop after each stage so the owner can judge it.
+- Stages: 0 hangar, 1 flight, 2 island, 3 missions (MVP), 4 extra missions, saved progress, light, 5 transparent screens, original logos and English terms, 6 AUTO mode and the ground station on the laptop in the pit. Stop after each stage so the owner can judge it.
 
 ## Conventions
 
@@ -19,8 +19,10 @@
 - `src/missions/`: `missions.ts` holds the plans, the base class `Mission` and the deliveries, `trials.ts` the gates, survey, search and glide (both pure), `targets.ts` draws tarps and stars, `scenery.ts` gates, survey cells, the lost aircraft and the ghost, `sortie.ts` joins them with the payload bay and the falling package. `src/flight/drop.ts` is the fall itself; the mark in the gimbal picture runs the same steps, so change both by changing `Fall`.
 - A new mission is a plan in `PLANS`, a class with `track` or `report`, and a case in `start()`. `src/game/progress.ts` keeps its stars and best value and checks what it reads back. Star times were tuned with the simulated pilots in `tests/trials.test.ts`; run them after changing a course or the flight model.
 - Assisted flight is called FBWA on the screen. With the stick centred it also holds the height, which is closer to FBWB of ArduPilot.
-- Screens use two materials: navy (`--hangar`) for instruments, modes and places, white for what is there to be read. Yellow is for the goal, the active mode and the next step only. New controls go into one of these, never over the bare picture.
-- `src/game/compass.ts` shows where the goal and the strip lie, `src/game/plan-map.ts` draws the flight plan from the ground picture that is already loaded. Names of keys in hints stand in [brackets] and are drawn as keys.
+- Screens use one material: navy glass (`--glass`, and `--glass-dense` for dialogs) with white text, `--dim` for second text. No `backdrop-filter`: the frame has no time left for it. Text must keep 4.5:1 in front of a cloud. Yellow is for the goal, the active mode and the next step only. New controls go on glass, never over the bare picture.
+- The logos in `public/brand/` are the originals of the team, only cropped and made smaller: `logo-full.png` on white in the menu and while loading, `typograph.png` on the banner and the hangar. Never recolour them or set type next to them.
+- Mission `id`s stay Indonesian (`dekat`, `gerbang`), because saved stars hang on them. The start menu is one low dock, so the aircraft stays in view.
+- `src/game/compass.ts` is a thin tape that shows where the goal and the strip lie, `src/game/plan-map.ts` draws the flight plan from the ground picture that is already loaded. Names of keys in hints stand in [brackets] and are drawn as keys.
 - While nobody flies, `ashore()` in `game.ts` moves the camera and shifts the picture so that no panel covers the aircraft. Under the hangar roof the building throws a real shadow and `world.shine(true)` gives neutral light from below; both must be off in flight.
 - `src/audio/sound.ts` makes every sound with Web Audio: no samples, no songs. Effects and music are switched off separately.
 - `src/world/terrain.ts` is the only source of ground height. Drawing and touching the ground both read it.

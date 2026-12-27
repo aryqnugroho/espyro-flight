@@ -6,7 +6,7 @@ export const STAR = 'M10 0C10.8 6.4 13.6 9.2 20 10 13.6 10.8 10.8 13.6 10 20 9.2
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') => { const e = document.createElement(tag); e.className = className; e.textContent = text; return e; };
 /** Three stars, of which `count` are earned. */
 export function stars(count: number) {
-  const box = make('span', 'stars'); box.setAttribute('role', 'img'); box.setAttribute('aria-label', `${count} dari 3 bintang`);
+  const box = make('span', 'stars'); box.setAttribute('role', 'img'); box.setAttribute('aria-label', `${count}/3 stars`);
   for (let i = 0; i < 3; i++) { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', '-1.5 -1.5 23 23'); s.classList.toggle('won', i < count); p.setAttribute('d', STAR); s.append(p); box.append(s); }
   return box;
 }
@@ -16,22 +16,23 @@ export class Board {
   private rows = new Map<string, { input: HTMLInputElement; won: HTMLElement }>(); private id = '';
   constructor(private progress: Progress, choose: (id: string) => void) {
     const list = document.querySelector('#missions .list')!;
-    for (const { id, name } of [...PLANS, { id: 'bebas', name: 'Terbang bebas' }]) {
+    for (const { id, name } of [...PLANS, { id: 'bebas', name: 'Free Flight' }]) {
       const row = make('label'), input = make('input'), won = make('span', 'won-so-far'); input.type = 'radio'; input.name = 'mission'; input.value = id; input.onchange = () => { this.show(id); choose(id); };
       row.append(input, make('span', '', name), won); list.append(row); this.rows.set(id, { input, won });
     }
     // Wiping asks a second time, in the same place.
-    const wipe = document.getElementById('wipe') as HTMLButtonElement, calm = () => { wipe.textContent = 'Hapus kemajuan'; wipe.classList.remove('sure'); };
+    const wipe = document.getElementById('wipe') as HTMLButtonElement, calm = () => { wipe.textContent = 'Reset Progress'; wipe.classList.remove('sure'); };
     wipe.onclick = () => { if (!wipe.classList.contains('sure')) { wipe.classList.add('sure'); wipe.textContent = 'Ya, hapus semua bintang dan rekor'; return; } progress.clear(); calm(); this.refresh(); document.querySelector<HTMLElement>('#settings [data-close]')!.focus(); }; wipe.onblur = calm;
   }
   /** Marks the chosen mission and tells what it is about, what it asks for, and how it went so far. */
   show(id: string) {
     const plan: Plan | null = PLANS.find((p) => p.id === id) ?? null, set = (name: string, text: string) => { document.getElementById(name)!.textContent = text; }, best = plan && this.progress.best[plan.id];
-    this.id = plan ? id : 'bebas'; this.rows.get(this.id)!.input.checked = true; set('plan-name', plan?.name ?? 'Terbang bebas'); set('plan-text', plan?.text ?? 'Terbang sesuka hati. Dekati bintang kuning untuk memulai misi.'); set('plan-best', best ? `Hasil terbaik: ${tell(plan, best.value)}` : '');
+    this.id = plan ? id : 'bebas'; const { input } = this.rows.get(this.id)!, list = input.closest('.list')!, row = input.parentElement!; input.checked = true; list.scrollLeft = row.offsetLeft - (list.clientWidth - row.offsetWidth) / 2; // on a phone the list runs past the edge
+    set('plan-name', plan?.name ?? 'Free Flight'); set('plan-text', plan?.text ?? 'Terbang sesuka hati. Dekati bintang kuning untuk memulai misi.'); set('plan-best', best ? `Best ${tell(plan, best.value)}` : '');
     document.getElementById('goals')!.replaceChildren(...goals(plan).map(([count, text]) => { const li = make('li'); li.append(stars(count), make('span', '', text)); return li; }));
   }
   refresh() {
-    const { best, stars: sum, most } = this.progress; document.getElementById('sum')!.textContent = `${sum} dari ${most} bintang`; document.getElementById('wipe')!.hidden = !sum;
+    const { best, stars: sum, most } = this.progress; document.getElementById('sum')!.textContent = `${sum}/${most} stars`; document.getElementById('wipe')!.hidden = !sum;
     for (const p of PLANS) this.rows.get(p.id)!.won.replaceChildren(stars(best[p.id]?.stars ?? 0)); this.show(this.id);
   }
 }

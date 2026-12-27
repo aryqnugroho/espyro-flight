@@ -42,7 +42,7 @@ describe('gates', () => {
     const wide = new Race(race), g = wide.gates[0]; at(wide, g.z + 3, g.x + GATE + 1); expect(at(wide, g.z - 8, g.x + GATE + 1)).toMatchObject({ cue: 'missed' }); expect(wide.next).toBe(0);
     at(wide, g.z + 3, g.x + GATE + 1); expect(at(wide, g.z + 3, g.x)).toBeNull(); expect(at(wide, g.z - 1, g.x)).toMatchObject({ cue: 'point', say: 'Waktu berjalan.' }); expect(wide.time).toBeCloseTo(0.025, 2);
     const m = new Race(race, { splits: [0, 9], path: [] }), second = m.gates[1], step = (s: number, dt: number) => m.track(dt, { x: second.x + second.dx * s, y: second.y, z: second.z + second.dz * s, heading: 0, above: 50, tilt: 0, attitude: { x: 0, y: 0, z: 0, w: 1 } });
-    at(m, m.gates[0].z + 2); at(m, m.gates[0].z - 2); step(-60, 7); step(-1, 0.4); expect(step(1, 0.1)!.say).toMatch(/^1,[45] dtk lebih cepat dari rekor\.$/);
+    at(m, m.gates[0].z + 2); at(m, m.gates[0].z - 2); step(-60, 7); step(-1, 0.4); expect(step(1, 0.1)!.say).toMatch(/^1,[45] s lebih cepat dari rekor\.$/);
   });
   it('stands clear of houses and trees', () => { for (const g of new Race(race).gates) for (let s = -60; s <= 60; s += 20) { const x = g.x + g.dx * s, z = g.z + g.dz * s, low = g.y - GATE - groundHeight(x, z); expect(low > 12 || (clear(x, z) > 20 && wooded(x, z) < 0.1), `${g.x}, ${g.z}: ${low.toFixed(0)}`).toBe(true); expect(g.y - GATE).toBeGreaterThan(groundHeight(g.x, g.z)); } });
 });
@@ -50,7 +50,7 @@ describe('gates', () => {
 describe('survey', () => {
   const at = (m: Survey, more: Partial<Seen>, i = 0) => { const p = m.place(i); return m.track(0.1, { x: p.x, y: 0, z: p.z, heading: 0, above: 80, tilt: Math.PI / 2, attitude: { x: 0, y: 0, z: 0, w: 1 }, ...more }); };
   it('takes a photograph only from the right height with the gimbal down', () => {
-    const m = new Survey(survey); expect(at(m, { above: 20 })).toBeNull(); expect(at(m, { above: 200 })).toBeNull(); expect(at(m, { tilt: 0.9 })).toBeNull(); expect(at(m, {})).toEqual({ cue: 'point' }); expect(at(m, {})).toBeNull(); expect(m.latest).toBe(0); expect(m.label).toBe('Foto 1 dari 12');
+    const m = new Survey(survey); expect(at(m, { above: 20 })).toBeNull(); expect(at(m, { above: 200 })).toBeNull(); expect(at(m, { tilt: 0.9 })).toBeNull(); expect(at(m, {})).toEqual({ cue: 'point' }); expect(at(m, {})).toBeNull(); expect(m.latest).toBe(0); expect(m.label).toBe('Photo 1/12');
     expect(at(m, { tilt: 1.2, above: 140, heading: Math.PI / 2 }, 4)).toEqual({ cue: 'point' }); expect(m.taken[5]).toBe(true); // looking ahead to the east, the picture lies one cell further
   });
   it('can be done in three passes with three stars', () => {
@@ -69,7 +69,7 @@ describe('search', () => {
       const m = new Search(search, () => (i + 0.5) / search.places.length), f = begin(search.start); let best = 0, to = 0, t = 0, d = Infinity;
       // Once around while listening, then straight to where it was loudest, and again when it gets no louder.
       for (let mark = 0; t < 280 && d > CLOSE - 50; t += 1 / 60) { const listen = t - mark < 16; if (listen) { if (m.strength > best) { best = m.strength; to = f.heading; } } else if (t - mark > 45) { mark = t; best = 0; } const off = turn(to - f.heading); f.advance(1 / 60, { roll: listen ? 0.9 : clamp(off * 1.6, -1, 1), pitch: clamp((95 - f.position.y) * 0.06 - f.climb, -1, 1), yaw: 0, throttle: 0.55 }); m.track(1 / 60, seen(f)); d = Math.hypot(f.position.x - m.place.x, f.position.z - m.place.z); }
-      expect(d, `${search.places[i]}`).toBeLessThan(CLOSE); expect(m.report(null)).toContain('belum terlihat'); expect(m.report(CLOSE + 1)).toContain('terlalu jauh'); expect(m.target).toBeNull(); expect(m.report(d)).toMatchObject({ title: 'DITEMUKAN' }); expect(m.result().stars, `${search.places[i]} ${clock(m.time)} ${JSON.stringify(m.limits)}`).toBeGreaterThanOrEqual(2); expect(m.target).toBe(m.place);
+      expect(d, `${search.places[i]}`).toBeLessThan(CLOSE); expect(m.report(null)).toContain('belum terlihat'); expect(m.report(CLOSE + 1)).toContain('terlalu jauh'); expect(m.target).toBeNull(); expect(m.report(d)).toMatchObject({ title: 'FOUND' }); expect(m.result().stars, `${search.places[i]} ${clock(m.time)} ${JSON.stringify(m.limits)}`).toBeGreaterThanOrEqual(2); expect(m.target).toBe(m.place);
     }
   });
 });
@@ -86,5 +86,5 @@ describe('glide', () => {
 
 it('starts every sort of mission and words its record', () => {
   for (const p of PLANS) { const m = start(p, null); expect(m.plan).toBe(p); expect(m.done).toBe(false); expect(m.summary()).toBe(''); }
-  expect(clock(83.42)).toBe('1:23,4'); expect(clock(59.99)).toBe('0:59,9'); expect(tell(race, 61)).toBe('1:01,0'); expect(tell(glide, 12.4)).toBe('12 m'); expect(tell(PLANS[0], 2)).toBe('2 dari 3 titik'); expect(better(PLANS[0], 3, 2)).toBe(true); expect(better(race, 90, 80)).toBe(false);
+  expect(clock(83.42)).toBe('1:23,4'); expect(clock(59.99)).toBe('0:59,9'); expect(tell(race, 61)).toBe('1:01,0'); expect(tell(glide, 12.4)).toBe('12 m'); expect(tell(PLANS[0], 2)).toBe('2/3 targets'); expect(better(PLANS[0], 3, 2)).toBe(true); expect(better(race, 90, 80)).toBe(false);
 });

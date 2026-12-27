@@ -14,7 +14,7 @@ export const inHangar = (p: THREE.Vector3, room = 0) => p.y < Y + HANGAR.high + 
 const paint = (color: string) => new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide });
 const CLOTH = paint('#f4f6f8'), NAVY = paint('#16497b'), STEEL = paint('#aeb8c2'), DARK = paint('#20262d'), YELLOW = paint('#f2c900'), WOOD = paint('#b89368'), LAMP = paint('#ffffff'); LAMP.color.setScalar(2.4);
 
-/** Steel frame, white cloth and a work bench. `sign` is the word mark; the caller merges the rest into one mesh. */
+/** Steel frame, white cloth and a work bench. `sign` is the original typograph of the team; the caller merges the rest into one mesh. */
 export function buildHangar(sign: THREE.Mesh) {
   const g = new THREE.Group(), { deep: d, wide: w, eaves, high } = HANGAR, x0 = -d / 2, x1 = d / 2, rise = high - eaves;
   const add = (geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
@@ -33,7 +33,7 @@ export function buildHangar(sign: THREE.Mesh) {
     for (const s of [-1, 1]) { box(0.07, eaves, 0.07, STEEL, x, eaves / 2, s * (w / 2 - 0.05)); const beam = box(0.06, 0.06, Math.hypot(w / 2, rise), STEEL, x, eaves + rise / 2 - 0.07, (s * w) / 4); beam.rotation.x = s * Math.atan2(rise, w / 2); }
     box(0.05, 0.05, w, STEEL, x, eaves - 0.03, 0);
   }
-  box(0.06, 0.46, w + 0.1, CLOTH, x0 - 0.05, eaves - 0.05, 0); box(0.07, 0.07, w + 0.1, NAVY, x0 - 0.05, eaves - 0.31, 0); sign.rotation.y = -Math.PI / 2; sign.position.set(x0 - 0.1, eaves - 0.05, 0); g.add(sign);
+  box(0.06, 0.46, w + 0.1, CLOTH, x0 - 0.05, eaves - 0.05, 0); box(0.07, 0.07, w + 0.1, NAVY, x0 - 0.05, eaves - 0.31, 0); box(0.05, 0.94, 2.8, CLOTH, x0 - 0.1, eaves + 0.17, 0); sign.rotation.y = -Math.PI / 2; sign.position.set(x0 - 0.14, eaves + 0.17, 0); g.add(sign); // tall enough to read the line below the name
   for (const z of [-1.5, 1.5]) box(2.4, 0.05, 0.16, LAMP, 0.2, eaves - 0.12, z);
 
   // Bench along the back wall, with what the team works on.

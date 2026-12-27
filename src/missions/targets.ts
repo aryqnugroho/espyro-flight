@@ -10,7 +10,7 @@ const STAR = 0.05, HIGH = 40; // share of the picture height at 56 degrees, metr
 const BARE = PLANS.flatMap((p) => (p.kind === 'drop' ? p.points : p.kind === 'search' ? p.places : []));
 export const bareAtTargets = (x: number, z: number) => BARE.some(([a, b]) => Math.abs(x - a) < RING && Math.abs(z - b) < RING);
 
-/** The three tarps side by side. Each has its own symbol, so colour is not the only sign. The white ring is the limit for TEPAT. */
+/** The three tarps side by side. Each has its own symbol, so colour is not the only sign. The white ring is the limit for ON TARGET. */
 const tarps = () => painted(1536, 512, (g) => COLOURS.forEach((colour, i) => {
   const k = 512 / SIZE; g.setTransform(k, 0, 0, k, (i + 0.5) * 512, 256);
   g.strokeStyle = 'rgba(255,255,255,0.9)'; g.lineWidth = 0.55; g.beginPath(); g.arc(0, 0, RING - 0.3, 0, 7); g.stroke();

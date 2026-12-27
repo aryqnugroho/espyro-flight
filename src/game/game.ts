@@ -3,7 +3,7 @@ import { loadAircraft } from '../aircraft/aircraft';
 import { HOUSING, TILT_MAX } from '../aircraft/gimbal';
 import { Sound } from '../audio/sound';
 import { Flight, type Ground } from '../flight/flight';
-import { Link, WEAK, homeward, signalAt } from '../flight/link';
+import { LOST, Link, WEAK, homeward, signalAt } from '../flight/link';
 import { FROM, edge, windAt } from '../flight/wind';
 import { Input } from '../input/input';
 import { Delivery, PLANS, clock as timed, type Start, type Verdict } from '../missions/missions';
@@ -30,7 +30,7 @@ const write = (e: Element, text: string) => { if (e.textContent !== text) e.text
 /** Free flight begins where the first mission does: over the fields in line with the strip. */
 const IN_AIR: Start = PLANS[0].start;
 /** What the hands do; names of keys stand in brackets. The first ones are also shown before the launch. */
-const KEYS = [['Belok', '[A] [D]'], ['Naik, turun', '[S] [W]'], ['Gas naik, turun', '[Shift] [Z]'], ['Kamera Gimbal', '[G]'], ['Lepas paket, lapor', '[Spasi] [T]'], ['Yaw', '[Q] [E]'], ['Kamera FPV', '[V]'], ['Kamera lain', '[C]'], ['Tilt gimbal', '[R] [F]'], ['Mode FBWA, Manual', '[M]'], ['Pulang sendiri (RTL)', '[H]'], ['Jeda', '[Esc]']], FIRST = 5, THUMBS = [['Naik, turun, belok', 'Stik kiri'], ['Gas', 'Slider kanan'], ['Tilt gimbal', 'Seret sisi kanan'], ['Mode, kamera', 'Tombol di atas']];
+const KEYS = [['Roll', '[A] [D]'], ['Pitch Up, Down', '[S] [W]'], ['Throttle Up, Down', '[Shift] [Z]'], ['Gimbal Camera', '[G]'], ['Drop Payload, Report', '[Space] [T]'], ['Yaw', '[Q] [E]'], ['FPV Camera', '[V]'], ['Next Camera', '[C]'], ['Gimbal Tilt', '[R] [F]'], ['FBWA, Manual', '[M]'], ['RTL', '[H]'], ['Pause', '[Esc]']], FIRST = 5, THUMBS = [['Pitch, Roll', 'Stik kiri'], ['Throttle', 'Slider kanan'], ['Gimbal Tilt', 'Seret sisi kanan'], ['Mode, Camera', 'Tombol di atas']];
 /** Text with every [key] drawn as a key. */
 const keyed = (text: string) => text.split(/\[(.+?)\]/).map((t, i) => { if (!(i % 2)) return t; const k = document.createElement('kbd'); k.textContent = t; return k; });
 const table = (rows: string[][]) => rows.flatMap(([what, how]) => { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = what; dd.append(...keyed(how)); return [dt, dd]; });
@@ -98,7 +98,7 @@ export async function startGame() {
   for (const b of document.querySelectorAll<HTMLElement>('[data-open]')) b.onclick = () => $<HTMLDialogElement>(b.dataset.open!).showModal();
   $('settings').addEventListener('click', (e) => { if ((e.target as Element).closest('[data-close]')) $<HTMLDialogElement>('settings').close(); });
   $('leave').onclick = leaveHangar; addEventListener('keydown', (e) => { if (hangar.on && e.code === 'Escape') { e.preventDefault(); leaveHangar(); } });
-  const pause = () => { if (!playing) return; const m = sortie.mission; write($('paused-text'), m ? `Misi ${m.plan.name}. ${m.label}.` : 'Terbang bebas.'); open(paused); };
+  const pause = () => { if (!playing) return; const m = sortie.mission; write($('paused-text'), m ? `${m.plan.name}. ${m.label}.` : 'Free Flight.'); open(paused); };
   const launch = () => { if (playing && flight.phase === 'rail' && !launched) { launched = true; flight.launch(); input.launch(); sound.cue('launch'); } };
   const turnHome = () => { if (playing && dead()) { say('Motor mati, jadi RTL tidak bisa dipakai.'); return; } if (playing && flight.phase === 'air' && link.pilot !== 'failsafe') { link.toggle(); noticed = 0; sound.cue('click'); if (link.pilot === 'player') say('Kendali kembali ke Anda.'); } };
   const setMode = (assisted: boolean) => {
@@ -111,7 +111,7 @@ export async function startGame() {
     if (!playing || flight.phase !== 'air' || !sortie.mission?.subject) return;
     const answer = sortie.mission.report(views.onboard ? sortie.sighted(camera) : null); if (typeof answer === 'string') say(answer); else { judge(answer); sound.cue('report'); }
   };
-  sortie.onRelease = () => sound.cue('release'); sortie.onStart = (plan) => { settings.mission = plan.id; board.show(plan.id); saveSettings(settings); say(`Misi ${plan.name} dimulai.`); };
+  sortie.onRelease = () => sound.cue('release'); sortie.onStart = (plan) => { settings.mission = plan.id; board.show(plan.id); saveSettings(settings); say(`${plan.name} dimulai.`); };
   sortie.onLand = (verdict, place) => { sound.cue('impact', Math.min(1, 40 / place.distanceTo(camera.position))); if (verdict) { judge(verdict); sound.cue(verdict.good ? 'tepat' : 'meleset'); } };
   sortie.onNews = ({ cue, say: text }) => { if (cue) sound.cue(cue); if (text) say(text); };
   sortie.onDone = (m) => {
@@ -131,10 +131,10 @@ export async function startGame() {
 
   /** After a landing or a crash, and in the air at the end of a race, a survey or a search. */
   function showResult(ended: boolean) {
-    const { mission } = sortie, done = !!mission?.done, { title, text, facts } = !ended ? { title: 'Misi selesai', text: '', facts: [] } : flight.crash ? crashed(flight.crash) : landed(flight.landing!, flight.position), points = mission?.facts() ?? [];
+    const { mission } = sortie, done = !!mission?.done, { title, text, facts } = !ended ? { title: 'Mission Complete', text: '', facts: [] } : flight.crash ? crashed(flight.crash) : landed(flight.landing!, flight.position), points = mission?.facts() ?? [];
     write($('result-title'), title); write($('result-text'), [done && record ? 'Rekor baru.' : '', mission?.summary() ?? '', text].filter(Boolean).join(' ')); $('won').replaceChildren(...(done ? [stars(mission!.result().stars)] : []));
     // A delivery goes on after a crash; every other mission starts over.
-    const again = ['again', 'Ulangi misi'], menu = ['menu', 'Pilih misi'], options = !ended ? [['resume', 'Lanjut terbang'], again, menu] : done || (mission && !(mission instanceof Delivery)) ? [again, menu] : [['launcher', 'Kembali ke launcher'], ['air', 'Lanjut di udara'], menu];
+    const again = ['again', 'Restart Mission'], menu = ['menu', 'Missions'], options = !ended ? [['resume', 'Resume'], again, menu] : done || (mission && !(mission instanceof Delivery)) ? [again, menu] : [['launcher', 'Launcher Start'], ['air', 'Air Start'], menu];
     $('choices').replaceChildren(...options.map(([what, name], i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.dataset.do = what; b.classList.toggle('primary', !i); b.autofocus = !i; return b; })); result.dataset.escape = options[0][0]; judged = 0; $('verdict').classList.remove('on');
     $('facts').replaceChildren(...[...points, ...facts].flatMap(([name, value]) => { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = name; dd.textContent = value; return [dt, dd]; }));
     open(result);
@@ -151,7 +151,7 @@ export async function startGame() {
   let touch = false;
   function setTouch(on: boolean) {
     touch = on; $('touch').hidden = !on;
-    document.querySelector('.controls')!.replaceChildren(...table(on ? [...THUMBS, ...(innerHeight > innerWidth ? [['Pandangan lebih luas', 'Putar HP']] : [])] : KEYS));
+    document.querySelector('.controls')!.replaceChildren(...table(on ? [...THUMBS, ...(innerHeight > innerWidth ? [['Wider View', 'Putar HP']] : [])] : KEYS));
   }
   $('legend').replaceChildren(...table(KEYS.slice(0, FIRST))); setTouch(matchMedia('(pointer: coarse)').matches);
   addEventListener('pointerdown', (e) => { if (playing && (e.pointerType === 'touch') !== touch && e.pointerType !== 'pen') setTouch(e.pointerType === 'touch'); });
@@ -165,7 +165,7 @@ export async function startGame() {
   const frameUp = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight, share = (id: string) => $(id).getBoundingClientRect();
     if (hangar.on) { const r = share('bench'), beside = r.left > w * 0.4; middle.x = beside ? r.left / w / 2 : 0.5; middle.y = beside ? 0.5 : (r.top + 64) / h / 2; hangar.shape(w / h, beside ? r.left / w : 1, beside ? 0.86 : (r.top - 110) / h); return; }
-    const list = share('missions'), brief = share('brief'); middle.x = brief.left < w * 0.3 ? 0.5 : list.width > w * 0.45 ? brief.left / w / 2 : (list.right + brief.left) / w / 2; middle.y = list.width > w * 0.45 ? (list.top + 20) / h / 2 : 0.5;
+    const dock = share('dock'); middle.x = 0.5; middle.y = (dock.top + 40) / h / 2; // the aircraft in the open picture above the dock
   };
   new ResizeObserver(() => { resize(); if (hangar.on || menu.open) frameUp(); draw(); }).observe(canvas.parentElement!); resize();
 
@@ -187,24 +187,24 @@ export async function startGame() {
   function readouts() {
     const p = flight.position, dx = FIELD.x - p.x, dz = FIELD.z - p.z, gas = Math.round(input.throttle * 100);
     write($('speed'), whole(flight.speed * 3.6)); write($('height'), whole(Math.round(p.y - FIELD.height) || 0)); write($('power'), String(gas)); write($('home'), distance(Math.hypot(dx, dz)));
-    write($('cam-name'), views.name); $('legend').hidden = touch || flight.phase !== 'rail' || launched; $('power-bar').style.setProperty('--full', String(gas / 100)); $('signal-bar').style.setProperty('--full', link.strength.toFixed(2));
+    write($('cam-name'), views.name); $('legend').hidden = touch || flight.phase !== 'rail' || launched; $('power-bar').style.setProperty('--full', String(gas / 100)); [...$('bars').children].forEach((e, i) => e.classList.toggle('on', link.strength > Math.max(LOST, i / 5)));
     $('gas').style.setProperty('--gas', String(gas / 100)); $('gas').setAttribute('aria-valuenow', String(gas));
     // Before the launch: where the wind blows to, as seen by the camera. Its mean comes from 19 degrees east of north (see windAt, and the map is turned by 11).
     $('wind').hidden = flight.phase !== 'rail'; const view = camera.getWorldDirection(sight), blows = flight.wind.lengthSq() > 0;
     $('wind').firstElementChild!.toggleAttribute('hidden', !blows); $('wind').querySelector('svg')!.style.rotate = `${Math.round((Math.atan2(-Math.sin(FROM), -Math.cos(FROM)) - Math.atan2(view.x, -view.z)) * 57.3)}deg`;
-    write($('wind').lastElementChild!, blows ? 'Angin dari utara, 3 m/dtk' : 'Tidak ada angin');
+    write($('wind').lastElementChild!, blows ? 'Wind N, 3 m/s' : 'No Wind');
     $('launch').hidden = flight.phase !== 'rail' || launched;
-    const signal = Math.round(link.strength * 100); write($('signal'), String(signal)); $('gauges').classList.toggle('weak', link.strength < WEAK);
+    const signal = Math.round(link.strength * 100); write($('signal'), String(signal)); $('gauges').classList.toggle('weak', link.strength < WEAK); write($('link'), link.strength < LOST ? 'NO LINK' : link.strength < WEAK ? 'LOW LINK' : 'LINK');
     const home = link.pilot !== 'player'; for (const [id, on] of [['rtl', home], ['fbwa', !home && settings.assisted], ['manual', !home && !settings.assisted]] as const) $(id).setAttribute('aria-pressed', String(on));
     $<HTMLButtonElement>('rtl').disabled = flight.phase !== 'air' || dead();
 
     const { mission } = sortie, target = mission?.target, gimbal = views.id === 'gimbal', busy = !!mission && !mission.done && !(mission instanceof Delivery) && !dead(), flying = flight.phase === 'air', away = target ? Math.hypot(target.x - p.x, target.z - p.z) : 0, task = $('task'), way = (x: number, z: number) => (Math.atan2(x - p.x, p.z - z) - flight.heading) * 57.296;
-    compass.update(flight.heading * 57.296 + NORTH, way(FIELD.x, FIELD.z), target ? way(target.x, target.z) : null);
+    write($('hdg').lastElementChild!, `${String((Math.round(flight.heading * 57.296 + NORTH) + 360) % 360).padStart(3, '0')}°`); compass.update(flight.heading * 57.296 + NORTH, way(FIELD.x, FIELD.z), target ? way(target.x, target.z) : null);
     task.hidden = !mission || flight.phase === 'rail'; 
     // One step at a time: first the camera that shows the place, then what to do there.
     const { subject } = mission ?? {}; $('to-gimbal').hidden = !subject || views.onboard || (mission instanceof Search ? mission.strength < 0.66 : away > 900); $('report').hidden = !subject || !views.onboard; $('drop').hidden = !sortie.drops || (!!subject && !views.onboard); $('actions').hidden = !flying; $('tilt').hidden = !gimbal && !(mission instanceof Survey && !mission.done); field.guide.visible = settings.guide && views.id !== 'pilot' && !busy; write($('tilt').firstElementChild!, `−${Math.round(views.tilt * 57.3)}°`);
     if (mission) { task.firstElementChild!.toggleAttribute('hidden', !target); write(task.children[1], mission.label); write(task.children[2], mission.aside(target ? distance(away) : '')); }
-    const box = $<HTMLButtonElement>('drop'); box.disabled = !sortie.ready; write(box.firstElementChild!, sortie.ready ? 'Lepas paket' : sortie.bay.loaded && !sortie.bay.dropping ? 'Paket jatuh' : 'Mengisi paket');
+    const box = $<HTMLButtonElement>('drop'); box.disabled = !sortie.ready; write(box.firstElementChild!, sortie.ready ? 'Drop Payload' : sortie.bay.loaded && !sortie.bay.dropping ? 'Payload Falling' : 'Reloading');
     $('verdict').classList.toggle('on', judged > 0);
     const line = noticed > 0 ? notice : hint(flight, airborne, launched, touch, whiteLamps(p), link, judged > 0 ? '' : advice(mission, away, gimbal, touch, views.tilt, flight.above), mission); if ($('hint').dataset.line !== line) { $('hint').dataset.line = line; $('hint').replaceChildren(...keyed(line)); }
   }
@@ -217,8 +217,8 @@ export async function startGame() {
     const noise = $('noise').style, aim = $('aim'); noise.opacity = String(THREE.MathUtils.clamp((0.55 - link.strength) * 1.1, 0, 0.5)); if (!still.matches) noise.backgroundPosition = `${Math.floor(Math.random() * 128) * 3}px ${Math.floor(Math.random() * 128) * 3}px`;
     const wanted = settings.aim && sortie.drops && flight.phase === 'air' && sortie.bay.loaded && !sortie.falls;
     if (wanted) { camera.updateMatrixWorld(); sight.copy(sortie.aim()).project(camera); }
-    const inside = Math.abs(sight.x) < 0.95 && Math.abs(sight.y) < 0.95 && sight.z < 1; aim.hidden = !wanted || !inside; $('tilt').lastElementChild!.toggleAttribute('hidden', !wanted || inside);
-    if (!aim.hidden) aim.style.transform = `translate(${((sight.x + 1) / 2) * canvas.clientWidth}px, ${((1 - sight.y) / 2) * canvas.clientHeight}px)`;
+    const inside = Math.abs(sight.x) < 0.95 && Math.abs(sight.y) < 0.95 && sight.z < 1; const y = ((1 - sight.y) / 2) * canvas.clientHeight; aim.hidden = !wanted || !inside || y < $('chips').getBoundingClientRect().bottom + 24; /* not under the readouts, which let it shine through */ $('tilt').lastElementChild!.toggleAttribute('hidden', !wanted || inside);
+    if (!aim.hidden) aim.style.transform = `translate(${((sight.x + 1) / 2) * canvas.clientWidth}px, ${y}px)`;
   }
 
   let before = performance.now(), shown = false;

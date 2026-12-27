@@ -9,8 +9,8 @@ import { HANGAR_FLOOR, INSIDE, STAND } from '../world/hangar';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T, DEG = Math.PI / 180;
 // Camera places: direction from the aircraft (nose toward -z), the width that has to fit in metres, and what it looks at.
-const VIEWS: [string, [number, number, number], number, [number, number, number]?][] = [['Samping', [-0.62, 0.36, -0.95], 2.5], ['Hidung', [-0.55, -0.02, -1], 0.66, [0, -0.04, -0.38]], ['Perut', [0.75, -0.62, -0.4], 1.15, [0, -0.06, 0]], ['Ekor', [-0.2, 0.42, 1], 2.7, [0, 0.02, 0.1]]];
-const TAGS = [['ailL', 'Aileron kiri'], ['ailR', 'Aileron kanan'], ['rudL', 'Ruddervator kiri'], ['rudR', 'Ruddervator kanan']] as const;
+const VIEWS: [string, [number, number, number], number, [number, number, number]?][] = [['Side', [-0.62, 0.36, -0.95], 2.5], ['Nose', [-0.55, -0.02, -1], 0.66, [0, -0.04, -0.38]], ['Belly', [0.75, -0.62, -0.4], 1.15, [0, -0.06, 0]], ['Tail', [-0.2, 0.42, 1], 2.7, [0, 0.02, 0.1]]];
+const TAGS = [['ailL', 'Left Aileron'], ['ailR', 'Right Aileron'], ['rudL', 'Left Ruddervator'], ['rudR', 'Right Ruddervator']] as const;
 const TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2); // nose to the opening, toward the strip
 const write = (e: Element, text: string) => { if (e.textContent !== text) e.textContent = text; };
 
@@ -57,8 +57,8 @@ export class Hangar {
     craft.setSurfaces(this.surfaces); craft.setDoors(bay.door); craft.payload.visible = bay.loaded; craft.setTilt(Math.min(TILT_MAX, this.tilt)); craft.setProp(this.angle, this.power);
     if (this.goal) { const k = 1 - Math.exp(-7 * dt); view.position.lerp(this.goal.eye, k); orbit.target.lerp(this.goal.at, k); view.fov += (this.goal.fov - view.fov) * k; if (view.position.distanceTo(this.goal.eye) < 0.003) this.goal = null; }
     orbit.update(); INSIDE.clampPoint(view.position, view.position); view.lookAt(orbit.target);
-    write($('yaw-now'), `${this.yawInput.value}%`); write($('tilt-now'), `${Math.round(this.tilt / DEG) ? '−' : ''}${Math.round(this.tilt / DEG)}°`); $('tilt-set').setAttribute('aria-valuetext', `${this.tiltInput.value} derajat ke bawah`);
-    write(this.door, bay.wantOpen ? 'Tutup pintu' : 'Buka pintu'); this.door.disabled = this.release.disabled = bay.dropping;
+    write($('yaw-now'), `${this.yawInput.value}%`); write($('tilt-now'), `${Math.round(this.tilt / DEG) ? '−' : ''}${Math.round(this.tilt / DEG)}°`); $('tilt-set').setAttribute('aria-valuetext', `${this.tiltInput.value} degrees down`);
+    write(this.door, bay.wantOpen ? 'Close Doors' : 'Open Doors'); this.door.disabled = this.release.disabled = bay.dropping;
   }
 
   /** Names on the four surfaces, where `camera` shows them. */
@@ -67,13 +67,13 @@ export class Hangar {
     for (const { id, e, now } of this.tags) {
       const p = this.craft.spot(id, this.spot).project(camera), x = ((p.x + 1) / 2) * w, root = ((1 - p.y) / 2) * h, a = Math.round(this.surfaces[id] / DEG);
       let y = root; for (const s of [...set, ...set]) if (Math.abs(s.x - x) < 170 && Math.abs(s.y - y) < 32) y = s.y - 32; set.push({ x, y }); e.style.zIndex = String(9 - set.length); e.style.setProperty('--stem', `${12 + root - y}px`); // names never lie on each other
-      write(now, a ? `${Math.abs(a)}° ${a > 0 ? 'naik' : 'turun'}` : '0°'); e.classList.toggle('moved', a !== 0);
+      write(now, a ? `${Math.abs(a)}° ${a > 0 ? 'up' : 'down'}` : '0°'); e.classList.toggle('moved', a !== 0);
       e.style.visibility = p.z < 1 && x > 40 && x < w - 40 && y > free + 34 && y < h - 20 ? '' : 'hidden'; e.style.translate = `calc(${x.toFixed(1)}px - 50%) calc(${y.toFixed(1)}px - 100% - 14px)`;
     }
   }
   /** What the gimbal sees, drawn into its frame on the panel. */
   inset(renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
-    const r = $('eye').getBoundingClientRect(), { lens } = this, shadows = renderer.shadowMap.autoUpdate; if (Math.abs(lens.aspect - r.width / r.height) > 0.01) { lens.aspect = r.width / r.height; lens.updateProjectionMatrix(); } this.craft.eye(lens.position); this.gaze.x = -this.tilt; lens.quaternion.setFromEuler(this.gaze);
+    const e = $('eye'), o = e.getBoundingClientRect(), r = { left: o.left + e.clientLeft, bottom: o.top + e.clientTop + e.clientHeight, width: e.clientWidth, height: e.clientHeight }, { lens } = this, shadows = renderer.shadowMap.autoUpdate; if (Math.abs(lens.aspect - r.width / r.height) > 0.01) { lens.aspect = r.width / r.height; lens.updateProjectionMatrix(); } this.craft.eye(lens.position); this.gaze.x = -this.tilt; lens.quaternion.setFromEuler(this.gaze);
     renderer.shadowMap.autoUpdate = false; renderer.setScissorTest(true); const box = [r.left, renderer.domElement.clientHeight - r.bottom, r.width, r.height] as const; renderer.setViewport(...box); renderer.setScissor(...box);
     renderer.render(scene, lens);
     renderer.setScissorTest(false); renderer.setViewport(0, 0, renderer.domElement.clientWidth, renderer.domElement.clientHeight); renderer.shadowMap.autoUpdate = shadows;
