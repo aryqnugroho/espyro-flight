@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RAIL } from '../flight/flight';
+import { broadleaf, foliage, treeShadows } from './plants';
+import { SUN, stillShadow } from './shading';
 import { FIELD, TOUCHDOWN } from './terrain';
-import { SUN, shadeTree } from './world';
 
 const Y = FIELD.height, SOUTH = FIELD.z + FIELD.length / 2, NORTH = FIELD.z - FIELD.length / 2;
 /** Low end of the launcher, beside the strip on the side of the pit. It points along the strip. */
@@ -14,6 +15,8 @@ export const ON_RAIL = new THREE.Vector3(LAUNCHER.x, Y + LOW + 0.9 * Math.tan(RA
 const TENT = { x: 36, z: -13, wide: 6, long: 4, high: 3 };
 /** Trees between the pit and the access road, traced from the owner's picture: x, z and radius of the crown in metres. */
 const PIT_TREES = [[47.7, -60.1, 9.8], [45.8, -51.2, 7.6], [46.3, -33.8, 8.6], [54.7, -35.6, 6.4], [49.1, -15.1, 8.8], [50.5, -1.9, 6.6], [43.8, 10.9, 7.4], [49.5, 13.1, 7.4], [47.3, 25.6, 8.4], [46.5, 40.4, 7.4], [51.9, 43, 7.4], [49.5, 55.7, 4.6]];
+/** The camera above the pit: high enough to look over its trees. */
+export const TOWER = new THREE.Vector3(30, Y + 15, 6);
 const treeHeight = (r: number) => 5 + r * 0.75;
 export function blockedAtField(p: THREE.Vector3) {
   if (p.y < Y + TENT.high && Math.abs(p.x - TENT.x) < TENT.wide / 2 + 0.3 && Math.abs(p.z - TENT.z) < TENT.long / 2 + 0.3) return true;
@@ -68,10 +71,12 @@ function buildApron(anisotropy: number) {
 }
 
 function buildPitTrees() {
-  const g = new THREE.Group(), bark = new THREE.MeshStandardMaterial(), shape = shadeTree();
-  PIT_TREES.forEach(([x, z, r], i) => { const o = new THREE.Mesh(shape, bark); o.scale.set(r / 4.4, treeHeight(r) / 9.4, r / 4.4); o.rotation.y = i * 1.9; o.position.set(x, Y - 0.2, z); g.add(o); });
-  return g;
+  const g = new THREE.Group(), trees = new THREE.InstancedMesh(broadleaf(46), foliage().material, PIT_TREES.length), o = new THREE.Object3D(), shade = new THREE.Color();
+  PIT_TREES.forEach(([x, z, r], i) => { o.scale.set(r / 4.4, treeHeight(r) / 9.4, r / 4.4); o.rotation.y = i * 1.9; o.position.set(x, Y - 0.2, z); o.updateMatrix(); trees.setMatrixAt(i, o.matrix); trees.setColorAt(i, shade.setScalar(0.85 + ((i * 7) % 5) * 0.06)); });
+  return g.add(trees, treeShadows(PIT_TREES.map(([x, z, r]) => ({ x, y: Y, z, r: r * 0.9, high: treeHeight(r) * 0.92 }))));
 }
+/** Where no grass grows: concrete, launcher, path, tent and the bare soil of the pit. */
+export const bareAtField = (x: number, z: number) => (Math.abs(x - FIELD.x) < FIELD.width / 2 + 0.3 && Math.abs(z - FIELD.z) < FIELD.length / 2 + 0.3) || (x > 4 && x < 40 && Math.abs(z + 11.4) < 0.9) || Math.hypot((x - 31) / 8, (z + 20) / 14) < 1 || Math.hypot((x - 32) / 8, (z + 2) / 8) < 1 || (Math.abs(x - TENT.x) < 4 && Math.abs(z - TENT.z) < 3);
 
 function buildLauncher() {
   const g = new THREE.Group(), steel = paint('#aeb8c2'), t = TUBE / 2, foot = paint('#5d6976');
@@ -116,15 +121,12 @@ function join(parts: THREE.Object3D) {
     if (!(m instanceof THREE.Mesh)) return;
     const material = m.material as THREE.MeshStandardMaterial;
     if (material.map) { const sign = m.clone(); m.matrixWorld.decompose(sign.position, sign.quaternion, sign.scale); out.add(sign); return; }
-    const own = m.geometry.getAttribute('color') as THREE.BufferAttribute | undefined, g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrixWorld) as THREE.BufferGeometry, n = g.getAttribute('position').count, colours = new Float32Array(n * 3);
-    if (own) colours.set(own.array); else for (let i = 0; i < n; i++) material.color.toArray(colours, i * 3);
+    const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrixWorld) as THREE.BufferGeometry, n = g.getAttribute('position').count, colours = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) material.color.toArray(colours, i * 3);
     g.deleteAttribute('uv'); g.computeVertexNormals(); shapes.push(g.setAttribute('color', new THREE.BufferAttribute(colours, 3)));
   });
   const whole = mergeGeometries(shapes), solid = new THREE.Mesh(whole, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, side: THREE.DoubleSide })); solid.receiveShadow = true;
-  const s = SUN, y = Y + 0.025, flat = new THREE.Mesh(whole, new THREE.MeshBasicMaterial({
-    color: '#0a1a16', transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -90,
-    stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp, // each spot gets dark once, however many parts lie above it
-  }));
+  const s = SUN, y = Y + 0.025, flat = new THREE.Mesh(whole, stillShadow(0.4));
   flat.matrixAutoUpdate = false; flat.frustumCulled = false; flat.renderOrder = 2; flat.matrix.set(1, -s.x / s.y, 0, (y * s.x) / s.y, 0, 0, 0, y, 0, -s.z / s.y, 1, (y * s.z) / s.y, 0, 0, 0, 1);
   return out.add(solid, flat);
 }
@@ -166,13 +168,34 @@ function buildGuide() {
   return bars;
 }
 
+/** Windsock beside the strip: it points away from the wind and hangs down when the air is calm. */
+function buildSock() {
+  const RINGS = 6, SIDES = 10, at = new THREE.Vector3(FIELD.x - 11, Y + 4.1, FIELD.z - 14), geo = new THREE.BufferGeometry(), position = new THREE.BufferAttribute(new Float32Array((RINGS - 1) * 2 * SIDES * 3), 3), colours: number[] = [], index: number[] = [], bands = ['#e8641b', '#f4f4f0'].map((c) => new THREE.Color(c));
+  for (let r = 0; r < RINGS - 1; r++) for (const end of [0, 1]) for (let i = 0; i < SIDES; i++) { bands[r % 2].toArray(colours, colours.length); if (!end) { const a = r * 2 * SIDES + i, b = r * 2 * SIDES + ((i + 1) % SIDES); index.push(a, b, a + SIDES, b, b + SIDES, a + SIDES); } }
+  geo.setAttribute('position', position); geo.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3)); geo.setIndex(index);
+  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide })), p = new THREE.Vector3(), side = new THREE.Vector3(), up = new THREE.Vector3(); mesh.position.copy(at); mesh.frustumCulled = false;
+  return {
+    mesh, at,
+    update(wind: THREE.Vector3, time: number) {
+      const v = Math.hypot(wind.x, wind.z), to = Math.atan2(wind.x, wind.z), rings: [THREE.Vector3, THREE.Vector3, number][] = []; p.set(0, 0, 0);
+      for (let r = 0; r < RINGS; r++) {
+        const droop = 1.45 * Math.exp(-v * (0.42 - r * 0.035)) + 0.05 * Math.sin(time * 6 - r) * Math.min(1, v / 3), c = Math.cos(droop), yaw = to + 0.07 * Math.sin(time * 4.3 - r * 0.8) * Math.min(1, v / 3);
+        rings.push([p.clone(), up.set(Math.sin(yaw) * Math.sin(droop), c, Math.cos(yaw) * Math.sin(droop)).clone(), 0.3 - r * 0.03]); p.add(side.set(Math.sin(yaw) * c, -Math.sin(droop), Math.cos(yaw) * c).multiplyScalar(0.46));
+      }
+      side.set(Math.cos(to), 0, -Math.sin(to));
+      for (let r = 0, k = 0; r < RINGS - 1; r++) for (const [mid, high, size] of [rings[r], rings[r + 1]]) for (let i = 0; i < SIDES; i++, k++) { const a = (i / SIDES) * Math.PI * 2; p.copy(mid).addScaledVector(side, Math.cos(a) * size).addScaledVector(high, Math.sin(a) * size); position.setXYZ(k, p.x, p.y, p.z); }
+      position.needsUpdate = true;
+    },
+  };
+}
+
 export async function buildAirfield(renderer: THREE.WebGLRenderer) {
-  const group = new THREE.Group(), papi = buildPapi(), guide = buildGuide(), still = new THREE.Group();
+  const group = new THREE.Group(), papi = buildPapi(), guide = buildGuide(), sock = buildSock(), still = new THREE.Group();
   const boards = new THREE.InstancedMesh(new THREE.ConeGeometry(0.4, 0.36, 4).rotateY(Math.PI / 4).scale(1, 1, 0.45), paint('#f2c900'), 18), o = new THREE.Object3D();
   for (let i = 0; i < 18; i++) { o.position.set(FIELD.x + (i % 2 ? 1 : -1) * (FIELD.width / 2 + 0.8), Y + 0.18, NORTH + ((SOUTH - NORTH) * Math.floor(i / 2)) / 8); o.updateMatrix(); boards.setMatrixAt(i, o.matrix); }
-  still.add(await buildPit(), buildPitTrees(), buildLauncher(), papi.boxes);
+  still.add(await buildPit(), buildLauncher(), papi.boxes, box(0.07, 4.2, 0.07, paint('#f4f4f0'), sock.at.x, Y + 2.1, sock.at.z));
   const sharp = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  group.add(buildStrip(sharp), buildApron(sharp), boards, join(still), papi.lights, guide);
-  return { group, guide, updatePapi: papi.update };
+  group.add(buildStrip(sharp), buildApron(sharp), boards, buildPitTrees(), join(still), papi.lights, guide, sock.mesh);
+  return { group, guide, sock, updatePapi: papi.update };
 }
 export type Airfield = Awaited<ReturnType<typeof buildAirfield>>;

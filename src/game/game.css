@@ -13,12 +13,16 @@
 #bar b { font: 600 24px/1.2 Sora, sans-serif; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 #bar #home { font-size: 18px; line-height: 29px; }
 #arrow { vertical-align: -3px; margin-right: 8px; color: var(--signal); }
-#hud #pause { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); width: 48px; height: 48px; padding: 0; display: grid; place-items: center; background: var(--hangar); color: #fff; }
-#hud #pause:hover { background: var(--navy); }
+#bar .weak { color: var(--signal); }
+#tools { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); display: flex; flex-direction: row-reverse; gap: 8px; }
+#tools button { width: 48px; height: 48px; padding: 0; display: grid; place-items: center; background: var(--hangar); color: #fff; font-size: 13px; }
+#tools button:hover { background: var(--navy); }
+#tools [aria-pressed="true"], #tools [aria-pressed="true"]:hover { background: var(--signal); color: var(--hangar); }
 #hud :focus-visible, #touch :focus-visible { outline-color: var(--signal); }
 #hint { max-width: min(460px, 100%); padding: 9px 16px; border-radius: var(--field); background: var(--surface); font-weight: 600; text-align: center; text-wrap: balance; }
 #hint:empty { display: none; }
 #launch { position: absolute; bottom: max(28px, env(safe-area-inset-bottom)); min-height: 56px; padding: 0 28px; font-size: 16px; box-shadow: var(--overlay); }
+@media (max-width: 1020px) { #bar { justify-self: start; } }
 kbd { margin-left: 8px; padding: 3px 8px; border-radius: 6px; background: rgb(10 30 51 / 0.12); font: 600 13px/1 Inter, sans-serif; }
 
 #zone { position: absolute; inset: 72px 52% 0 0; touch-action: none; }
@@ -57,15 +61,15 @@ label input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: va
 
 /* Phone held upright: the panel sits at the bottom, the aircraft above it. */
 @media (max-width: 600px) and (orientation: portrait) {
-  #bar { width: 100%; margin-right: 60px; align-self: start; justify-self: start; padding: 8px 2px; width: calc(100% - 58px); }
-  #bar div { flex: 1; width: auto; padding: 0 8px; } #bar dt { font-size: 11px; } #bar dd { font-size: 10px; }
-  #bar b { font-size: 18px; } #bar #home { font-size: 14px; line-height: 22px; } #arrow { width: 14px; margin-right: 4px; vertical-align: -5px; }
+  #bar { width: calc(100% - 58px); padding: 8px 2px; } #tools { flex-direction: column; } #hint { max-width: calc(100% - 120px); }
+  #bar div { flex: 1 1 auto; width: auto; padding: 0 5px 0 7px; } #bar dt { font-size: 11px; } #bar dd { font-size: 10px; }
+  #bar b { font-size: 16px; } #bar #home { font-size: 13px; line-height: 19px; } #arrow { width: 12px; margin-right: 3px; vertical-align: -5px; }
   #menu, #result { margin: auto auto 12px; }
   #launch { bottom: 250px !important; }
 }
 /* Phone held sideways. */
 @media (max-height: 500px) and (orientation: landscape) {
-  #bar { padding: 6px 4px; } #bar div { width: 104px; padding: 0 12px; } #bar dt { font-size: 11px; } #bar b { font-size: 19px; } #bar #home { font-size: 15px; line-height: 23px; } #arrow { width: 15px; margin-right: 5px; vertical-align: -5px; }
+  #bar { padding: 6px 4px; } #bar div { width: 92px; padding: 0 4px 0 11px; } #bar dt { font-size: 11px; } #bar b { font-size: 19px; } #bar #home { font-size: 15px; line-height: 23px; } #arrow { width: 15px; margin-right: 5px; vertical-align: -5px; }
   dialog { padding: 18px 20px; } h1 { font-size: 21px; } dialog h2 { font-size: 19px; }
   #menu .controls { display: none; }
   #paused[open] { width: min(700px, calc(100vw - 24px)); grid-template-columns: 1fr 1fr; column-gap: 32px; grid-auto-rows: min-content; }

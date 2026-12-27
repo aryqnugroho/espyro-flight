@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Flight } from '../src/flight/flight';
+import { Link } from '../src/flight/link';
 import { distance, hint, landed } from '../src/game/hints';
 import { Quality } from '../src/quality';
 import { FIELD, TOUCHDOWN, groundHeight } from '../src/world/terrain';
@@ -19,8 +20,13 @@ describe('landing report', () => {
 describe('hints', () => {
   it('guides the approach by the lamps', () => {
     const f = new Flight({ height: groundHeight }); f.toAir(new Vector3(0, 60, TOUCHDOWN.z + 450), 0, 20);
-    expect(hint(f, 60, true, false, 4)).toContain('Terlalu tinggi'); expect(hint(f, 60, true, false, 0)).toContain('Terlalu rendah'); expect(hint(f, 60, true, false, 2)).toContain('Jalur pas');
-    f.toAir(new Vector3(900, 160, -200), 2, 25); expect(hint(f, 60, true, false, 4)).toBe('');
+    const say = (white: number) => hint(f, 60, true, false, white, new Link());
+    expect(say(4)).toContain('Terlalu tinggi'); expect(say(0)).toContain('Terlalu rendah'); expect(say(2)).toContain('Jalur pas');
+    f.toAir(new Vector3(900, 160, -200), 2, 25); expect(say(4)).toBe('');
+  });
+  it('puts the lost signal before everything else', () => {
+    const f = new Flight({ height: groundHeight }); f.toAir(new Vector3(0, 60, TOUCHDOWN.z + 450), 0, 20); const say = (link: Partial<Link>) => hint(f, 60, true, false, 4, { pilot: 'player', countdown: 0, strength: 1, ...link });
+    expect(say({ strength: 0.3 })).toContain('melemah'); expect(say({ strength: 0, countdown: 6.2 })).toContain('dalam 7 detik'); expect(say({ pilot: 'failsafe' })).toContain('RTL membawa'); expect(say({ pilot: 'rtl' })).toContain('mengambil alih');
   });
 });
 

@@ -1,0 +1,23 @@
+import { Vector3 } from 'three';
+
+/** Distances from the strip in metres: the air gets rough from EDGE on and pushes back fully at LIMIT. */
+export const EDGE = 3600, LIMIT = 4400;
+const STEADY = 3, FROM = 0.14, GUST = 1.1, PUSH = 9; // m/s, and radians east of the strip direction: a light sea breeze, mostly along the strip
+const smooth = (t: number) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
+/** 0 inside the map, 1 at its limit. The mist follows the same number. */
+export const edge = (x: number, z: number) => smooth((Math.hypot(x, z) - EDGE) / (LIMIT - EDGE));
+
+/** Slow waves that never repeat together, about -1 to 1. */
+const wave = (t: number, a: number, b: number, c: number) => (Math.sin(t * a) + 0.7 * Math.sin(t * b + 1.3) + 0.5 * Math.sin(t * c + 4.1)) / 1.7;
+
+/** Movement of the air at a place and time. `above` is the height over the ground: near it the wind is weaker and the gusts are flatter. */
+export function windAt(p: Vector3, above: number, t: number, on: boolean, out: Vector3) {
+  const near = 0.5 + 0.5 * smooth(above / 45), far = edge(p.x, p.z), rough = GUST * near * (1 + 2.2 * far), along = t + (p.x * 0.6 + p.z) * 0.02; // gusts travel over the ground
+  out.set(0, 0, 0);
+  if (on) {
+    const v = (STEADY + 1.1 * wave(along, 0.23, 0.41, 0.09)) * near;
+    out.set(-Math.sin(FROM) * v + rough * wave(along, 0.9, 1.7, 2.9), rough * 0.55 * smooth(above / 25) * wave(along + 9, 1.1, 2.1, 3.3), Math.cos(FROM) * v + rough * 0.8 * wave(along + 30, 0.8, 1.9, 2.7));
+  }
+  if (far) { const d = Math.hypot(p.x, p.z); out.x -= (p.x / d) * PUSH * far; out.z -= (p.z / d) * PUSH * far; }
+  return out;
+}

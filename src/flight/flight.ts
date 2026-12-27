@@ -22,7 +22,7 @@ const REST_PITCH = -0.093, REST_HEIGHT = 0.11, FRICTION = 0.36;
 export interface Controls extends Stick { throttle: number }
 export type Phase = 'rail' | 'air' | 'slide' | 'stopped' | 'crashed';
 export type Crash = 'water' | 'hard' | 'bank' | 'nose' | 'fast' | 'obstacle';
-export interface Ground { height(x: number, z: number): number; water?(x: number, z: number): boolean; blocked?(p: Vector3): boolean }
+export interface Ground { height(x: number, z: number): number; water?(x: number, z: number): boolean; blocked?(p: Vector3): boolean; /** Movement of the air at a place, `above` metres over the ground. */ wind?(p: Vector3, above: number, time: number, out: Vector3): void }
 export interface Landing { sink: number; bank: number; speed: number; x: number; z: number; slide: number }
 
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
@@ -44,8 +44,11 @@ export class Flight {
   readonly position = new Vector3(); readonly velocity = new Vector3(); readonly attitude = new Quaternion();
   readonly lastPosition = new Vector3(); readonly lastAttitude = new Quaternion();
   surfaces: Surfaces = mix({ roll: 0, pitch: 0, yaw: 0 });
-  power = 0; mass = MASS; assisted = true;
+  power = 0; mass = MASS; assisted = true; time = 0;
+  /** Movement of the air around the aircraft, m/s. */
+  readonly wind = new Vector3();
   crash: Crash | null = null; landing: Landing | null = null;
+  /** Through the air while flying, over the ground otherwise. */
   speed = 0; bank = 0; climb = 0; alpha = 0;
   private rates = new Vector3(); // body axes, rad/s
   private railStart = new Vector3(); private railDistance = 0; private launched = false; private climbOut = 0;
@@ -75,7 +78,7 @@ export class Flight {
   /** Starts in level flight. Heading 0 is north, positive to the east. */
   toAir(at: Vector3, heading: number, speed = 25, power = 0.4) {
     this.position.copy(at); this.attitude.setFromAxisAngle(new Vector3(0, 1, 0), -heading);
-    this.velocity.set(0, 0, -speed).applyQuaternion(this.attitude); this.power = power; this.reset('air');
+    this.velocity.set(0, 0, -speed).applyQuaternion(this.attitude); this.ground.wind?.(at, this.above, this.time, this.wind); this.velocity.add(this.wind); this.power = power; this.reset('air');
   }
 
   /** Runs whole steps for `dt` seconds. Returns how far the picture is between the last two steps. */
@@ -86,7 +89,8 @@ export class Flight {
   }
 
   step(controls: Controls) {
-    this.lastPosition.copy(this.position); this.lastAttitude.copy(this.attitude);
+    this.lastPosition.copy(this.position); this.lastAttitude.copy(this.attitude); this.time += STEP;
+    this.ground.wind?.(this.position, this.above, this.time, this.wind);
     const running = this.phase === 'air' || (this.phase === 'rail' && this.launched);
     this.power = approach(this.power, running ? controls.throttle : 0, (running ? 1.6 : 4) * STEP);
     if (this.phase === 'rail') this.slideOnRail(controls);
@@ -95,7 +99,7 @@ export class Flight {
       this.surfaces = servos(this.surfaces, mix({ roll: 0, pitch: 0, yaw: 0 }), STEP);
       if (this.phase === 'slide') this.slide(controls);
     }
-    this.speed = this.velocity.length();
+    this.speed = this.phase === 'air' ? this.v.copy(this.velocity).sub(this.wind).length() : this.velocity.length();
   }
 
   private slideOnRail(c: Controls) {
@@ -109,9 +113,9 @@ export class Flight {
   }
 
   private fly(c: Controls) {
-    const { v, right, up, nose, rates } = this, V = Math.max(1, this.velocity.length());
+    const { v, right, up, nose, rates } = this, V = Math.max(1, v.copy(this.velocity).sub(this.wind).length());
     right.set(1, 0, 0).applyQuaternion(this.attitude); up.set(0, 1, 0).applyQuaternion(this.attitude); nose.set(0, 0, -1).applyQuaternion(this.attitude);
-    v.copy(this.velocity).applyQuaternion(this.spin.copy(this.attitude).invert());
+    v.applyQuaternion(this.spin.copy(this.attitude).invert());
     const alpha = Math.atan2(-v.y, -v.z), beta = Math.asin(unit(v.x / V)), pressure = 0.5 * RHO * V * V, k = pressure / (0.5 * RHO * V_REF * V_REF), kv = V / V_REF;
     const p = -rates.z, q = rates.x, r = -rates.y, bank = Math.atan2(-right.y, up.y), climb = Math.asin(unit(this.velocity.y / V));
     const lift = pressure * WING * liftAt(alpha);
@@ -149,7 +153,7 @@ export class Flight {
     const thrust = this.power ** 1.3 * THRUST * Math.max(0, 1 - V / THRUST_ZERO);
     this.room = (thrust - drag) / (this.mass * G);
     const { force } = this;
-    v.copy(this.velocity).divideScalar(V);
+    v.copy(this.velocity).sub(this.wind).divideScalar(V);
     force.copy(nose).multiplyScalar(thrust).addScaledVector(v, -drag).addScaledVector(right, -pressure * WING * SIDE * beta);
     force.addScaledVector(v.crossVectors(right, v).normalize(), lift);
     this.velocity.addScaledVector(force, STEP / this.mass); this.velocity.y -= G * STEP;

@@ -1,0 +1,92 @@
+import * as THREE from 'three';
+import { SUN, patch, random, stillShadow } from './shading';
+import { groundHeight } from './terrain';
+
+/** Outline of a set of points, for the shadow of a house: its footprint and its top moved away from the sun. */
+export function hull(points: [number, number][]) {
+  const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]), turn = (o: number[], a: number[], b: number[]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (q: [number, number][]) => { const h: [number, number][] = []; for (const a of q) { while (h.length > 1 && turn(h.at(-2)!, h.at(-1)!, a) <= 0) h.pop(); h.push(a); } h.pop(); return h; };
+  return [...half(p), ...half(p.reverse())];
+}
+
+const WALL = 0, TILES = 1, METAL = 2, HALL = 3; // what the shader draws on a face
+/** Real footprints with a guessed height: the open data has no heights here. Rows of x, z (0.2 m), width, length (0.1 m), angle (0.001 rad) and roof. */
+export function buildHouses(table: Int16Array, limit: number) {
+  const group = new THREE.Group(), ROOF = ['#a8654c', '#cfd3d3', '#5d7fa8', '#8f8f8b'].map((c) => new THREE.Color(c)), PAINT = ['#dcd6c8', '#d8d2c4', '#e3ddcf', '#c9d2cd', '#d9c9a8', '#bfcdd0'].map((c) => new THREE.Color(c)), rnd = random(11), colour = new THREE.Color();
+  const lots = new Map<string, { p: number[]; c: number[]; skin: number[] }>(), shade: number[] = [], solid = new Map<string, number[][]>(), key = (x: number, z: number) => `${Math.floor(x / 60)},${Math.floor(z / 60)}`;
+  for (let k = 0; k < Math.min(table.length / 6, limit); k++) {
+    const x = table[k * 6] / 5, z = table[k * 6 + 1] / 5, a = table[k * 6 + 2] / 20, b = table[k * 6 + 3] / 20, turn = table[k * 6 + 4] / 1000, kind = table[k * 6 + 5], area = a * b * 4, y = groundHeight(x, z), hall = area > 600;
+    const wall = hall ? 7 : area > 200 ? 4.2 : 2.9, top = wall + (hall ? 1.6 : Math.min(2.6, b * 0.55)), cos = Math.cos(turn), sin = Math.sin(turn), hip = !hall && rnd() < 0.5 ? Math.min(a * 0.85, b * 0.8) : 0; // half of the houses get the hipped roof of Java
+    const lot = `${Math.floor(x / 1920)},${Math.floor(z / 1920)}`; if (!lots.has(lot)) lots.set(lot, { p: [], c: [], skin: [] });
+    const { p, c, skin } = lots.get(lot)!, at = (u: number, h: number, v: number) => [x + u * cos - v * sin, y + h, z + u * sin + v * cos], seed = Math.floor(rnd() * 90) * 30;
+    /** Corners go from the lower left to the right, then up; `l` and `h` are the size of the face in metres. */
+    const face = (what: number, l: number, h: number, ...q: number[][]) => { const t = q.length === 4 ? [[0, 0], [l, 0], [l, h], [0, h]] : [[0, 0], [l, 0], [l / 2, h]]; for (const i of q.length === 4 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2]) { p.push(...q[i]); c.push(colour.r, colour.g, colour.b); skin.push(t[i][0] + seed, t[i][1], what); } };
+    colour.copy(PAINT[Math.floor(rnd() * PAINT.length)]).multiplyScalar(0.84 + rnd() * 0.18); if (hall) colour.copy(PAINT[1]);
+    for (const [u, v, s, t] of [[-a, -b, a, -b], [a, -b, a, b], [a, b, -a, b], [-a, b, -a, -b]]) face(hall ? HALL : WALL, Math.hypot(s - u, t - v), wall + 0.3, at(u, -0.3, v), at(s, -0.3, t), at(s, wall, t), at(u, wall, v));
+    if (!hip) for (const s of [-1, 1]) face(HALL, 0, 0, at(s * a, wall, -b), at(s * a, wall, b), at(s * a, top, 0));
+    colour.copy(ROOF[kind]).multiplyScalar(0.74 + rnd() * 0.36); const e = hall ? 0.4 : 0.7, low = wall - 0.2, r = a + (hip ? -hip : e), slope = Math.hypot(b + e, top - low), what = kind === 0 ? TILES : METAL;
+    for (const s of [-1, 1]) { face(what, 2 * (a + e), slope, at(-a - e, low, s * (b + e)), at(a + e, low, s * (b + e)), at(r, top + 0.1, 0), at(-r, top + 0.1, 0)); if (hip) face(what, 2 * (b + e), slope, at(s * (a + e), low, -b - e), at(s * (a + e), low, b + e), at(s * r, top + 0.1, 0)); }
+    const dx = -SUN.x / SUN.y, dz = -SUN.z / SUN.y, feet = [[-a, -b], [a, -b], [a, b], [-a, b]].map(([u, v]) => { const q = at(u, 0, v); return [q[0], q[2]] as [number, number]; }), tip = [at(-r, 0, 0), at(r, 0, 0)].map((q) => [q[0] + dx * top, q[2] + dz * top] as [number, number]);
+    const ring = hull([...feet, ...feet.map(([u, v]) => [u + dx * wall, v + dz * wall] as [number, number]), ...tip]).map(([u, v]) => [u, Math.max(groundHeight(u, v), y - 1) + 0.18, v]);
+    for (let i = 1; i + 1 < ring.length; i++) shade.push(...ring[0], ...ring[i], ...ring[i + 1]);
+    const far = Math.hypot(a, b); // enter the house in every square it can touch
+    for (let i = Math.floor((x - far) / 60); i <= Math.floor((x + far) / 60); i++) for (let j = Math.floor((z - far) / 60); j <= Math.floor((z + far) / 60); j++) { const id = `${i},${j}`; if (!solid.has(id)) solid.set(id, []); solid.get(id)!.push([x, z, a, b, cos, sin, y + top]); }
+  }
+  // Windows, doors, rows of tiles and corrugated metal: each fades out before it gets finer than a pixel.
+  const material = patch(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }), {
+    vertexHead: 'attribute vec3 skin; varying vec3 vSkin;', vertex: 'vSkin = skin;', head: 'varying vec3 vSkin;', colour: `
+    float px = max(length(dFdx(vSkin.xy)), length(dFdy(vSkin.xy))), near = 1.0 - smoothstep(0.25, 0.9, px), fine = 1.0 - smoothstep(0.06, 0.22, px); vec2 at = vSkin.xy;
+    diffuseColor.rgb *= 0.9 + 0.2 * noise2(at * vec2(0.45, 0.8) + 3.0);
+    if (vSkin.z < 0.5) {
+      float room = floor(at.x / 3.1), pick = hash2(vec2(room, floor(at.y / 9.0) + 2.0)); vec2 q = vec2(fract(at.x / 3.1) * 3.1 - 1.55, at.y);
+      float door = step(0.72, pick) * step(abs(q.x), 0.48) * step(q.y, 2.35), window = step(pick, 0.6) * step(abs(q.x), 0.62) * step(abs(q.y - 1.85), 0.55);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.11, 0.07), door * near); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.08, 0.10) + 0.07 * step(abs(q.x), 0.05), window * near);
+      diffuseColor.rgb *= 1.0 - 0.32 * smoothstep(0.95, 0.3, at.y);
+    } else if (vSkin.z < 1.5) {
+      float row = fract(at.y / 0.34), tile = fract(at.x / 0.26 + 0.5 * floor(at.y / 0.34)); diffuseColor.rgb *= 1.0 - fine * (0.3 * smoothstep(0.35, 0.0, row) + 0.12 * step(0.86, tile));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.10, 0.08), 0.5 * smoothstep(0.55, 0.85, noise2(at * 0.55)));
+    } else if (vSkin.z < 2.5) {
+      diffuseColor.rgb *= 1.0 - 0.14 * fine * step(0.5, fract(at.x / 0.5)) - 0.1 * near * step(0.965, fract(at.x / 6.0)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.17, 0.09), 0.4 * smoothstep(0.62, 0.9, noise2(at * vec2(0.5, 0.12))));
+    } else {
+      float bay = fract(at.x / 12.0) * 12.0; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.24, 0.31), near * step(4.0, bay) * step(bay, 8.0) * step(at.y, 4.4) * step(0.45, hash2(vec2(floor(at.x / 12.0), 1.0))));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.10, 0.12), near * step(5.4, at.y) * step(at.y, 6.2)); diffuseColor.rgb *= 1.0 - 0.1 * fine * step(0.5, fract(at.x / 0.6));
+    }`,
+  });
+  for (const { p, c, skin } of lots.values()) {
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); geo.setAttribute('skin', new THREE.Float32BufferAttribute(skin, 3)); group.add(new THREE.Mesh(geo, material));
+  }
+  const flat = new THREE.BufferGeometry(); flat.setAttribute('position', new THREE.Float32BufferAttribute(shade, 3)); const shadow = new THREE.Mesh(flat, stillShadow(0.36)); shadow.renderOrder = 2; group.add(shadow);
+  const hits = (q: THREE.Vector3) => (solid.get(key(q.x, q.z)) ?? []).some(([x, z, a, b, cos, sin, top]) => { const dx = q.x - x, dz = q.z - z; return q.y < top && Math.abs(dx * cos + dz * sin) < a && Math.abs(dz * cos - dx * sin) < b; });
+  return { group, hits };
+}
+
+/** Roads and the railway from OpenStreetMap, as ribbons on the ground with their markings, rails and worn edges. */
+export function buildRoads(roads: number[][]) {
+  const WIDTH = [11, 8.5, 7, 4.2, 3, 3.4], COLOUR = ['#a7a59c', '#6a6c6d', '#767674', '#8d8981', '#a08c6b', '#7d7468'].map((c) => new THREE.Color(c)), position: number[] = [], colour: number[] = [], lane: number[] = [], index: number[] = [], paved = new Set<string>();
+  for (const [kind, ...line] of roads) {
+    const points: [number, number][] = []; let along = 0;
+    for (let i = 0; i + 3 < line.length; i += 2) { const [x, z, u, v] = line.slice(i, i + 4), parts = Math.ceil(Math.hypot(u - x, v - z) / 24); for (let k = 0; k < parts; k++) points.push([x + ((u - x) * k) / parts, z + ((v - z) * k) / parts]); }
+    points.push([line.at(-2)!, line.at(-1)!]);
+    points.forEach(([x, z], i) => {
+      const [a, b] = points[Math.max(0, i - 1)], [c, d] = points[Math.min(points.length - 1, i + 1)], l = Math.hypot(c - a, d - b) || 1, w = WIDTH[kind] / 2, nx = (-(d - b) / l) * w, nz = ((c - a) / l) * w, k = position.length / 3, step = i ? Math.hypot(x - a, z - b) : 0; along += step;
+      for (const s of [1, -1]) { position.push(x + nx * s, Math.max(groundHeight(x, z), groundHeight(x + nx * s, z + nz * s)) + 0.12, z + nz * s); COLOUR[kind].toArray(colour, colour.length); lane.push(s * w, along, kind); }
+      if (i) { index.push(k - 2, k, k - 1, k - 1, k, k + 1); for (let q = 0; q <= step; q += 2) for (const s of [-0.7, 0, 0.7]) paved.add(spot(a + ((x - a) * q) / step + nx * s, b + ((z - b) * q) / step + nz * s)); }
+    });
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(colour, 3)); geo.setAttribute('lane', new THREE.Float32BufferAttribute(lane, 3)); geo.setIndex(index); geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -30 }), {
+    vertexHead: 'attribute vec3 lane; varying vec3 vLane;', vertex: 'vLane = lane;', head: 'varying vec3 vLane;', colour: `
+    float px = max(length(dFdx(vLane.xy)), length(dFdy(vLane.xy))), near = 1.0 - smoothstep(0.12, 0.5, px), side = abs(vLane.x), kind = floor(vLane.z + 0.5);
+    float half_ = kind < 0.5 ? 5.5 : kind < 1.5 ? 4.25 : kind < 2.5 ? 3.5 : kind < 3.5 ? 2.1 : kind < 4.5 ? 1.5 : 1.7, rough_ = noise2(vWorld.xz * 0.9);
+    diffuseColor.rgb *= 0.88 + 0.24 * noise2(vWorld.xz * vec2(0.23, 0.19)) + (rough_ - 0.5) * 0.12 * near;
+    if (kind < 2.5) {
+      float edge = step(abs(side - half_ + 0.55), 0.08), dash = step(side, 0.08) * step(fract(vLane.y / 8.0), 0.45);
+      diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.1 * near * smoothstep(0.7, 0.0, abs(side - half_ * 0.45))), vec3(0.78, 0.78, 0.72), near * 0.8 * (kind < 1.5 ? max(edge, dash) : dash));
+    } else if (kind > 4.5) {
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.21, 0.18), near * step(side, 1.0) * step(fract(vLane.y / 0.65), 0.4)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.35, 0.30), (1.0 - smoothstep(0.2, 0.8, px)) * step(abs(side - 0.55), 0.06));
+    } else if (kind > 3.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.27, 0.12), 0.6 * near * smoothstep(0.45, 0.1, side + 0.3 * rough_));
+    diffuseColor.a *= smoothstep(half_, half_ - 0.35 - (kind < 1.5 ? 0.0 : 0.9 * rough_), side);`,
+  })); mesh.receiveShadow = true; mesh.renderOrder = 1;
+  return { mesh, paved: (x: number, z: number) => paved.has(spot(x, z)) };
+}
+const spot = (x: number, z: number) => `${Math.floor(x / 3)},${Math.floor(z / 3)}`;

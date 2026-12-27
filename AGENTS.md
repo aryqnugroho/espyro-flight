@@ -12,9 +12,11 @@
 - Surface angles are in radians; positive lifts the trailing edge.
 - `src/flight/` and `src/world/terrain.ts` never draw: from Three.js they use only its math classes, so they run in tests without a browser.
 - `public/map/` comes from `scripts/bake-map.py` and open data only. Never copy Google Maps pictures into it, and keep the credits in the start menu. The field lies on an air force base: add nothing about the base itself.
+- `src/world/`: `world.ts` ground, sea and sky; `plants.ts` trees and grass; `built.ts` houses and roads; `airfield.ts` strip and pit; `shading.ts` what they share. Leaves, plots and clouds are painted while the game loads, so they cost no download.
+- `src/flight/wind.ts` and `link.ts` hold the edge of the map, the radio signal and the return to launch. The team launches to the north and lands from the south.
 - `src/world/terrain.ts` is the only source of ground height. Drawing and touching the ground both read it.
 - The flight runs in fixed steps of 1/120 s. `index.html` is the game, `hangar.html` the aircraft on its stand.
-- Budget per frame, shadow pass included: 120 draw calls and 9 ms at 1920x1080 on the owner's MX230. The map takes up to 390,000 triangles on a laptop and 250,000 on a phone, more than planned; measure before adding scenery, and merge or instance it.
+- Budget per frame, shadow pass included: 120 draw calls and 9 ms at 1920x1080 on the owner's MX230. The map takes up to 500,000 triangles on a laptop and 280,000 on a phone, more than planned, and is at the limit of draw calls; measure before adding scenery, and merge or instance it.
 - Export only the outer skin of the aircraft: a published game can be downloaded by anyone.
 
 ## Before a commit

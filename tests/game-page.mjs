@@ -29,7 +29,7 @@ async function fits(page, where) {
   ok(wide[0] <= wide[1] && !(wide[2] > 0), `${where}: content is wider than the screen ${wide}`);
   const tiny = await page.evaluate(() => [...document.querySelectorAll('button, :not(small) > a, label, #gas, #stick')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.height < 44 || r.width < 44); }).map((e) => e.id || e.textContent));
   ok(!tiny.length, `${where}: touch target below 44 px: ${tiny}`);
-  const covered = await page.evaluate(() => { const r = [...document.querySelectorAll('#bar, #pause, #hint, #launch, #stick, #gas')].map((e) => [e.id, e.getBoundingClientRect()]).filter(([, b]) => b.width); return r.flatMap(([a, p], i) => r.slice(i + 1).filter(([, q]) => p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom).map(([b]) => `${a} on ${b}`)); });
+  const covered = await page.evaluate(() => { const r = [...document.querySelectorAll('#bar, #pause, #cam, #rtl, #hint, #launch, #stick, #gas')].map((e) => [e.id, e.getBoundingClientRect()]).filter(([, b]) => b.width); return r.flatMap(([a, p], i) => r.slice(i + 1).filter(([, q]) => p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom).map(([b]) => `${a} on ${b}`)); });
   ok(!covered.length, `${where}: ${covered}`);
 }
 
@@ -46,6 +46,7 @@ async function keyboard(page) {
   await page.keyboard.press('Escape'); await opened(page, 'paused'); await page.getByLabel('Bantu').check(); await page.getByRole('button', { name: 'Lanjut terbang' }).click(); await closed(page);
 }
 async function landing(page) {
+  await page.evaluate(() => localStorage.setItem('espyro-flight', '{"wind":false}')); await page.reload(); // hands off, so without wind; tests/air.test.ts lands in it
   await opened(page, 'menu'); await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); await closed(page); ok((await state(page)).phase === 'air', 'the second button does not start in the air');
   await place(page, 0.6, 16 + 150 * 0.105, 199, 19, 0.15); await page.keyboard.down('z'); await page.waitForTimeout(2500); await shot(page, 'game-final');
   await opened(page, 'result'); await page.keyboard.up('z'); await shot(page, 'game-landed'); await fits(page, 'result');
@@ -59,6 +60,17 @@ async function crash(page) {
   await page.getByRole('button', { name: 'Mulai di udara' }).click(); await closed(page); await place(page, 4300, 40, -3300, 24, 0.3); await page.keyboard.down('w'); await page.waitForTimeout(900); await page.keyboard.up('w');
   await opened(page, 'result'); await shot(page, 'game-crash'); ok((await page.locator('#result-title').textContent()) === 'Tercebur ke air', 'wrong reason for the crash');
   await page.getByRole('button', { name: 'Lanjut di udara' }).click(); await closed(page); await page.waitForTimeout(400); const s = await state(page); ok(s.phase === 'air' && !s.crash, 'does not fly on after a crash');
+}
+async function link(page) {
+  await opened(page, 'menu'); await page.getByRole('button', { name: 'Mulai di udara' }).click(); await closed(page);
+  const reads = (text) => page.waitForFunction((t) => document.getElementById('hint').textContent.includes(t), text), lens = () => page.evaluate(() => { const { camera, flight } = window.espyro; return { fov: camera.fov, away: camera.position.distanceTo(flight.position), x: camera.position.x }; });
+  await page.keyboard.press('c'); await reads('Kamera Bebas'); await page.waitForTimeout(100); const before = await lens(); await page.mouse.move(500, 500); await page.mouse.down(); await page.mouse.move(250, 480, { steps: 5 }); await page.mouse.up(); await page.mouse.wheel(0, 600); await page.waitForTimeout(100);
+  const after = await lens(); ok(after.away > before.away * 1.3 && Math.abs(after.x - before.x) > 2, 'the free camera does not turn or zoom');
+  await page.getByRole('button', { name: 'Ganti kamera' }).click(); await reads('Kamera Menara'); await page.waitForTimeout(100); const tower = await lens(); ok(tower.away > 500 && tower.fov < 6, 'the tower camera does not zoom in'); await shot(page, 'game-tower'); await page.keyboard.press('c'); await reads('Kamera Kejar');
+  await page.keyboard.press('h'); await reads('RTL aktif'); await until(page, 'Math.abs(f.bank) < 1 && f.phase === "air"'); await shot(page, 'game-rtl'); await page.keyboard.down('a'); await reads('Kendali kembali'); await page.keyboard.up('a'); ok((await page.locator('#rtl').getAttribute('aria-pressed')) === 'false', 'RTL stays on');
+  await place(page, -4330, 200, 0, 27, 0.5); await reads('RTL mulai dalam'); await shot(page, 'game-edge'); await fits(page, 'edge'); await page.waitForFunction(() => window.espyro.link.pilot === 'failsafe', null, { timeout: 14000 }); await reads('RTL membawa');
+  await until(page, '(f.velocity.x > 15)'); await place(page, -1500, 200, 0, 27, 0.5); await reads('Kendali kembali');
+  await page.keyboard.press('Escape'); await opened(page, 'paused'); await page.getByLabel('Angin').uncheck(); await page.keyboard.press('Escape'); await closed(page); await page.waitForTimeout(100); ok((await page.evaluate(() => window.espyro.flight.wind.length())) === 0, 'the wind does not stop');
 }
 async function thumbs(page, name) {
   await opened(page, 'menu'); await shot(page, `${name}-menu`); await fits(page, `${name} menu`);
@@ -78,6 +90,7 @@ const wide = { viewport: { width: 1440, height: 900 } }, phone = (width, height)
 try {
   await Promise.all([run('game-keyboard', wide, keyboard), run('game-landing', wide, landing)]);
   await Promise.all([
+    run('game-link', { viewport: { width: 1000, height: 700 } }, link),
     run('game-crash', { viewport: { width: 1000, height: 700 } }, crash),
     run('game-landscape', phone(844, 390), (page) => thumbs(page, 'game-landscape')),
     run('game-portrait', phone(390, 844), (page) => thumbs(page, 'game-portrait')),

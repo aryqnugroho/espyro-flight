@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import type { Crash, Flight, Landing } from '../flight/flight';
+import { WEAK, type Link } from '../flight/link';
 import { FIELD, TOUCHDOWN } from '../world/terrain';
 
 const number = (digits: number) => { const f = new Intl.NumberFormat('id', { minimumFractionDigits: digits, maximumFractionDigits: digits }); return (x: number) => f.format(x).replace('-', '−'); };
@@ -7,10 +8,14 @@ export const whole = number(0), tenth = number(1);
 export const distance = (m: number) => (m < 995 ? `${whole(Math.round(m / 10) * 10)} m` : `${tenth(m / 1000)} km`);
 
 /** One line of help for the moment, or nothing. `airborne` counts seconds since the launch, `white` the white PAPI lamps. */
-export function hint(f: Flight, airborne: number, launched: boolean, touch: boolean, white: number): string {
+export function hint(f: Flight, airborne: number, launched: boolean, touch: boolean, white: number, link: Pick<Link, 'pilot' | 'countdown' | 'strength'>): string {
   if (f.phase === 'rail') return touch ? 'Ketuk Lontar. Gas naik sendiri.' : 'Tekan Spasi untuk melontar. Gas naik sendiri.';
   if (f.phase !== 'air') return '';
+  if (link.pilot === 'failsafe') return 'Sinyal hilang. RTL membawa pesawat pulang.';
+  if (link.pilot === 'rtl') return touch ? 'RTL aktif. Geser stik untuk mengambil alih.' : 'RTL aktif. Tekan W, A, S, atau D untuk mengambil alih.';
+  if (link.countdown > 0) return `Sinyal hilang. RTL mulai dalam ${Math.ceil(link.countdown)} detik.`;
   if (f.speed < 1.12 * f.stallSpeed && f.above > 3) return 'Kecepatan rendah. Tambah gas atau turunkan hidung.';
+  if (link.strength < WEAK) return 'Sinyal melemah. Berbaliklah ke landasan.';
   if (launched && airborne < 5) return 'Pesawat menanjak sendiri.';
   if (airborne < 11) return touch ? 'Geser stik kiri untuk berbelok, tarik ke bawah untuk naik.' : 'A dan D berbelok, S naik, W turun.';
   if (airborne < 16) return touch ? 'Slider kanan mengatur gas.' : 'Shift menambah gas, Z mengurangi.';
@@ -21,7 +26,6 @@ export function hint(f: Flight, airborne: number, launched: boolean, touch: bool
     if (white < 2) return 'Terlalu rendah. Naik sampai dua lampu putih.';
     return 'Jalur pas. Ikuti bingkai kuning ke landasan.';
   }
-  if (Math.hypot(f.position.x, f.position.z) > 3000) return 'Lapangan sudah jauh. Panah di atas menunjuk ke landasan.';
   return '';
 }
 
