@@ -1,0 +1,60 @@
+import { readFileSync } from 'node:fs';
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { Bay } from '../src/aircraft/bay';
+import { AILERON_MAX, RUDDERVATOR_MAX, mix, servos } from '../src/flight/mixer';
+
+const zero = { roll: 0, pitch: 0, yaw: 0 };
+
+describe('mixer', () => {
+  it('rolls right with the right aileron up and the left one down', () => {
+    expect(mix({ ...zero, roll: 1 })).toEqual({ ailL: -AILERON_MAX, ailR: AILERON_MAX, rudL: 0, rudR: 0 });
+  });
+  it('moves both tail surfaces together for pitch and against each other for yaw', () => {
+    const up = mix({ ...zero, pitch: 1 }), right = mix({ ...zero, yaw: 1 });
+    expect([up.rudL, up.rudR]).toEqual([RUDDERVATOR_MAX, RUDDERVATOR_MAX]);
+    expect([right.rudL, right.rudR]).toEqual([RUDDERVATOR_MAX, -RUDDERVATOR_MAX]);
+  });
+  it('never asks for more than the travel', () => {
+    const s = mix({ roll: 3, pitch: 1, yaw: 1 });
+    expect(s.ailR).toBe(AILERON_MAX); expect(s.rudL).toBe(RUDDERVATOR_MAX); expect(s.rudR).toBe(0);
+  });
+  it('limits the speed of the servos and still arrives', () => {
+    let s = mix(zero); const want = mix({ ...zero, roll: 1 });
+    s = servos(s, want, 0.01); expect(s.ailR).toBeCloseTo(0.05);
+    for (let i = 0; i < 20; i++) s = servos(s, want, 0.01);
+    expect(s).toEqual(want);
+  });
+});
+
+describe('payload bay', () => {
+  for (const fps of [30, 144]) it(`drops one package through open doors, then closes and reloads at ${fps} fps`, () => {
+    const bay = new Bay(); let released = 0, doorAtRelease = 0;
+    expect(bay.drop()).toBe(true); expect(bay.drop()).toBe(false);
+    for (let t = 0; t < 3; t += 1 / fps) if (bay.update(1 / fps)) { released++; doorAtRelease = bay.door; }
+    expect([released, doorAtRelease, bay.door, bay.loaded, bay.dropping]).toEqual([1, 1, 0, true, false]);
+  });
+  it('keeps the package when the doors are only opened', () => {
+    const bay = new Bay(); bay.toggle();
+    for (let i = 0; i < 100; i++) expect(bay.update(0.02)).toBe(false);
+    expect([bay.door, bay.loaded]).toEqual([1, true]);
+  });
+});
+
+describe('baked model', () => {
+  const file = readFileSync('public/prigateir.glb'), length = file.readUInt32LE(12), gltf = JSON.parse(file.subarray(20, 20 + length).toString());
+  const node = (name: string) => gltf.nodes.find((n: { name: string }) => n.name === name);
+  const range = (name: string) => gltf.accessors[gltf.meshes[node(name).mesh].primitives[0].attributes.POSITION] as { min: number[]; max: number[] };
+
+  it('has the size of the real airframe', () => {
+    expect(range('wingL').max[2] - range('wingR').min[2]).toBeCloseTo(2020, -1);
+    expect(range('tail').max[0] - range('body').min[0]).toBeCloseTo(1059, -1);
+  });
+  // A positive angle has to lift the trailing edge on both sides, and the doors have to open downward.
+  for (const [name, angle, up] of [['ailL', 0.35, 1], ['ailR', 0.35, 1], ['rudL', 0.4, 1], ['rudR', 0.4, 1], ['doorL', -1.75, -1], ['doorR', 1.75, -1]] as const) it(`turns ${name} the right way`, () => {
+    const [a, b] = node(name).extras.hinge.map((p: [number, number, number]) => new THREE.Vector3(...p)) as THREE.Vector3[];
+    const { min, max } = range(name), edge = name.startsWith('door') ? new THREE.Vector3((min[0] + max[0]) / 2, a.y, 0) : new THREE.Vector3(max[0], (a.y + b.y) / 2, (a.z + b.z) / 2);
+    const turned = edge.clone().sub(a).applyAxisAngle(b.clone().sub(a).normalize(), angle).add(a);
+    expect(Math.sign(turned.y - edge.y)).toBe(up); expect(Math.abs(turned.y - edge.y)).toBeGreaterThan(8);
+  });
+});
