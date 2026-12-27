@@ -136,7 +136,7 @@ Peta mencakup 9,6 x 9,6 km di sekitar landasan dan dibuat dari data terbuka:
 - Landasan diukur dari citra: sekitar 148 x 10 m, arah 11° dari utara. Seluruh peta diputar supaya landasan sejajar dengan sumbu z.
 - Letak 12 pohon pit, tanah terbuka, dan jalan setapak dijiplak dari gambar pemilik.
 - Tinggi bangunan, bentuk atap, jendela, marka jalan, petak ladang, pematang tambak, dan isi tenda adalah perkiraan. Beberapa atap besar yang tidak ada di data dibaca dari citra.
-- Lapangan ini berada di kawasan TNI AU. Mintalah izin pengelola sebelum game dipublikasikan.
+- Lapangan ini berada di kawasan TNI AU. Izin dari TNI AU untuk mempublikasikan game sudah ada (dikonfirmasi pemilik, 27 Desember 2026).
 
 ## Yang perlu diketahui tentang model
 
