@@ -79,11 +79,19 @@ legend { padding: 8px 0 2px; font-weight: 600; }
 label { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 4px 0; cursor: pointer; }
 label small { display: block; color: var(--muted); font-size: 12px; line-height: 1.4; }
 label input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--navy); cursor: pointer; }
-.segments { display: grid; grid-template-columns: auto 1fr 1fr; gap: 2px; padding: 2px; border-radius: 999px; background: var(--strip); }
-.segments label { position: relative; justify-content: center; padding: 0 12px; border-radius: 999px; font-weight: 600; font-size: 13px; white-space: nowrap; }
-.segments input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
-.segments label:hover { background: var(--chart); } .segments label:has(:checked) { background: var(--navy); color: #fff; } .segments label:has(:focus-visible) { outline: 2px solid var(--navy); outline-offset: 2px; }
-#missions legend { padding-top: 0; } #plan-text { margin: 6px 0 0; font-size: 13px; }
+#missions legend { display: flex; justify-content: space-between; width: 100%; padding: 0 0 6px; } #sum { color: var(--muted); font-weight: 400; }
+/* The missions as a score table: name, best result, stars. */
+.list label { position: relative; gap: 10px; padding: 0 12px; border-radius: var(--field); font-weight: 600; }
+.list input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+.list label:hover { background: var(--strip); } .list label:has(:checked) { background: var(--navy); color: #fff; } .list label:has(:focus-visible) { outline: 2px solid var(--navy); outline-offset: 2px; }
+.best { flex: none; display: flex; align-items: center; gap: 10px; margin-left: auto; } .best small { font-weight: 400; font-variant-numeric: tabular-nums; } .list label:has(:checked) small { color: var(--haze); }
+.stars { display: flex; gap: 2px; } .stars svg { width: 18px; height: 18px; fill: var(--chart); overflow: visible; } .stars .won { fill: var(--signal); stroke: var(--hangar); stroke-width: 1.5; stroke-linejoin: round; paint-order: stroke; }
+.list label:has(:checked) .stars svg:not(.won) { fill: #3d6a96; }
+#won:empty { display: none; } #won .stars { gap: 6px; } #won svg { width: 40px; height: 40px; }
+#plan-text { margin: 8px 0 0; font-size: 13px; }
+#wipe { justify-self: start; margin-left: -12px; padding: 0 12px; background: none; color: var(--muted); font-size: 13px; } #wipe:hover { background: var(--strip); } #wipe.sure { background: var(--ink); color: #fff; }
+summary { display: flex; align-items: center; min-height: 44px; color: var(--navy); font-weight: 600; cursor: pointer; } summary::after { content: ''; width: 8px; height: 8px; margin: -4px 4px 0 auto; border: solid; border-width: 0 2px 2px 0; rotate: 45deg; } [open] > summary::after { margin-top: 4px; rotate: 225deg; }
+#choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } #choices .primary, #choices :nth-child(2):last-child { grid-column: 1 / -1; }
 .controls { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; margin-top: 4px; padding: 14px 16px; border-radius: var(--field); background: var(--strip); font-size: 13px; }
 .controls dd { margin: 0; text-align: right; font-weight: 600; }
 #facts { display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; margin-bottom: 8px; }
@@ -103,7 +111,8 @@ label input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: va
 @media (max-height: 500px) and (orientation: landscape) {
   #bar { padding: 6px 4px; } #bar div { width: 92px; padding: 0 4px 0 11px; } #bar dt { font-size: 11px; } #bar b { font-size: 19px; } #bar #home { font-size: 15px; line-height: 23px; } #arrow { width: 15px; margin-right: 5px; vertical-align: -5px; }
   dialog { padding: 18px 20px; } h1 { font-size: 21px; } dialog h2 { font-size: 19px; }
-  #menu .controls, #menu img + h1 + p { display: none; }
+  #menu[open] { width: min(720px, calc(100vw - 24px)); grid-template-columns: 1fr 1.25fr; column-gap: 28px; grid-auto-rows: min-content; } #menu img { display: none; }
+  #missions { display: flex; flex-direction: column; grid-column: 2; grid-row: 1 / span 7; } #won svg { width: 28px; height: 28px; } #plan-text { order: -1; margin: 0 0 6px; }
   #paused[open] { width: min(700px, calc(100vw - 24px)); grid-template-columns: 1fr 1fr; column-gap: 32px; grid-auto-rows: min-content; }
   #paused > fieldset { grid-column: 2; grid-row: 1 / span 3; } #paused > fieldset + fieldset { grid-row: 4 / span 3; }
   #hint { padding: 6px 14px; } #verdict { padding: 6px 20px 8px; margin-top: 0; } #verdict b { font-size: 24px; }

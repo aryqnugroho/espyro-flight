@@ -4,7 +4,7 @@
 - `D:\ESPYRO-BASE` is read-only source material. Its `DESIGN.md` decides colours, type and shapes; `src/style.css` holds the tokens used here. Its `motionGraph/lela-3d` and `lela-2026.stl` feed `scripts/bake-aircraft.mjs`.
 - Stack: Three.js, TypeScript, Vite. No React, no physics engine, no server, no request to another host.
 - Owner's decisions: launch from the bungee launcher and land on the belly (no wheels); ailerons and ruddervators only (no flaps); gimbal tilts 0 to -90 degrees and is stabilised; orange or red target = drop, blue = report; assisted flight is the default; nothing is published yet. The map is the team's practice field near Raci, Pasuruan, with the pit under the trees and the launcher beside the strip; it replaced the fictional island.
-- Stages: 0 hangar, 1 flight, 2 island, 3 missions (MVP), 4 extras. Stop after each stage so the owner can judge it.
+- Stages: 0 hangar, 1 flight, 2 island, 3 missions (MVP), 4 extra missions, saved progress, light. Stop after each stage so the owner can judge it.
 
 ## Conventions
 
@@ -12,14 +12,17 @@
 - Surface angles are in radians; positive lifts the trailing edge.
 - `src/flight/` and `src/world/terrain.ts` never draw: from Three.js they use only its math classes, so they run in tests without a browser.
 - `public/map/` comes from `scripts/bake-map.py` and open data only. Never copy Google Maps pictures into it, and keep the credits in the start menu. The field lies on an air force base: add nothing about the base itself.
-- `src/world/`: `world.ts` ground, sea and sky; `plants.ts` trees and grass; `built.ts` houses and roads; `airfield.ts` strip and pit; `shading.ts` what they share. Leaves, plots and clouds are painted while the game loads, so they cost no download.
+- `src/world/`: `world.ts` ground, sea and sky; `plants.ts` trees and grass; `built.ts` houses and roads; `airfield.ts` strip and pit; `shading.ts` what they share; `atmosphere.ts` the scattered light of sky, haze and sun; `rays.ts` the rays around the sun, drawn over the finished picture. Leaves, plots and clouds are painted while the game loads, so they cost no download.
+- `atmosphere.ts` replaces the fog chunks of three.js for every material: `scene.fog` only switches the haze on and its density carries the mist at the edge (0 to 1). Ambient light comes from `scene.environment` alone; this version of three.js uses it for Lambert materials too, so add no hemisphere light. `LightProbe` no longer exists. After an update of three.js, look at the haze and at the shaded sides first.
+- `built.ts` draws rooms behind windows and open doors in the wall shader (interior mapping).
 - `src/flight/wind.ts` and `link.ts` hold the edge of the map, the radio signal and the return to launch. The team launches to the north and lands from the south.
-- `src/missions/`: `missions.ts` holds the points and the rules (pure), `targets.ts` draws tarps and stars, `sortie.ts` joins them with the payload bay and the falling package. `src/flight/drop.ts` is the fall itself; the mark in the gimbal picture runs the same steps, so change both by changing `Fall`.
+- `src/missions/`: `missions.ts` holds the plans, the base class `Mission` and the deliveries, `trials.ts` the gates, survey, search and glide (both pure), `targets.ts` draws tarps and stars, `scenery.ts` gates, survey cells, the lost aircraft and the ghost, `sortie.ts` joins them with the payload bay and the falling package. `src/flight/drop.ts` is the fall itself; the mark in the gimbal picture runs the same steps, so change both by changing `Fall`.
+- A new mission is a plan in `PLANS`, a class with `track` or `report`, and a case in `start()`. `src/game/progress.ts` keeps its stars and best value and checks what it reads back. Star times were tuned with the simulated pilots in `tests/trials.test.ts`; run them after changing a course or the flight model.
 - Assisted flight is called FBWA on the screen. With the stick centred it also holds the height, which is closer to FBWB of ArduPilot.
 - `src/audio/sound.ts` makes every sound with Web Audio: no samples, no songs. Effects and music are switched off separately.
 - `src/world/terrain.ts` is the only source of ground height. Drawing and touching the ground both read it.
 - The flight runs in fixed steps of 1/120 s. `index.html` is the game, `hangar.html` the aircraft on its stand.
-- Budget per frame, shadow pass included: 120 draw calls and 9 ms at 1920x1080 on the owner's MX230. The map takes up to 500,000 triangles on a laptop and 280,000 on a phone, more than planned, and is at the limit of draw calls; measure before adding scenery, and merge or instance it.
+- Budget per frame, shadow pass included: 120 draw calls and 9 ms at 1920x1080 on the owner's MX230. The map takes up to 500,000 triangles on a laptop and 280,000 on a phone, more than planned, and is at the limit of draw calls; measure before adding scenery, and merge or instance it. Measured after stage 4: 7 to 10 ms, and about 11 ms facing the sun, where the rays cost 1.5 ms. The time budget is therefore used up.
 - Export only the outer skin of the aircraft: a published game can be downloaded by anyone.
 
 ## Before a commit

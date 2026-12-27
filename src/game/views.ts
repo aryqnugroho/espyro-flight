@@ -6,6 +6,7 @@ import { Chase } from './chase';
 const { clamp, lerp } = MathUtils, NORMAL = Math.tan(MathUtils.degToRad(28)), LIFT = 0.26, AWAY = 4.6, SETTLE = 1.4; // rad, m, s from looking around to following
 const VIEWS = [
   { id: 'chase', text: 'Kamera Kejar' },
+  { id: 'fpv', text: 'Kamera FPV. Gambar ikut miring bersama pesawat.' },
   { id: 'gimbal', text: 'Kamera Gimbal. Seret layar untuk tilt.' },
   { id: 'free', text: 'Kamera Bebas. Seret layar untuk memutar.' },
   { id: 'pilot', text: 'Kamera Pilot, dari samping launcher.' },
@@ -13,7 +14,7 @@ const VIEWS = [
 export type View = (typeof VIEWS)[number]['id'];
 const angle = (x: number) => Math.atan2(Math.sin(x), Math.cos(x));
 
-/** The four ways to see the flight. None of them changes what the stick does. On the launcher the first one can look around too. */
+/** The five ways to see the flight. None of them changes what the stick does. On the launcher the first one can look around too. */
 export class Views {
   private now = 0; private turn = 0; private lift = LIFT; private away = AWAY; private at = new Vector3(); private chase: Chase;
   private around = 0; private waiting = false; private raised = 0; private eye = new Vector3();
@@ -27,6 +28,8 @@ export class Views {
     canvas.addEventListener('wheel', (e) => { if (this.turnable) { e.preventDefault(); if (this.id === 'gimbal') this.tiltBy(e.deltaY * 0.0009); else this.away = clamp(this.away * Math.exp(e.deltaY * 0.001), 3, 40); } }, { passive: false });
   }
   get id(): View { return VIEWS[this.now].id; }
+  /** The picture comes from the aircraft itself. */
+  get onboard() { return this.id === 'gimbal' || this.id === 'fpv'; }
   tiltBy(x: number) { this.wanted = clamp(this.wanted + x, 0, TILT_MAX); }
   private get turnable() { return this.id === 'free' || this.id === 'gimbal' || (this.id === 'chase' && this.waiting); }
   /** How much closer than normal the lens brings things. */
@@ -36,7 +39,7 @@ export class Views {
   /** Goes to a view and returns its name for the screen. */
   show(id: View, heading: number) {
     this.now = VIEWS.findIndex((v) => v.id === id); this.behind(heading); this.around = this.raised = 0; this.yaw = heading;
-    if (id === 'gimbal') this.camera.layers.disable(HOUSING); else this.camera.layers.enable(HOUSING); // the camera does not see its own housing
+    if (this.onboard) this.camera.layers.disable(HOUSING); else this.camera.layers.enable(HOUSING); // the camera does not see its own housing
     return VIEWS[this.now].text;
   }
   next(heading: number) { return this.show(VIEWS[(this.now + 1) % VIEWS.length].id, heading); }
@@ -46,7 +49,10 @@ export class Views {
     const { camera, at, eye } = this; this.waiting = waiting; this.chase.update(dt, position, attitude, speed, floor); // it keeps following, so changing back does not swing
     this.canvas.style.cursor = this.turnable ? 'grab' : '';
     let fov = 56; this.tilt += (this.wanted - this.tilt) * (1 - Math.exp(-9 * dt)); this.yaw += angle(heading - this.yaw) * (1 - Math.exp(-12 * dt));
-    if (this.id === 'gimbal') {
+    if (this.id === 'fpv') {
+      // Fixed to the airframe: every bank and every climb shows, unlike the gimbal, which holds the horizon.
+      this.lens(camera.position); camera.quaternion.copy(attitude); fov = camera.aspect < 1 ? 92 : 78;
+    } else if (this.id === 'gimbal') {
       this.lens(camera.position); camera.up.set(0, 1, 0); camera.quaternion.setFromEuler(this.gaze.set(-this.tilt, -this.yaw, 0)); fov = camera.aspect < 1 ? 74 : 62;
     } else if (this.id === 'pilot') {
       // The pilot stands on the ground. When the trees of the pit hide the aircraft, the camera rises above them for that time.
@@ -67,6 +73,7 @@ export class Views {
       camera.position.lerp(eye, part); camera.position.y = Math.max(camera.position.y, floor(camera.position.x, camera.position.z) + 0.6);
       camera.up.lerp(at.set(0, 1, 0), part).normalize(); camera.lookAt(at.copy(position).addScaledVector(camera.up, 0.5 * (1 - part))); fov = lerp(camera.fov, 56, part);
     }
+    if (this.onboard) camera.position.y = Math.max(camera.position.y, floor(camera.position.x, camera.position.z) + 0.5); // on its belly the lens lies in the grass
     if (Math.abs(fov - camera.fov) > 0.005) { camera.fov = fov; camera.updateProjectionMatrix(); }
   }
 }

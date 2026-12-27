@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { SUN, patch, random, stillShadow } from './shading';
+import { SKY } from './atmosphere';
+import { SUN, painted, patch, random, stillShadow } from './shading';
 import { groundHeight } from './terrain';
 
 /** Outline of a set of points, for the shadow of a house: its footprint and its top moved away from the sun. */
@@ -8,6 +9,18 @@ export function hull(points: [number, number][]) {
   const half = (q: [number, number][]) => { const h: [number, number][] = []; for (const a of q) { while (h.length > 1 && turn(h.at(-2)!, h.at(-1)!, a) <= 0) h.pop(); h.push(a); } h.pop(); return h; };
   return [...half(p), ...half(p.reverse())];
 }
+
+/** What stands in the rooms, seen from the window: eight pictures on clear ground, four for homes and four for halls. */
+const furniture = () => painted(1024, 512, (g) => {
+  const box = (cell: number, x: number, y: number, w: number, h: number, colour: string) => { g.fillStyle = colour; g.fillRect((cell % 4) * 256 + x, (cell < 4 ? 256 : 512) - y - h, w, h); };
+  box(0, 20, 0, 96, 196, '#7a4f2e'); box(0, 26, 8, 40, 180, '#94643c'); box(0, 70, 8, 40, 180, '#8b5c36'); box(0, 150, 0, 84, 70, '#5d7f8c'); box(0, 146, 66, 92, 26, '#7fa2ad'); // cupboard, armchair
+  box(1, 30, 0, 170, 44, '#8c3b34'); box(1, 24, 40, 182, 46, '#a84a41'); box(1, 70, 130, 90, 60, '#d9c48a'); box(1, 78, 138, 74, 44, '#5c8a6b'); box(1, 216, 0, 6, 150, '#3a3a3a'); box(1, 200, 150, 38, 34, '#f4e2ad'); // sofa, picture, lamp
+  box(2, 40, 62, 176, 12, '#b98a55'); for (const x of [48, 200]) box(2, x, 0, 9, 62, '#8a6238'); box(2, 14, 0, 40, 56, '#6b4a2c'); box(2, 14, 56, 8, 60, '#6b4a2c'); box(2, 206, 0, 40, 56, '#6b4a2c'); box(2, 238, 56, 8, 60, '#6b4a2c'); box(2, 104, 74, 30, 34, '#5b8f59'); // table, chairs, plant
+  box(3, 30, 0, 190, 50, '#6e5138'); box(3, 66, 56, 120, 74, '#15181c'); box(3, 72, 62, 108, 62, '#2f5873'); box(3, 30, 160, 190, 8, '#8d6a47'); ['#b8463c', '#d9b24a', '#3f6d92', '#e8e4d8', '#4d7d56'].forEach((c, i) => box(3, 40 + i * 33, 168, 22, 30, c)); // television, shelf of books
+  for (const [cell, tones] of [[4, ['#b08a55', '#c29a62', '#9c7845']], [5, ['#3f6d92', '#c9a227', '#7d8790']]] as const) for (let i = 0; i < 9; i++) if (i < 7 || cell === 4) box(cell, 8 + (i % 4) * 60 + (i > 3 ? 14 : 0), Math.floor(i / 4) * 54, 54, 50, tones[i % 3]); // crates
+  box(6, 34, 34, 176, 60, '#c4a321'); box(6, 120, 94, 78, 66, '#d6b52c'); box(6, 128, 102, 62, 48, '#2a3946'); for (const x of [48, 156]) box(6, x, 0, 40, 40, '#1d1f22'); // a small truck
+  for (const y of [0, 74, 148]) { box(7, 10, y + 58, 236, 7, '#6f7a84'); for (let i = 0; i < 6; i++) box(7, 18 + i * 38, y, 30, 30 + ((i * 17 + y) % 26), ['#a86f42', '#5a7d94', '#b9b2a0'][(i + y) % 3]); } for (const x of [6, 124, 244]) box(7, x, 0, 6, 222, '#59636c');
+});
 
 const WALL = 0, TILES = 1, METAL = 2, HALL = 3; // what the shader draws on a face
 /** Real footprints with a guessed height: the open data has no heights here. Rows of x, z (0.2 m), width, length (0.1 m), angle (0.001 rad) and roof. */
@@ -20,7 +33,7 @@ export function buildHouses(table: Int16Array, limit: number) {
     const lot = `${Math.floor(x / 1920)},${Math.floor(z / 1920)}`; if (!lots.has(lot)) lots.set(lot, { p: [], c: [], skin: [] });
     const { p, c, skin } = lots.get(lot)!, at = (u: number, h: number, v: number) => [x + u * cos - v * sin, y + h, z + u * sin + v * cos], seed = Math.floor(rnd() * 90) * 30;
     /** Corners go from the lower left to the right, then up; `l` and `h` are the size of the face in metres. */
-    const face = (what: number, l: number, h: number, ...q: number[][]) => { const t = q.length === 4 ? [[0, 0], [l, 0], [l, h], [0, h]] : [[0, 0], [l, 0], [l / 2, h]]; for (const i of q.length === 4 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2]) { p.push(...q[i]); c.push(colour.r, colour.g, colour.b); skin.push(t[i][0] + seed, t[i][1], what); } };
+    const face = (what: number, l: number, h: number, ...q: number[][]) => { const turned = Math.atan2(q[1][2] - q[0][2], q[1][0] - q[0][0]), t = q.length === 4 ? [[0, 0], [l, 0], [l, h], [0, h]] : [[0, 0], [l, 0], [l / 2, h]]; for (const i of q.length === 4 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2]) { p.push(...q[i]); c.push(colour.r, colour.g, colour.b); skin.push(t[i][0] + seed, t[i][1], what, turned); } };
     colour.copy(PAINT[Math.floor(rnd() * PAINT.length)]).multiplyScalar(0.84 + rnd() * 0.18); if (hall) colour.copy(PAINT[1]);
     for (const [u, v, s, t] of [[-a, -b, a, -b], [a, -b, a, b], [a, b, -a, b], [-a, b, -a, -b]]) face(hall ? HALL : WALL, Math.hypot(s - u, t - v), wall + 0.3, at(u, -0.3, v), at(s, -0.3, t), at(s, wall, t), at(u, wall, v));
     if (!hip) for (const s of [-1, 1]) face(HALL, 0, 0, at(s * a, wall, -b), at(s * a, wall, b), at(s * a, top, 0));
@@ -34,13 +47,27 @@ export function buildHouses(table: Int16Array, limit: number) {
   }
   // Windows, doors, rows of tiles and corrugated metal: each fades out before it gets finer than a pixel.
   const material = patch(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }), {
-    vertexHead: 'attribute vec3 skin; varying vec3 vSkin;', vertex: 'vSkin = skin;', head: 'varying vec3 vSkin;', colour: `
+    vertexHead: 'attribute vec4 skin; varying vec4 vSkin;', vertex: 'vSkin = skin;', uniforms: { furniture: { value: furniture() }, ...SKY.uniforms }, head: `varying vec4 vSkin; uniform sampler2D furniture; ${SKY.glsl}
+    // Interior mapping: behind a window lies no geometry. The view ray is followed into a box as deep as the room, to its walls, floor, ceiling and one upright picture of furniture.
+    vec3 roomAt(vec2 q, vec3 size, vec3 d, float pick, float row) {
+      vec3 p = vec3(q, 0.0), reach = (step(0.0, d) * size - p) / (d + vec3(1e-4) * sign(d + 1e-6)); float t = min(reach.x, min(reach.y, reach.z)); vec3 e = p + d * t;
+      vec3 paint = mix(vec3(0.72, 0.68, 0.58), mix(vec3(0.50, 0.64, 0.62), vec3(0.74, 0.56, 0.44), step(0.6, fract(pick * 7.0))), step(0.35, fract(pick * 13.0))), c = paint;
+      if (t == reach.y) c = d.y > 0.0 ? vec3(0.78) : vec3(0.46, 0.40, 0.33) * (0.8 + 0.2 * step(0.5, fract((floor(e.x / 0.4) + floor(e.z / 0.4)) * 0.5))); else if (t == reach.x) c *= 0.82;
+      float mid = size.z * (0.5 + 0.35 * fract(pick * 29.0)) / max(d.z, 1e-3);
+      if (mid < t) { vec3 f = p + d * mid; vec4 thing = textureLod(furniture, vec2((clamp(f.x / size.x, 0.01, 0.99) + floor(fract(pick * 5.0) * 4.0)) * 0.25, clamp(f.y / size.y * 1.15, 0.0, 0.99) * 0.5 + row), 0.0); if (thing.a > 0.5) { c = thing.rgb; e = f; } }
+      return c * (0.16 + 0.62 * exp(-e.z * 2.2 / size.z) + 0.55 * step(0.78, fract(pick * 17.0)) * vec3(1.0, 0.82, 0.55)); // daylight from the window, and in some rooms a lamp
+    }`, colour: `
     float px = max(length(dFdx(vSkin.xy)), length(dFdy(vSkin.xy))), near = 1.0 - smoothstep(0.25, 0.9, px), fine = 1.0 - smoothstep(0.06, 0.22, px); vec2 at = vSkin.xy;
+    vec3 way = normalize(vWorld - cameraPosition); vec2 along = vec2(cos(vSkin.w), sin(vSkin.w)), inward = vec2(-along.y, along.x); vec3 into = vec3(dot(way.xz, along), way.y, abs(dot(way.xz, inward))); float open_ = 1.0 - smoothstep(0.05, 0.16, px);
     diffuseColor.rgb *= 0.9 + 0.2 * noise2(at * vec2(0.45, 0.8) + 3.0);
     if (vSkin.z < 0.5) {
       float room = floor(at.x / 3.1), pick = hash2(vec2(room, floor(at.y / 9.0) + 2.0)); vec2 q = vec2(fract(at.x / 3.1) * 3.1 - 1.55, at.y);
       float door = step(0.72, pick) * step(abs(q.x), 0.48) * step(q.y, 2.35), window = step(pick, 0.6) * step(abs(q.x), 0.62) * step(abs(q.y - 1.85), 0.55);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.11, 0.07), door * near); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.08, 0.10) + 0.07 * step(abs(q.x), 0.05), window * near);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.11, 0.07), door * near); if (window * near > 0.0) {
+        vec3 glass = vec3(0.05, 0.08, 0.10); if (open_ > 0.0) glass = mix(glass, roomAt(vec2(q.x + 1.55, at.y - 0.4), vec3(3.1, 2.6, 3.6), into, hash2(vec2(room, 7.0)), 0.5), open_);
+        glass = mix(glass, min(skyAt(normalize(vec3(way.x, abs(way.y) + 0.02, way.z) - 2.0 * dot(way.xz, inward) * vec3(inward.x, 0.0, inward.y))), 1.2), 0.07 + 0.85 * pow(1.0 - into.z, 4.0));
+        float frame_ = max(step(abs(q.x), 0.03), max(step(0.55, abs(q.x)), step(0.48, abs(at.y - 1.85)))); diffuseColor.rgb = mix(diffuseColor.rgb, mix(glass, vec3(0.62, 0.58, 0.50), frame_ * open_), near);
+      }
       diffuseColor.rgb *= 1.0 - 0.32 * smoothstep(0.95, 0.3, at.y);
     } else if (vSkin.z < 1.5) {
       float row = fract(at.y / 0.34), tile = fract(at.x / 0.26 + 0.5 * floor(at.y / 0.34)); diffuseColor.rgb *= 1.0 - fine * (0.3 * smoothstep(0.35, 0.0, row) + 0.12 * step(0.86, tile));
@@ -48,12 +75,13 @@ export function buildHouses(table: Int16Array, limit: number) {
     } else if (vSkin.z < 2.5) {
       diffuseColor.rgb *= 1.0 - 0.14 * fine * step(0.5, fract(at.x / 0.5)) - 0.1 * near * step(0.965, fract(at.x / 6.0)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.17, 0.09), 0.4 * smoothstep(0.62, 0.9, noise2(at * vec2(0.5, 0.12))));
     } else {
-      float bay = fract(at.x / 12.0) * 12.0; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.24, 0.31), near * step(4.0, bay) * step(bay, 8.0) * step(at.y, 4.4) * step(0.45, hash2(vec2(floor(at.x / 12.0), 1.0))));
+      float bay = fract(at.x / 12.0) * 12.0; float number_ = hash2(vec2(floor(at.x / 12.0), 1.0)), gate = near * step(4.0, bay) * step(bay, 8.0) * step(at.y, 4.4) * step(0.45, number_);
+      if (gate > 0.0) { vec3 inside = vec3(0.16, 0.24, 0.31); if (number_ > 0.62) inside = mix(vec3(0.09), roomAt(vec2(bay, at.y - 0.3), vec3(12.0, 6.0, 16.0), into, number_, 0.0) * 0.8, open_); diffuseColor.rgb = mix(diffuseColor.rgb, inside, gate); } // some doors stand open
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.10, 0.12), near * step(5.4, at.y) * step(at.y, 6.2)); diffuseColor.rgb *= 1.0 - 0.1 * fine * step(0.5, fract(at.x / 0.6));
     }`,
   });
   for (const { p, c, skin } of lots.values()) {
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); geo.setAttribute('skin', new THREE.Float32BufferAttribute(skin, 3)); group.add(new THREE.Mesh(geo, material));
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); geo.setAttribute('skin', new THREE.Float32BufferAttribute(skin, 4)); group.add(new THREE.Mesh(geo, material));
   }
   const flat = new THREE.BufferGeometry(); flat.setAttribute('position', new THREE.Float32BufferAttribute(shade, 3)); const shadow = new THREE.Mesh(flat, stillShadow(0.36)); shadow.renderOrder = 2; group.add(shadow);
   const hits = (q: THREE.Vector3) => (solid.get(key(q.x, q.z)) ?? []).some(([x, z, a, b, cos, sin, top]) => { const dx = q.x - x, dz = q.z - z; return q.y < top && Math.abs(dx * cos + dz * sin) < a && Math.abs(dz * cos - dx * sin) < b; });

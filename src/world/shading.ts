@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 
-/** Direction to the morning sun. The strip points 11 degrees east of north, so east is a little toward +z. */
-export const SUN = new THREE.Vector3(0.7, 0.6, 0.3).normalize();
-export const HAZE = '#cbdce4', GOLD = 2.399963; // golden angle
+/** Direction to the morning sun, 27 degrees high. The strip points 11 degrees east of north, so east is a little toward +z. */
+export const SUN = new THREE.Vector3(0.7, 0.39, 0.3).normalize();
+export const GOLD = 2.399963; // golden angle
 /** Shared by everything that moves with the air: seconds, wind speed near the ground in m/s, and 0 to 1 for the mist at the edge of the map. */
 export const air = { time: { value: 0 }, breeze: { value: 0 }, mist: { value: 0 } };
 

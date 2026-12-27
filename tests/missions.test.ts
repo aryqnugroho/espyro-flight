@@ -6,9 +6,10 @@ import { Fall } from '../src/flight/drop';
 import { Flight, type Ground } from '../src/flight/flight';
 import { signalAt } from '../src/flight/link';
 import { windAt } from '../src/flight/wind';
-import { FAR, Mission, PLANS, RING, SEEN } from '../src/missions/missions';
+import { Delivery, FAR, PLANS as ALL, RING, SEEN } from '../src/missions/missions';
 import { FIELD, groundHeight, isWater, setGround, wooded } from '../src/world/terrain';
 
+const PLANS = ALL.filter((p) => p.kind === 'drop');
 const file = readFileSync('public/map/ground.bin'); setGround(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
 const raci: Ground = { height: groundHeight, water: isWater, wind: (p, above, t, out) => { windAt(p, above, t, true, out); } };
 const level = (x = 0, z = 0): Ground => ({ height: () => 0, wind: (_p, _a, _t, out) => { out.set(x, 0, z); } });
@@ -41,8 +42,8 @@ describe('missions', () => {
       for (const [, ...q] of roads) for (let i = 0; i + 3 < q.length; i += 2) { const [ax, az, bx, bz] = q.slice(i, i + 4), t = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2 || 1))); expect(Math.hypot(ax + (bx - ax) * t - x, az + (bz - az) * t - z), at).toBeGreaterThan(20); }
     }
   });
-  it('always mixes points to drop on and points to report', () => { for (const plan of PLANS) for (let i = 0; i < 200; i++) { const blue = new Mission(plan).points.filter((p) => p.kind === 'blue').length; expect(blue).toBeGreaterThan(0); expect(blue).toBeLessThan(plan.points.length); } });
-  const at = (kind: 'blue' | 'orange') => { for (;;) { const m = new Mission(PLANS[0]); if ((m.target!.kind === 'blue') === (kind === 'blue')) return m; } };
+  it('always mixes points to drop on and points to report', () => { for (const plan of PLANS) for (let i = 0; i < 200; i++) { const blue = new Delivery(plan).points.filter((p) => p.kind === 'blue').length; expect(blue).toBeGreaterThan(0); expect(blue).toBeLessThan(plan.points.length); } });
+  const at = (kind: 'blue' | 'orange') => { for (;;) { const m = new Delivery(PLANS[0]); if ((m.target!.kind === 'blue') === (kind === 'blue')) return m; } };
   it('scores a drop by the white ring and leaves out drops that were not meant for the point', () => {
     const near = at('orange'), t = near.target!; expect(near.landed(t.x + FAR + 5, t.z)!.title).toBe('Tidak dihitung'); expect(near.number).toBe(1);
     expect(near.landed(t.x, t.z + RING - 1)).toMatchObject({ title: 'TEPAT', text: '9 m dari titik', good: true }); expect(near.number).toBe(2);
@@ -54,7 +55,7 @@ describe('missions', () => {
     expect(at('orange').report(200)).toContain('Lepaskan paket');
   });
   it('ends after the last point and sums up', () => {
-    const m = new Mission(PLANS[0], () => 0.4); while (m.target) { if (m.target.kind === 'blue') m.report(100); else m.landed(m.target.x, m.target.z + 3); }
+    const m = new Delivery(PLANS[0], () => 0.4); while (m.target) { if (m.target.kind === 'blue') m.report(100); else m.landed(m.target.x, m.target.z + 3); }
     expect(m.done).toBe(true); expect(m.landed(0, 0)).toBeNull(); expect(m.summary()).toBe('Misi Latihan dekat selesai: 3 dari 3 titik benar.'); expect(m.facts()).toHaveLength(3); expect(m.facts().map((f) => f[1])).toContain('TEPAT, 3 m');
   });
 });

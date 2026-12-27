@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { buildHouses, buildRoads } from './built';
 import { buildGrass, buildTrees } from './plants';
-import { HAZE, SUN, air, painted, patch, random } from './shading';
+import { SKY, SUNLIGHT } from './atmosphere';
+import { SUN, air, painted, patch, random } from './shading';
 import { CELL, CELLS, HALF, coverMap, gridAt, gridHeight, groundHeight } from './terrain';
 
 const CHUNK = 40; // cells
@@ -39,7 +40,7 @@ function buildTerrain(ground: THREE.Texture, small: boolean, noise: THREE.Textur
   cover.minFilter = cover.magFilter = THREE.LinearFilter; cover.needsUpdate = true; plots.wrapS = plots.wrapT = THREE.RepeatWrapping; plots.anisotropy = 8;
   // One pixel of the satellite picture is 10 m. Plots, banks and tufts add what it cannot show; near the ground they also show the speed.
   const material = patch(new THREE.MeshLambertMaterial({ map: ground }), {
-    uniforms: { coverMap: { value: cover }, plotMap: { value: plots }, noiseMap: { value: noise }, seconds: air.time }, head: 'uniform sampler2D coverMap, plotMap, noiseMap; uniform float seconds;', colour: `
+    uniforms: { coverMap: { value: cover }, plotMap: { value: plots }, noiseMap: { value: noise }, seconds: air.time, ...SKY.uniforms }, head: `uniform sampler2D coverMap, plotMap, noiseMap; uniform float seconds; ${SKY.glsl}`, colour: `
     vec2 at = vWorld.xz; float broad = texture2D(noiseMap, at / 410.0).r, middle = texture2D(noiseMap, at / 67.0).r, fine = texture2D(noiseMap, mat2(0.8, 0.6, -0.6, 0.8) * at / 11.0).r * 0.6 + texture2D(noiseMap, mat2(0.28, 0.96, -0.96, 0.28) * at / 29.0).r * 0.4;
     vec2 bend = vec2(textureLod(noiseMap, at / 4100.0, 5.0).r, textureLod(noiseMap, at.yx / 4700.0 + 0.3, 5.0).r) - 0.5; // so smooth that plots stay plots
     vec2 cover = texture2D(coverMap, (at + (vec2(broad, middle) - 0.5) * 16.0) / ${(2 * HALF).toFixed(1)} + 0.5).rg; float wet = smoothstep(0.42, 0.58, cover.r);
@@ -51,7 +52,7 @@ function buildTerrain(ground: THREE.Texture, small: boolean, noise: THREE.Textur
     vec3 crop = land * (0.32 + 1.36 * plot.r); crop = mix(crop, crop.g * vec3(1.32, 1.12, 0.52), 0.62 * plot.g); crop = mix(crop, land * vec3(0.98, 0.9, 0.72), 0.72 * plot.b);
     // Fish ponds: larger basins with earth banks, brown-green water and the sky in it.
     vec3 way = normalize(vWorld - cameraPosition); float bank = texture2D(plotMap, (at + bend * 420.0) / ${(PLOTS * 2.6).toFixed(1)} + 0.37).b, ripple = texture2D(noiseMap, at / 14.0 + seconds * vec2(0.012, 0.02)).r + texture2D(noiseMap, at / 5.3 - seconds * vec2(0.03, 0.015)).r - 1.0;
-    float mirror = 0.05 + 0.95 * pow(1.0 - min(1.0, abs(way.y) + 0.05 * abs(ripple)), 4.0); vec3 pond = mix(vec3(0.115, 0.13, 0.085) * (0.8 + 0.5 * broad), vec3(0.36, 0.52, 0.66), mirror);
+    float mirror = 0.05 + 0.95 * pow(1.0 - min(1.0, abs(way.y) + 0.05 * abs(ripple)), 4.0); vec3 pond = mix(vec3(0.115, 0.13, 0.085) * (0.8 + 0.5 * broad), min(skyAt(normalize(reflect(way, vec3(0.0, 1.0, 0.0)) + vec3(ripple * 0.05, 0.0, ripple * 0.04))), 1.4) / 0.55, mirror); // the light on the pond is taken out again
     vec3 up = normalize(vec3(ripple * 0.09, 1.0, ripple * 0.07)); pond += vec3(1.0, 0.85, 0.6) * 0.9 * pow(max(dot(reflect(way, up), sunWay), 0.0), 420.0);
     pond = mix(pond, land * vec3(1.0, 0.92, 0.75), smoothstep(0.25, 0.7, bank));
     diffuseColor.rgb = mix(mix(land, crop, farm), pond, wet);`.replace('sunWay', `vec3(${SUN.toArray().map((v) => v.toFixed(4)).join()})`) });
@@ -75,15 +76,15 @@ function buildTerrain(ground: THREE.Texture, small: boolean, noise: THREE.Textur
 
 /** The volcanoes south of Pasuruan (Penanggungan, Arjuno, Bromo, Semeru) as they stand on the horizon. */
 function buildSkyline(layers: number[][]) {
-  const group = new THREE.Group(), horizon = new THREE.Color(HAZE), tints = ['#7b97a2', '#829fb0', '#97b2c4'].map((c) => new THREE.Color(c)), mixed = new THREE.Color(), material = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true, side: THREE.DoubleSide });
+  const group = new THREE.Group(), tints = ['#4f6f80', '#5b7b8e', '#6f8ea1'].map((c) => new THREE.Color(c)), material = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true, depthWrite: false, side: THREE.DoubleSide });
   layers.forEach((angles, layer) => {
     const n = angles.length, r = 7600 + layer * 350, position: number[] = [], colour: number[] = [], index: number[] = [];
     for (let i = 0; i <= n; i++) {
       const a = (i / n) * Math.PI * 2, top = angles[i % n];
-      for (const [y, blend] of [[-900, 0], [0, 0.1], [top * r, Math.min(1, 0.4 + top * 12)]]) { position.push(Math.sin(a) * r, y, -Math.cos(a) * r); mixed.copy(horizon).lerp(tints[layer], blend).toArray(colour, colour.length); }
+      for (const [y, blend] of [[-900, 0], [0, 0.1], [top * r, Math.min(1, 0.4 + top * 12)]]) { position.push(Math.sin(a) * r, y, -Math.cos(a) * r); colour.push(...tints[layer].toArray(), blend * [0.85, 0.66, 0.46][layer]); }
       if (i < n) for (const k of [0, 1]) { const p = i * 3 + k; index.push(p, p + 1, p + 3, p + 1, p + 4, p + 3); }
     }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(colour, 3)); geo.setIndex(index);
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(colour, 4)); geo.setIndex(index); // the feet are lost in the haze
     const mesh = new THREE.Mesh(geo, material); mesh.frustumCulled = false; group.add(mesh);
   });
   return { group, material };
@@ -95,7 +96,7 @@ function buildSea() {
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) depth[j * n + i] = THREE.MathUtils.clamp((gridHeight(i, j) + 4) / 8, 0, 1) * 255;
   const map = new THREE.DataTexture(depth, n, n, THREE.RedFormat); map.minFilter = map.magFilter = THREE.LinearFilter; map.unpackAlignment = 1; map.needsUpdate = true;
   const material = patch(new THREE.MeshLambertMaterial({ transparent: true }), {
-    uniforms: { seaBed: { value: map }, seaTime: air.time }, head: 'uniform sampler2D seaBed; uniform float seaTime;', colour: `
+    uniforms: { seaBed: { value: map }, seaTime: air.time, ...SKY.uniforms }, head: `uniform sampler2D seaBed; uniform float seaTime; ${SKY.glsl}`, colour: `
     vec2 cell = (vWorld.xz + ${HALF.toFixed(1)}) / ${CELL.toFixed(1)};
     float deep = -mix(-4.0, 4.0, texture2D(seaBed, (cell + 0.5) / ${n.toFixed(1)}).r);
     float size = max(length(dFdx(vWorld.xz)), length(dFdy(vWorld.xz)));
@@ -103,6 +104,7 @@ function buildSea() {
     float ripple = noise2(vWorld.xz * vec2(0.9, 1.5) + seaTime * vec2(0.5, -0.7)) - 0.5; // close to the water this shows the speed
     float wave = swell * (1.0 - smoothstep(12.0, 40.0, size)) + chop * 0.8 * (1.0 - smoothstep(1.5, 5.0, size)) + ripple * 0.7 * (1.0 - smoothstep(0.2, 0.7, size));
     diffuseColor.rgb = mix(vec3(0.30, 0.33, 0.25), vec3(0.09, 0.25, 0.31), smoothstep(1.5, 4.0, deep)) * (1.0 + 0.28 * wave);
+    vec3 way = normalize(vWorld - cameraPosition); float mirror = 0.03 + 0.97 * pow(1.0 - min(1.0, abs(way.y) + 0.12), 5.0); diffuseColor.rgb = mix(diffuseColor.rgb, min(skyAt(reflect(way, normalize(vec3(wave * 0.12, 1.0, wave * 0.1)))), 1.6) / 0.55, mirror);
     diffuseColor.a = smoothstep(-0.5, 1.5, deep);` });
   const sea = new THREE.Mesh(new THREE.CircleGeometry(11000, 48).rotateX(-Math.PI / 2), material); sea.renderOrder = 1; sea.receiveShadow = true;
   return sea;
@@ -110,44 +112,44 @@ function buildSea() {
 
 function buildSky(noise: THREE.Texture) {
   const material = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: SUN }, horizon: { value: new THREE.Color(HAZE) }, noiseMap: { value: noise }, seconds: air.time, mist: air.mist },
-    vertexShader: 'varying vec3 vWay; void main() { vWay = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `varying vec3 vWay; uniform vec3 sun, horizon; uniform sampler2D noiseMap; uniform float seconds, mist;
+    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { ...SKY.uniforms, sun: { value: SUN }, light: { value: SUNLIGHT }, noiseMap: { value: noise }, seconds: air.time, mist: air.mist },
+    vertexShader: 'varying vec3 vWay; void main() { vWay = position; gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww; }',
+    fragmentShader: `varying vec3 vWay; uniform vec3 sun, light; uniform sampler2D noiseMap; uniform float seconds, mist; ${SKY.glsl}
       float cloud(vec2 p) { return texture2D(noiseMap, p).r * 0.62 + texture2D(noiseMap, p * 2.9 + 0.4).r * 0.27 + texture2D(noiseMap, p * 9.0).r * 0.11; }
       void main() {
         vec3 way = normalize(vWay); float up = max(way.y, 0.0), near = max(dot(way, sun), 0.0);
-        vec3 c = mix(horizon, vec3(0.13, 0.35, 0.68), pow(smoothstep(0.0, 0.8, up), 0.6));
-        c += vec3(1.0, 0.86, 0.6) * (0.2 * pow(near, 24.0) + smoothstep(0.99955, 0.9998, near));
+        vec3 c = skyAt(way) + light * 6.0 * smoothstep(0.99985, 0.99995, near);
         // Fair-weather clouds on a flat layer; the side toward the sun is brighter.
         vec2 p = way.xz / (up + 0.09) * 0.075 + seconds * 0.00012; float d = cloud(p), thick = smoothstep(0.57, 0.74, d), lit = clamp(0.72 + 3.2 * (d - cloud(p + sun.xz * 0.012)), 0.0, 1.0);
-        c = mix(c, mix(vec3(0.62, 0.70, 0.78), vec3(1.0, 0.985, 0.95), lit) * (0.94 + 0.3 * pow(near, 8.0)), thick * 0.9 * smoothstep(0.03, 0.2, up));
-        c = mix(c, horizon, mist * (1.0 - smoothstep(0.1, 0.9, up)));
+        c = mix(c, mix(vec3(0.50, 0.58, 0.68), light * 1.12, lit) * (0.9 + 1.1 * pow(near, 12.0) * (1.0 - 0.6 * thick)), thick * 0.9 * smoothstep(0.03, 0.2, up));
+        c = mix(c, vec3(0.66, 0.74, 0.78), mist * (1.0 - smoothstep(0.1, 0.9, up)));
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   });
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(9000, 32, 20), material); sky.renderOrder = -1; sky.frustumCulled = false;
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(9000, 32, 20), material); sky.renderOrder = 0.5; sky.frustumCulled = false; // behind everything, and after the solid things, so nothing is painted twice
   return sky;
 }
 
 export function buildWorld(renderer: THREE.WebGLRenderer, small: boolean, files: MapFiles, bare: (x: number, z: number) => boolean) {
   const noise = noisePicture(small ? 256 : 512, 8, 5), scene = new THREE.Scene(), sky = buildSky(noise), sea = buildSea(), trees = buildTrees(small ? 1300 : 4600), houses = buildHouses(files.buildings, small ? 2500 : 9000), skyline = buildSkyline(files.features.skyline), roads = buildRoads(files.features.roads);
-  const grass = buildGrass(files.ground, small ? 1800 : 7000, small ? 20 : 30, (x, z) => bare(x, z) || roads.paved(x, z)), fog = scene.fog = new THREE.FogExp2(HAZE, 0); fog.color.addScalar(-0.04); // the sky loses this much in the tone mapping, fog does not go through it
-  const reflected = new THREE.Scene(); reflected.add(sky);
-  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(reflected, 0.03, 1, 10000).texture; scene.environmentIntensity = 0.55;
+  const grass = buildGrass(files.ground, small ? 1800 : 7000, small ? 20 : 30, (x, z) => bare(x, z) || roads.paved(x, z)), fog = scene.fog = new THREE.FogExp2(0, 0); // only switches the haze on; its density carries the mist
+  // Image-based light: this sky with its clouds and the green land below light every material and show in the shiny ones.
+  const land = new THREE.Mesh(new THREE.CircleGeometry(8000, 24).rotateX(-Math.PI / 2).translate(0, -300, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 0.23, 0.13), fog: false })), reflected = new THREE.Scene(); reflected.add(sky, land);
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(reflected, 0.03, 1, 10000).texture; scene.environmentIntensity = 1.35;
 
   // The shadow box follows the aircraft along the light, so its shadow shows on the ground from any height.
-  const sun = new THREE.DirectionalLight('#fff0d8', 2.9);
+  const sun = new THREE.DirectionalLight(SUNLIGHT, 4.6);
   sun.castShadow = true; sun.shadow.mapSize.setScalar(small ? 512 : 1024); sun.shadow.normalBias = 0.01; sun.shadow.bias = -0.0006;
   Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 1 });
-  scene.add(sky, skyline.group, buildTerrain(files.ground, small, noise), roads.mesh, houses.group, sea, trees.group, grass.mesh, sun, sun.target, new THREE.HemisphereLight('#d5e8f6', '#8a9468', 1.35));
+  scene.add(sky, skyline.group, buildTerrain(files.ground, small, noise), roads.mesh, houses.group, sea, trees.group, grass.mesh, sun, sun.target);
 
   return {
     scene, sun, blocked: (p: THREE.Vector3) => trees.hits(p) || houses.hits(p),
     /** `mist` from 0 to 1 closes the view at the edge of the map; `zoom` is above 1 for a long lens. */
     update(dt: number, eye: THREE.Vector3, craft: THREE.Vector3, breeze = 0, mist = 0, zoom = 1) {
-      air.time.value += dt; air.breeze.value = breeze; air.mist.value = mist; fog.density = 0.00019 + 0.0022 * mist * mist; skyline.material.opacity = Math.max(0, 1 - 1.4 * mist);
+      air.time.value += dt; air.breeze.value = breeze; air.mist.value = mist; fog.density = mist; skyline.material.opacity = Math.max(0, 1 - 1.4 * mist);
       trees.show(eye, zoom); grass.update(eye);
       sky.position.copy(eye); skyline.group.position.set(eye.x, eye.y * 0.7, eye.z); sea.position.set(eye.x, 0, eye.z);
       sun.target.position.copy(craft); sun.position.copy(craft).addScaledVector(SUN, 20);

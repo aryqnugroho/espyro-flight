@@ -57,24 +57,23 @@
     <dialog id="menu" aria-labelledby="menu-title" data-escape="launcher">
       <img src="/brand/nav-word-navy.png" width="132" height="34" alt="ESPYRO">
       <h1 id="menu-title">Terbangkan PRIGATEIR</h1>
-      <p>Lontarkan dari launcher di lapangan Raci, antar paket ke titik misi, lalu daratkan dengan perut di landasan.</p>
-      <div class="plan"><fieldset id="missions">
-        <legend>Misi</legend>
-        <div class="segments"><label><input type="radio" name="mission" value="bebas"><span>Bebas</span></label><label><input type="radio" name="mission" value="dekat"><span>Latihan dekat</span></label><label><input type="radio" name="mission" value="keliling"><span>Keliling Raci</span></label></div>
+      <fieldset id="missions">
+        <legend>Pilih misi <span id="sum"></span></legend>
+        <div class="list"></div>
         <p id="plan-text"></p>
-      </fieldset></div>
+      </fieldset>
       <button class="primary" type="button" data-do="launcher" autofocus>Terbang dari launcher</button>
       <button type="button" data-do="air">Mulai di udara</button>
-      <div class="controls"></div>
+      <details><summary>Kendali terbang</summary><div class="controls"></div></details>
       <a href="/hangar.html">Lihat pesawat di hangar</a>
+      <button id="wipe" type="button" hidden>Hapus kemajuan</button>
       <small>Peta: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, Overture Maps, Copernicus Sentinel-2 2026, SRTM</small>
     </dialog>
 
     <dialog id="paused" aria-labelledby="paused-title" data-escape="resume">
       <h2 id="paused-title">Jeda</h2>
       <button class="primary" type="button" data-do="resume" autofocus>Lanjut terbang</button>
-      <div class="pair"><button type="button" data-do="launcher">Ke launcher</button><button type="button" data-do="air">Mulai di udara</button></div>
-      <div class="plan"></div>
+      <div class="pair"><button type="button" data-do="launcher">Ke launcher</button><button type="button" data-do="air">Mulai di udara</button><button type="button" data-do="again">Ulangi misi</button><button type="button" data-do="menu">Pilih misi</button></div>
       <fieldset>
         <legend>Mode terbang</legend>
         <label><input type="radio" name="mode" value="assisted"><span>FBWA<small>Dibantu: sayap rata sendiri dan stall dicegah</small></span></label>
@@ -84,7 +83,7 @@
         <legend>Lainnya</legend>
         <label><input type="checkbox" name="effects"><span>Efek suara</span></label>
         <label><input type="checkbox" name="music"><span>Musik</span></label>
-        <label><input type="checkbox" name="aim"><span>Perkiraan titik jatuh<small>Tampil di Kamera Gimbal</small></span></label>
+        <label><input type="checkbox" name="aim"><span>Perkiraan titik jatuh<small>Tampil di Kamera Gimbal dan FPV</small></span></label>
         <label><input type="checkbox" name="guide"><span>Bingkai jalur turun</span></label>
         <label><input type="checkbox" name="wind"><span>Angin<small>Angin laut ringan dengan hembusan</small></span></label>
         <label><input type="checkbox" name="invert"><span>Balik arah pitch<small>Stik ke atas menaikkan hidung</small></span></label>
@@ -95,10 +94,10 @@
 
     <dialog id="result" aria-labelledby="result-title" data-escape="launcher">
       <h2 id="result-title"></h2>
+      <div id="won"></div>
       <p id="result-text"></p>
       <dl id="facts"></dl>
-      <button class="primary" type="button" data-do="launcher" autofocus>Kembali ke launcher</button>
-      <button type="button" data-do="air">Lanjut di udara</button>
+      <div id="choices"></div>
     </dialog>
 
     <p id="status" role="status">Memuat peta dan pesawat…</p>

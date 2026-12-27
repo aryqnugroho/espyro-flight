@@ -1,4 +1,4 @@
-export type Cue = 'launch' | 'doors' | 'release' | 'impact' | 'tepat' | 'meleset' | 'report' | 'belly' | 'crash' | 'alarm' | 'click';
+export type Cue = 'launch' | 'doors' | 'release' | 'impact' | 'tepat' | 'meleset' | 'report' | 'point' | 'beep' | 'missed' | 'done' | 'belly' | 'crash' | 'alarm' | 'click';
 /** What the running sounds follow. `away` is the distance from the ear to the aircraft in metres. */
 export interface Hearing { power: number; speed: number; away: number; sliding: boolean }
 
@@ -83,7 +83,10 @@ export class Sound {
     if (what === 'impact') { this.tone('triangle', 130, t, 0.7 * loud, 0.09, this.fx, 60); this.gust(t, 0.9 * loud, 0.22, 900, 300, 0.003); }
     if (what === 'tepat') [587.33, 880, 1174.66].forEach((f, i) => this.mallet(f, t + i * 0.1, 0.3, 0.35));
     if (what === 'report') [880, 1174.66].forEach((f, i) => this.mallet(f, t + i * 0.12, 0.26));
-    if (what === 'meleset') [369.99, 293.66].forEach((f, i) => this.mallet(f, t + i * 0.18, 0.3));
+    if (what === 'point') this.mallet(1174.66, t, 0.32, 0.22);
+    if (what === 'beep') this.tone('sine', 880, t, 0.16, 0.03);
+    if (what === 'done') [587.33, 739.99, 880, 1174.66].forEach((f, i) => this.mallet(f, t + i * 0.12, 0.3, 0.45));
+    if (what === 'meleset' || what === 'missed') [369.99, 293.66].forEach((f, i) => this.mallet(f, t + i * 0.18, 0.3));
     if (what === 'belly') { this.tone('sine', 85, t, 0.8, 0.12, this.fx, 50); this.gust(t, 0.6, 0.3, 900, 400, 0.004); }
     if (what === 'crash') { this.tone('sine', 62, t, 1, 0.2, this.fx, 38); this.gust(t, 1, 0.8, 2400, 220, 0.003); for (let i = 0; i < 5; i++) this.gust(t + 0.06 + 0.09 * i + Math.random() * 0.05, 0.4, 0.05, 3200, 1500, 0.001); }
     if (what === 'alarm') for (const d of [0, 0.22]) this.tone('triangle', 990, t + d, 0.36, 0.05);

@@ -2,7 +2,7 @@
 
 Game terbang UAV di browser dengan PRIGATEIR sebagai pesawat pemain. Proyek ini berdiri sendiri. Model, livery, dan tema berasal dari ESPYRO Base.
 
-**Status:** tahap 3 dari 4 (MVP), dengan peta lapangan latihan tim di Raci, Pasuruan. Pesawat dilontarkan ke utara, mengantar paket dan melapor di titik misi, lalu didaratkan dari selatan dengan perut di landasan beton. Angin, sinyal, RTL, empat kamera, suara, dan musik sudah ada. Tahap 4 berisi misi tambahan dan kemajuan tersimpan.
+**Status:** tahap 4 dari 4, dengan peta lapangan latihan tim di Raci, Pasuruan. Pesawat dilontarkan ke utara, menjalankan misi, lalu didaratkan dari selatan dengan perut di landasan beton. Ada enam misi dengan bintang dan rekor tersimpan, lima kamera, angin, sinyal, RTL, suara, dan musik.
 
 ## Menjalankan
 
@@ -14,7 +14,7 @@ pnpm dev        # game di http://localhost:5173, hangar di /hangar.html, alamat 
 | Perintah | Kegunaan |
 | :--- | :--- |
 | `pnpm build` | Periksa tipe, lalu buat `dist/` yang siap diunggah sebagai situs statis |
-| `pnpm test` | Uji model terbang, paket jatuh, aturan misi, angin, sinyal, RTL, pendaratan, petunjuk, campuran kendali, dan model pesawat |
+| `pnpm test` | Uji model terbang, paket jatuh, aturan misi, kemajuan tersimpan, cahaya langit, angin, sinyal, RTL, pendaratan, petunjuk, campuran kendali, dan model pesawat |
 | `pnpm test:page` | Terbangkan game dan uji hangar di browser sungguhan, jalankan `pnpm build` dulu. `node tests/game-page.mjs mission` hanya menjalankan uji misi |
 | `pnpm bake` | Buat ulang model dan livery dari ESPYRO Base di `../ESPYRO-BASE` |
 | `python scripts/bake-map.py map-data` | Buat ulang peta. Bahannya ada di `map-data/`, tidak ikut Git, dan dijelaskan di awal skrip |
@@ -29,31 +29,47 @@ pnpm dev        # game di http://localhost:5173, hangar di /hangar.html, alamat 
 | Yaw | Q, E | Otomatis |
 | Gas naik, turun | Shift atau X, Z | Slider kanan |
 | Lihat sekitar sebelum dilontar | Seret, roda mouse | Seret sisi kanan layar |
-| Ganti kamera: Kejar, Gimbal, Bebas, Pilot | C, atau G untuk Gimbal | Tombol kamera |
+| Ganti kamera: Kejar, FPV, Gimbal, Bebas, Pilot | C, V untuk FPV, G untuk Gimbal | Tombol kamera |
 | Tilt gimbal | R, F, seret, atau roda mouse | Seret sisi kanan layar |
 | Lepas paket | Spasi | Tombol Lepas paket |
-| Lapor titik biru | T | Tombol Lapor |
+| Lapor titik biru atau pesawat hilang | T | Tombol Lapor |
 | Mode FBWA atau Manual | M | Tombol FBWA, Manual |
 | Putar dan zoom kamera Bebas | Seret, roda mouse | Seret sisi kanan layar |
 | Pulang sendiri (RTL) | H | Tombol RTL |
 | Jeda dan pengaturan | Esc | Tombol jeda |
 
+Kamera FPV terpasang mati di pesawat, jadi gambarnya ikut miring dan mendongak. Kamera Gimbal ditahan rata oleh gimbalnya.
+
 Mode yang aktif selalu terlihat di kanan atas (FBWA, Manual, atau RTL) dan bisa diganti di tempat yang sama. FBWA meratakan sayap sendiri dan mencegah stall. Saat stik di tengah, FBWA di game ini juga menjaga ketinggian, jadi lebih mirip FBWB di ArduPilot. Arah pitch terbalik, dan bingkai jalur turun ada di layar jeda. Lampu di kiri landasan adalah PAPI: dua putih dan dua merah berarti jalur turunnya pas, lebih banyak putih berarti terlalu tinggi.
 
 ## Misi
 
-| Misi | Titik | Jarak terjauh dari landasan |
-| :--- | :--- | :--- |
-| Latihan dekat | 3 | 700 m |
-| Keliling Raci | 5 | 2,3 km |
+| Misi | Tugas | 3 bintang | 2 bintang |
+| :--- | :--- | :--- | :--- |
+| Latihan dekat | 3 titik paket atau lapor, sampai 700 m dari landasan | Semua benar | Satu salah |
+| Keliling Raci | 5 titik, sampai 2,3 km dari landasan | Semua benar | Satu salah |
+| Lintasan gerbang | 12 gerbang secara berurutan, waktu berjalan sejak gerbang pertama | Sampai 1:35 | Sampai 2:05 |
+| Survei foto | Potret 12 petak lahan, gimbal menghadap ke bawah, tinggi 40 sampai 140 m | Sampai 1:15 | Sampai 2:00 |
+| Cari pesawat hilang | Ikuti kekuatan suar, lapor dari jarak paling jauh 250 m | Menurut jarak tempatnya | Menurut jarak tempatnya |
+| Pulang tanpa motor | Mendarat di landasan sedekat mungkin dengan lampu PAPI | Di landasan, sampai 25 m | Di landasan |
 
-1. Pilih misi di menu atau layar jeda. Saat terbang bebas, misi juga dimulai dengan mendekati bintang kuningnya.
-2. Ikuti panah ke titik, buka Kamera Gimbal, lalu kenali warna terpal. Warna diacak setiap misi, dan tiap warna punya simbol sendiri.
+Pilih misi di menu, atau tekan Pilih misi di layar jeda. Saat terbang bebas, beberapa misi juga dimulai dengan mendekati bintang kuningnya.
+
+- **Lintasan gerbang:** rekor terakhir ikut terbang sebagai bayangan pucat, dan selisih waktunya tampil di tiap gerbang.
+- **Cari pesawat hilang:** angka suar naik saat pesawat mendekat dan saat hidung mengarah ke sana, bunyinya makin rapat. Tempatnya dipilih acak dari 12 lokasi.
+- **Pulang tanpa motor:** selalu mulai di udara. Gas dan RTL tidak berfungsi.
+
+Batas waktu bintang diuji dengan pilot simulasi sederhana. Bintang dan rekor disimpan di browser (`localStorage`) dan bisa dihapus dari menu dengan Hapus kemajuan.
+
+### Paket dan laporan
+
+1. Terbang ke titik misi.
+2. Buka Kamera Gimbal di dekat titik, lalu kenali warna terpal. Warna diacak setiap misi, dan tiap warna punya simbol sendiri.
 3. **Oranye (segitiga) atau merah (kotak):** lepas paket. **Biru (lingkaran):** lapor dari jarak paling jauh 450 m, dengan terpal terlihat di gambar.
 4. Paket yang jatuh di dalam lingkaran putih (10 m dari pusat) dinilai **TEPAT**, di luarnya **MELESET**. Paket yang jatuh lebih dari 80 m dari titik tidak dihitung dan boleh diulang.
 5. Paket terisi lagi otomatis. Hasil per titik tampil setelah mendarat. Misi yang belum selesai berlanjut setelah jatuh atau kembali ke launcher.
 
-Lingkaran kuning di Kamera Gimbal menunjukkan tempat paket akan jatuh bila dilepas saat itu, termasuk pengaruh angin dan waktu buka pintu. Tanda ini bisa dimatikan di layar jeda. Batas 10 m, 80 m, 450 m, dan hambatan udara paket dipilih untuk permainan, bukan aturan KRTI atau hasil pengukuran.
+Lingkaran kuning di Kamera Gimbal dan FPV menunjukkan tempat paket akan jatuh bila dilepas saat itu, termasuk pengaruh angin dan waktu buka pintu. Tanda ini bisa dimatikan di layar jeda. Batas 10 m, 80 m, 450 m, dan hambatan udara paket dipilih untuk permainan, bukan aturan KRTI atau hasil pengukuran.
 
 ## Suara
 
@@ -67,6 +83,13 @@ Semua suara dan musik dibuat langsung oleh browser, tanpa rekaman atau lagu oran
 - Sinyal melemah menurut jarak, dan lebih cepat bila terbang rendah di tempat jauh. Sinyal habis sekitar 4,3 km dari pit.
 - Bila sinyal hilang 10 detik, RTL mengambil alih: naik ke 100 m di atas landasan, pulang, lalu berputar. Kendali kembali ke pemain saat sinyal pulih. RTL yang dinyalakan pemain berhenti begitu stik digerakkan.
 - Kekuatan angin dan jangkauan sinyal dipilih untuk permainan, bukan hasil pengukuran di lapangan.
+
+## Cahaya
+
+- **Langit dan kabut:** warna langit dihitung dari hamburan Rayleigh dan Mie untuk matahari pagi setinggi 27°. Kabut jarak jauh dan warna cahaya matahari memakai angka yang sama.
+- **Cahaya dari lingkungan:** langit itu dan tanah hijau di bawahnya menerangi semua benda (image-based lighting).
+- **Berkas sinar matahari** muncul saat kamera menghadap matahari. Di HP, dan saat resolusi diturunkan karena frame lambat, efek ini mati.
+- **Isi rumah:** jendela rumah memperlihatkan ruangan, dan pintu gudang yang terbuka memperlihatkan isinya. Semuanya digambar shader (interior mapping), tanpa model tambahan.
 
 ## Kendali di hangar
 
