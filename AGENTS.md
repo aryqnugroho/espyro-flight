@@ -3,7 +3,7 @@
 - Reply to the owner in Indonesian. Names of features, buttons, titles and data labels on the screen are English aviation terms, sentences that explain are Indonesian (owner, 2026-12-27); code comments and this file are English. No em dashes.
 - `D:\ESPYRO-BASE` is read-only source material. From its `DESIGN.md` only the identity counts here: colours, fonts, logo and the four-pointed star. Its white panels, bento and ban on glass belong to the web app of the team, not to this game; `src/style.css` holds the tokens used here. Its `motionGraph/lela-3d` and `lela-2026.stl` feed `scripts/bake-aircraft.mjs`.
 - Stack: Three.js, TypeScript, Vite. No React, no physics engine, no server, no request to another host.
-- Owner's decisions: launch from the bungee launcher and land on the belly (no wheels); ailerons and ruddervators only (no flaps); gimbal tilts 0 to -90 degrees and is stabilised; orange or red target = drop, blue = report; assisted flight is the default; nothing is published yet. The map is the team's practice field near Raci, Pasuruan, with the pit under the trees and the launcher beside the strip; it replaced the fictional island.
+- Owner's decisions: launch from the bungee launcher and land on the belly (no wheels); ailerons and ruddervators only (no flaps); gimbal tilts 0 to -90 degrees and is stabilised; orange or red target = drop, blue = report; assisted flight is the default; the game is published on Cloudflare (owner, 2026-12-27). The map is the team's practice field near Raci, Pasuruan, with the pit under the trees and the launcher beside the strip; it replaced the fictional island.
 - Stages: 0 hangar, 1 flight, 2 island, 3 missions (MVP), 4 extra missions, saved progress, light, 5 transparent screens, original logos, English terms and the start screen on the hangar wall, 6 AUTO mode and the ground station on the laptop in the pit. Stop after each stage so the owner can judge it. Stages 0 to 6 are done.
 
 ## Theme lock
@@ -44,4 +44,4 @@ The owner has judged and accepted the present look (2026-12-27) and does not wan
 
 ## Before a commit
 
-Run `pnpm build`, `pnpm test` and `pnpm test:page`, and look at the pictures in `tests/out/`. One local commit per finished task, with Why, Changed, Verified and Open. Never push or add a remote unless the owner asks.
+Run `pnpm build`, `pnpm test` and `pnpm test:page`, and look at the pictures in `tests/out/`. One local commit per finished task, with Why, Changed, Verified and Open. Never push or add a remote unless the owner asks: `origin` is a public GitHub repository, and every push to `main` is built and deployed to the live site by Cloudflare Workers Builds (`wrangler.jsonc` serves `dist/`).
