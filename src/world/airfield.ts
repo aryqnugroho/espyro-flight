@@ -110,10 +110,10 @@ async function buildPit() {
   g.add(box(1.8, 0.05, 0.8, steel, -1.6, 0.75, 0.9), box(1.7, 0.7, 0.05, steel, -1.6, 0.37, 0.9), box(0.55, 0.28, 0.4, paint('#f2c900'), -2.1, 0.92, 0.9), box(0.4, 0.2, 0.3, paint('#20262d'), -1.2, 0.88, 0.9), box(1.1, 0.5, 0.6, paint('#2b6f9e'), 1.9, 0.25, 1.3));
   for (const [x, z] of [[0.2, 0.9], [1.1, 1], [-1.4, -0.3]]) g.add(box(0.45, 0.05, 0.45, paint('#b8322a'), x, 0.44, z), box(0.45, 0.5, 0.05, paint('#b8322a'), x, 0.7, z + 0.22), box(0.36, 0.42, 0.36, steel, x, 0.21, z));
   // The banner faces the strip.
-  const word = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}brand/typograph.png`); word.colorSpace = THREE.SRGBColorSpace; word.anisotropy = 8;
-  const image = word.image as HTMLImageElement, sign = new THREE.Mesh(new THREE.PlaneGeometry(2.9, (2.9 * image.height) / image.width), new THREE.MeshLambertMaterial({ map: word, transparent: true }));
+  const plate = async (name: string, wide: number) => { const map = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}brand/${name}.png`), { width, height } = map.image as HTMLImageElement; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; return new THREE.Mesh(new THREE.PlaneGeometry(wide, (wide * height) / width), new THREE.MeshLambertMaterial({ map, transparent: true })); };
+  const [sign, logo] = await Promise.all([plate('typograph', 2.9), plate('logo-full', 0.954)]);
   sign.rotation.y = -Math.PI / 2; sign.position.set(-w / 2 - 0.44, 1.12, 3.4); g.add(sign, box(0.04, 1.1, 3.2, cloth, -w / 2 - 0.4, 1.15, 3.4), box(0.05, 1.8, 0.05, steel, -w / 2 - 0.4, 0.9, 1.8), box(0.05, 1.8, 0.05, steel, -w / 2 - 0.4, 0.9, 5));
-  const over = sign.clone(); over.scale.setScalar(0.86); const hangar = buildHangar(over);
+  const over = sign.clone(); over.scale.setScalar(0.86); const hangar = buildHangar(over, logo);
   const mast = new THREE.Group(); mast.add(box(0.05, 4.2, 0.05, steel, 0, 2.1, 0), box(0.24, 0.24, 0.05, cloth, 0, 4.2, -0.05));
   for (let i = 0; i < 3; i++) { const a = (i * Math.PI * 2) / 3; mast.add(tube(steel, [0, 1.1, 0], [Math.cos(a) * 0.8, 0, Math.sin(a) * 0.8], 0.03)); }
   mast.position.set(-w / 2 - 1.2, 0, -2.6); g.add(mast);

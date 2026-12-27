@@ -63,12 +63,12 @@ export class Hangar {
 
   /** Names on the four surfaces, where `camera` shows them. */
   label(camera: THREE.PerspectiveCamera, w: number, h: number) {
-    camera.updateMatrixWorld(); const set: { x: number; y: number }[] = [], free = $('views').getBoundingClientRect().bottom + 6;
+    camera.updateMatrixWorld(); const set: { x: number; y: number }[] = [], menu = $('leave').parentElement!.getBoundingClientRect();
     for (const { id, e, now } of this.tags) {
       const p = this.craft.spot(id, this.spot).project(camera), x = ((p.x + 1) / 2) * w, root = ((1 - p.y) / 2) * h, a = Math.round(this.surfaces[id] / DEG);
       let y = root; for (const s of [...set, ...set]) if (Math.abs(s.x - x) < 170 && Math.abs(s.y - y) < 32) y = s.y - 32; set.push({ x, y }); e.style.zIndex = String(9 - set.length); e.style.setProperty('--stem', `${12 + root - y}px`); // names never lie on each other
       write(now, a ? `${Math.abs(a)}° ${a > 0 ? 'up' : 'down'}` : '0°'); e.classList.toggle('moved', a !== 0);
-      e.style.visibility = p.z < 1 && x > 40 && x < w - 40 && y > free + 34 && y < h - 20 ? '' : 'hidden'; e.style.translate = `calc(${x.toFixed(1)}px - 50%) calc(${y.toFixed(1)}px - 100% - 14px)`;
+      e.style.visibility = p.z < 1 && x > 40 && x < w - 40 && y > 44 && y < h - 20 && (y > menu.bottom + 34 || x > menu.right + 90) ? '' : 'hidden'; e.style.translate = `calc(${x.toFixed(1)}px - 50%) calc(${y.toFixed(1)}px - 100% - 14px)`;
     }
   }
   /** What the gimbal sees, drawn into its frame on the panel. */

@@ -7,7 +7,6 @@
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 kbd { display: inline-block; min-width: 24px; padding: 4px 7px; border-radius: 7px; background: rgb(255 255 255 / 0.17); color: #fff; font: 600 12px/1.3 Inter, sans-serif; text-align: center; }
 .primary kbd { background: rgb(10 30 51 / 0.12); color: inherit; } button kbd { margin-left: 8px; }
-.plate { display: flex; align-items: center; min-height: 52px; border-radius: var(--panel); background: var(--glass); color: #fff; }
 /* The original logo keeps its own colours, so it stands on white. */
 .brand { justify-self: start; padding: 12px 14px; border-radius: var(--panel); background: rgb(255 255 255 / 0.86); } .brand img { display: block; width: 96px; height: auto; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .pair button { padding: 0 8px; }
@@ -15,35 +14,37 @@ kbd { display: inline-block; min-width: 24px; padding: 4px 7px; border-radius: 7
 
 /* ---- In flight ---- */
 #hud { display: grid; justify-items: center; align-content: start; gap: 8px; padding: var(--top) var(--right) var(--bottom) var(--left); }
-#bar { position: relative; display: flex; align-items: center; height: 40px; margin-bottom: 16px; border-radius: var(--field); background: var(--glass); color: #fff; }
-#bar p { width: 104px; padding: 0 8px; font-size: 12px; text-align: center; white-space: nowrap; }
-#bar p span { margin-right: 5px; color: var(--dim); }
-#bar p b { font: 600 19px/1 Sora, sans-serif; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-/* The heading hangs below the middle of the tape, as on a head-up display. */
-#bar #hdg { position: absolute; left: 50%; top: 100%; width: 84px; height: 19px; margin-left: -42px; padding: 0; border-radius: 0 0 9px 9px; background: var(--glass); font-size: 11px; line-height: 17px; } #bar #hdg b { font: 600 12px/17px Inter, sans-serif; letter-spacing: 0; }
-/* Directions run past the notch in the middle. The star is the goal, the white bar is the strip. */
-#compass { position: relative; width: 220px; height: 40px; overflow: hidden; background: linear-gradient(90deg, rgb(255 255 255 / 0.7) 1.5px, transparent 1.5px) 0 0 / 38px 5px repeat-x; }
-#compass::before { content: ""; position: absolute; z-index: 1; left: 50%; top: 0; width: 10px; height: 6px; margin-left: -5px; background: #fff; clip-path: polygon(0 0, 100% 0, 50% 100%); }
-#compass b { position: absolute; z-index: 1; left: 0; top: 6px; width: 28px; margin-left: -14px; font: 600 12px/14px Sora, sans-serif; text-align: center; color: #fff; }
-#compass i { position: absolute; z-index: 2; left: 0; bottom: 2px; width: 22px; height: 17px; margin-left: -11px; display: grid; place-items: center; color: var(--signal); }
+/* Readouts are drawn on the bare picture like a head-up display: white with a dark edge. */
+#bar, #gauges { color: #fff; font-weight: 600; text-shadow: 0 0 2px var(--hangar), 0 0 2px var(--hangar), 0 0 3px var(--hangar), 0 1px 6px rgb(10 30 51 / 0.7); }
+#bar { display: flex; align-items: center; gap: 14px; height: 58px; }
+#bar p { width: 104px; font-size: 12px; white-space: nowrap; } #bar p:first-child { text-align: right; }
+#bar p span { margin-right: 5px; } #bar p b { font: 600 20px/1 Sora, sans-serif; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+#compass { position: relative; width: 330px; height: 58px; }
+#hdg { position: absolute; left: 50%; top: 0; width: 60px; margin-left: -30px; font: 600 14px/16px Sora, sans-serif; text-align: center; font-variant-numeric: tabular-nums; }
+#compass::before { content: ""; position: absolute; z-index: 1; left: 50%; top: 17px; width: 2px; height: 13px; margin-left: -1px; background: var(--signal); box-shadow: 0 0 2px var(--hangar); }
+/* A line every ten degrees and a short one between; both ends fade. */
+.tape { position: absolute; inset: 18px 0 auto; height: 26px; overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent); }
+.tape::before { content: ""; position: absolute; inset: 0 0 auto; height: 9px; filter: drop-shadow(0 0 1px var(--hangar)) drop-shadow(0 0 1px var(--hangar)); background: linear-gradient(90deg, #fff 1.5px, transparent 1.5px) calc(var(--shift) - 0.75px) 0 / var(--ten) 8px repeat-x, linear-gradient(90deg, #fff 1.5px, transparent 1.5px) calc(var(--shift) + var(--ten) / 2 - 0.75px) 0 / var(--ten) 4px repeat-x; }
+.tape b { position: absolute; left: 0; top: 11px; width: 32px; margin-left: -16px; font: 600 11px/14px Inter, sans-serif; text-align: center; } .tape .main { font: 600 13px/14px Sora, sans-serif; }
+#compass i { position: absolute; z-index: 2; left: 0; bottom: -2px; width: 22px; height: 16px; margin-left: -11px; display: grid; place-items: center; color: var(--signal); filter: drop-shadow(0 0 1.5px var(--hangar)); }
 #compass i::after { content: ""; position: absolute; width: 5px; height: 9px; background: currentColor; clip-path: polygon(100% 0, 100% 100%, 0 50%); display: none; }
 #compass .strip { color: #fff; } #compass .left::after { display: block; left: -1px; } #compass .right::after { display: block; right: -1px; clip-path: polygon(0 0, 0 100%, 100% 50%); } #compass .left svg { translate: 6px; } #compass .right svg { translate: -6px; }
 
-#gauges { position: absolute; top: var(--top); left: var(--left); display: flex; align-items: center; gap: 18px; height: 40px; padding: 0 14px; border-radius: var(--field); background: var(--glass); color: #fff; font-size: 12px; }
-#gauges div, #gauges dd { display: flex; align-items: center; gap: 7px; } #gauges dt { color: var(--dim); } #gauges dd { gap: 0; font-weight: 600; font-variant-numeric: tabular-nums; } #gauges b { min-width: 29px; text-align: right; font-weight: 600; }
-#power-bar { position: relative; width: 44px; height: 5px; border-radius: 3px; overflow: hidden; background: rgb(255 255 255 / 0.28); } #power-bar::before { content: ""; position: absolute; inset: 0; background: #fff; transform-origin: left; scale: var(--full, 0) 1; }
+#gauges { position: absolute; top: var(--top); left: var(--left); display: flex; align-items: center; gap: 20px; height: 40px; padding: 0 6px; font-size: 12px; }
+#gauges div, #gauges dd { display: flex; align-items: center; gap: 7px; } #gauges dd { gap: 0; font-variant-numeric: tabular-nums; } #gauges b { min-width: 31px; text-align: right; font-weight: 600; }
+#power-bar { position: relative; width: 44px; height: 5px; border-radius: 3px; overflow: hidden; background: rgb(10 30 51 / 0.5); box-shadow: 0 0 0 1px rgb(10 30 51 / 0.5); } #power-bar::before { content: ""; position: absolute; inset: 0; background: #fff; transform-origin: left; scale: var(--full, 0) 1; }
 /* Link quality in five steps, as on a ground station. */
-#bars { display: flex; align-items: end; gap: 2px; height: 17px; } #bars i { width: 4px; border-radius: 1px; background: rgb(255 255 255 / 0.28); } #bars .on { background: #fff; }
+#bars { display: flex; align-items: end; gap: 2px; height: 17px; } #bars i { width: 4px; border-radius: 1px; background: rgb(10 30 51 / 0.45); box-shadow: 0 0 0 1px rgb(10 30 51 / 0.5); } #bars .on { background: #fff; }
 #bars i:nth-child(1) { height: 5px; } #bars i:nth-child(2) { height: 8px; } #bars i:nth-child(3) { height: 11px; } #bars i:nth-child(4) { height: 14px; } #bars i:nth-child(5) { height: 17px; }
 #gauges.weak .link * { color: var(--signal-hover); } #gauges.weak #bars .on { background: var(--signal); }
 #tools { position: absolute; top: var(--top); right: var(--right); display: flex; flex-direction: row-reverse; gap: 8px; }
-#tools button, .places button, #leave { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; height: 44px; padding: 0; background: var(--glass); color: #fff; }
-#tools button:hover, .places button:hover, #leave:hover { background: var(--glass-dense); } #tools #cam { padding: 0 16px; }
+#tools button, .places button { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; height: 44px; padding: 0; background: var(--glass); color: #fff; }
+#tools button:hover, .places button:hover { background: var(--glass-dense); } #tools #cam { padding: 0 16px; }
 /* The flight mode: always shown, and the same place chooses it. */
 #modes { position: absolute; top: calc(var(--top) + 52px); right: var(--right); }
-#modes, #views { display: flex; padding: 0; border-radius: 999px; background: var(--glass); }
-#modes button, #views button { padding: 0 14px; background: none; color: #fff; font-size: 13px; } #modes button:hover, #views button:hover { background: var(--raised); }
-#modes [aria-pressed="true"], #modes [aria-pressed="true"]:hover, #views [aria-pressed="true"], #views [aria-pressed="true"]:hover { background: var(--signal); color: var(--hangar); }
+#modes { display: flex; padding: 0; border-radius: 999px; background: var(--glass); }
+#modes button { padding: 0 14px; background: none; color: #fff; font-size: 13px; } #modes button:hover { background: var(--raised); }
+#modes [aria-pressed="true"], #modes [aria-pressed="true"]:hover { background: var(--signal); color: var(--hangar); }
 #modes button:disabled { background: none; color: var(--haze); }
 #chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 #chips p { display: flex; align-items: center; gap: 9px; padding: 5px 12px; border-radius: 10px; background: var(--glass); font-size: 13px; color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -81,8 +82,8 @@ kbd { display: inline-block; min-width: 24px; padding: 4px 7px; border-radius: 7
 #touch:not([hidden]) ~ #hud #actions button { min-width: 122px; padding: 0 12px; }
 
 /* ---- Hangar ---- */
-#hangar .plate { position: absolute; top: var(--top); left: var(--left); padding: 2px 22px 2px 2px; gap: 6px; } #leave { background: none; }
-#views { position: absolute; top: var(--top); left: 0; right: 0; width: fit-content; margin: 0 auto; padding: 4px; }
+.wall { position: absolute; top: var(--top); left: var(--left); display: grid; justify-items: start; gap: 2px; transform: perspective(700px) rotateY(14deg); transform-origin: 0 40%; } .wall h2 { position: relative; isolation: isolate; margin: 0 0 8px; padding: 0 0.42em 0 0.34em; font: 800 64px/1.3 Sora, sans-serif; letter-spacing: -0.03em; text-transform: uppercase; color: #fff; }
+.wall .big { display: grid; justify-items: start; gap: 0; font-size: 32px; } #leave { margin-top: 10px; padding: 0 14px; background: none; color: #fff; isolation: isolate; position: relative; } .wall h2::before { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--navy); transform: skewX(-12deg); } #leave::before { content: ""; position: absolute; z-index: -1; inset: 4px 0; background: var(--glass); transform: skewX(-12deg); } #leave:hover::before { background: var(--glass-dense); }
 #bench { position: absolute; right: var(--right); bottom: var(--bottom); width: 300px; }
 #eye { aspect-ratio: 16 / 9; border: 8px solid var(--glass-dense); border-bottom-width: 0; border-radius: var(--panel) var(--panel) 0 0; } /* a window: the picture is drawn on the canvas behind it */
 .sheet { display: grid; gap: 4px; padding: 8px 18px 18px; border-radius: 0 0 var(--panel) var(--panel); background: var(--glass-dense); }
@@ -93,14 +94,29 @@ kbd { display: inline-block; min-width: 24px; padding: 4px 7px; border-radius: 7
 #try { position: absolute; left: calc(var(--left) + 270px); bottom: calc(28px + env(safe-area-inset-bottom)); padding: 10px 14px; border-radius: var(--field); background: var(--glass); color: #fff; font-weight: 600; }
 /* Here stick and throttle stand together on the left, and the rest of the picture turns the view. */
 #game:has(#hangar:not([hidden])) #zone { inset: auto auto 0 0; width: 190px; height: 190px; } #game:has(#hangar:not([hidden])) #gas { right: auto; left: calc(188px + env(safe-area-inset-left)); height: 132px; }
-@media (hover: none), (max-width: 1100px) { .keys-only { display: none; } }
+@media (hover: none), (max-width: 1100px) { .keys-only, button kbd { display: none; } }
+
+/* ---- Big words of the start screen and the hangar ---- */
+.big button { position: relative; isolation: isolate; min-height: 0; padding: 0 0.62em 0 0.5em; border-radius: 0; background: none; color: inherit; font: 800 1em/1.75 Sora, sans-serif; letter-spacing: -0.02em; text-transform: uppercase; }
+.big button::before { content: ""; position: absolute; z-index: -1; inset: 0.16em 0; transform: skewX(-12deg); transform-origin: 0 50%; transition: scale 200ms var(--ease), background-color 160ms var(--ease); }
+/* Written on the white wall of the hangar; the matrix comes from title.ts. The chosen word lies on a yellow bar. */
+#title[open] { inset: 0; width: 100%; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border-radius: 0; background: none; overflow: hidden; display: block; } #title::backdrop { background: none; }
+#sign { position: absolute; left: 0; top: 0; width: max-content; transform-origin: 0 0; color: var(--navy); font-size: 152px; display: grid; justify-items: start; }
+#sign button { line-height: 1.36; } #sign button:focus-visible { outline: none; } #sign button::before { background: var(--signal); scale: 0 1; transform-origin: 0 50%; } #sign .on::before { scale: 1; } #sign .on { color: var(--hangar); } #sign button:active { transform: none; }
+#sign p { margin: 18px 0 0 76px; font: 600 46px/1.5 Inter, sans-serif; color: var(--navy); white-space: nowrap; } #sign kbd { padding: 4px 18px; border-radius: 14px; background: var(--navy); font-size: 40px; } #sign kbd:nth-of-type(3) { margin-left: 40px; }
+#views { color: #fff; } #views button { min-height: 44px; } #views button::before { background: var(--glass); } #views button:hover::before { background: var(--glass-dense); } #views [aria-pressed="true"] { color: var(--hangar); } #views [aria-pressed="true"]::before, #views [aria-pressed="true"]:hover::before { background: var(--signal); }
+
+/* From one place to another: a navy blade with a yellow edge crosses the screen. */
+#sweep { inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; overflow: hidden; pointer-events: none; }
+#sweep i { position: absolute; inset: 0 -30%; background: linear-gradient(90deg, var(--signal) 14px, var(--hangar) 14px calc(100% - 14px), var(--signal) calc(100% - 14px)); transform: skewX(-12deg); } #sweep.in i { animation: sweep-in 280ms cubic-bezier(0.6, 0, 0.8, 0.6) both; } #sweep.out i { animation: sweep-out 340ms cubic-bezier(0.2, 0.5, 0.3, 1) both; }
+@keyframes sweep-in { from { translate: -115%; } } @keyframes sweep-out { to { translate: 115%; } }
 
 /* ---- Dialogs ---- */
 dialog { margin: auto; width: min(400px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; padding: 24px; border: 0; border-radius: var(--panel); background: var(--glass-dense); color: #fff; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.4) transparent; }
 dialog[open] { display: grid; gap: 12px; }
 dialog::backdrop { background: rgb(10 30 51 / 0.3); }
 #menu::backdrop, #result::backdrop { background: none; }
-:is(#menu, #paused):has(~ #settings[open]) { visibility: hidden; } /* or it shines through */
+:is(#title, #menu, #paused):has(~ #settings[open]) { visibility: hidden; } /* or it shines through */
 dialog p { color: var(--dim); text-wrap: pretty; } dialog canvas { display: block; width: 100%; border-radius: var(--field); background: #7b8762; }
 fieldset { border: 0; padding: 0; min-width: 0; } legend, h3 { padding: 0 0 4px; color: var(--dim); font-weight: 600; font-size: 13px; }
 label { cursor: pointer; } #settings label { display: flex; align-items: center; gap: 14px; min-height: 52px; font-weight: 600; } #settings label small { display: block; color: var(--dim); font-size: 12px; font-weight: 400; line-height: 1.4; }
@@ -111,12 +127,12 @@ label { cursor: pointer; } #settings label { display: flex; align-items: center;
 .brand { grid-area: brand; } .places { grid-area: places; justify-self: end; display: flex; gap: 8px; align-items: start; } .places button { padding: 0 20px; }
 #dock { grid-area: dock; align-self: end; justify-self: center; width: min(1180px, 100%); min-width: 0; border-radius: var(--panel); background: var(--glass); }
 .list { position: relative; display: flex; gap: 2px; padding: 6px 6px 0; overflow-x: auto; scrollbar-width: none; }
-.list label { position: relative; flex: 1 0 auto; display: grid; justify-items: center; align-content: center; gap: 5px; min-height: 56px; padding: 0 12px; border-radius: 16px; font-size: 13px; font-weight: 600; white-space: nowrap; transition: background-color 160ms var(--ease); }
+.list label { position: relative; flex: 1 0 auto; display: grid; justify-items: center; align-content: center; gap: 5px; min-height: 56px; padding: 0 12px; border-radius: 16px; font-size: 13px; font-weight: 600; white-space: nowrap; isolation: isolate; }
 .list input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; } .list .stars { gap: 3px; } .list .stars svg { width: 11px; height: 11px; } .list span:empty { display: none; }
-.list label:hover { background: rgb(255 255 255 / 0.08); } .list label:has(:checked) { background: var(--raised-hover); } .list label:has(:focus-visible) { outline: 2px solid var(--signal); outline-offset: -2px; }
+.list label::before { content: ""; position: absolute; z-index: -1; inset: 0 6px; transform: skewX(-12deg); transition: background-color 160ms var(--ease); } .list label:hover::before { background: rgb(255 255 255 / 0.08); } .list label:has(:checked)::before { background: var(--raised-hover); box-shadow: inset 0 -3px var(--signal); } .list label:has(:focus-visible) { outline: 2px solid var(--signal); outline-offset: -2px; }
 #brief { display: grid; grid-template-columns: 290px 1fr 232px; gap: 24px; padding: 12px 18px 16px 14px; }
 .chart { display: grid; gap: 5px; } #brief canvas { height: 150px; } #brief small { color: var(--dim); font-size: 10px; line-height: 1.35; }
-#plan-words { display: grid; align-content: center; gap: 6px; } #plan-text { max-width: 54ch; } #goals { display: flex; flex-wrap: wrap; gap: 6px 24px; margin-top: 6px; } #goals:empty { display: none; } #goals li { display: flex; align-items: center; gap: 9px; font-size: 13px; line-height: 1.35; } #goals svg { width: 15px; height: 15px; }
+#plan-words { display: grid; align-content: center; gap: 6px; } #plan-name { font: 800 30px/1.1 Sora, sans-serif; letter-spacing: -0.025em; text-transform: uppercase; } #plan-text { max-width: 54ch; } #goals { display: flex; flex-wrap: wrap; gap: 6px 24px; margin-top: 6px; } #goals:empty { display: none; } #goals li { display: flex; align-items: center; gap: 9px; font-size: 13px; line-height: 1.35; } #goals svg { width: 15px; height: 15px; }
 .go { display: grid; align-content: center; gap: 8px; } .go p { display: flex; justify-content: space-between; gap: 12px; padding: 0 4px; font-size: 12px; font-weight: 600; white-space: nowrap; } .go .primary { min-height: 52px; font-size: 16px; }
 
 #paused[open] { width: min(760px, calc(100vw - 24px)); grid-template-columns: 300px 1fr; gap: 20px; padding: 20px; } #paused > div { display: grid; gap: 10px; align-content: start; } #paused canvas { height: 100%; min-height: 330px; } #paused-text { margin-bottom: 8px; } #paused .primary { min-height: 54px; font-size: 16px; }
@@ -131,7 +147,7 @@ label { cursor: pointer; } #settings label { display: flex; align-items: center;
 #choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } #choices .primary, #choices :nth-child(2):last-child { grid-column: 1 / -1; } #choices .primary { min-height: 54px; font-size: 16px; }
 
 /* ---- Small windows ---- */
-@media (max-width: 1100px) { #brief { grid-template-columns: 230px 1fr 200px; gap: 18px; } .list label { padding: 0 8px; font-size: 12px; } #compass { width: 190px; } #bar p { width: 96px; } #gauges { gap: 12px; padding: 0 12px; } #power-bar { width: 32px; } }
+@media (max-width: 1100px) { #brief { grid-template-columns: 230px 1fr 200px; gap: 18px; } .list label { padding: 0 8px; font-size: 12px; } #compass { width: 230px; } #bar p { width: 86px; } #gauges { gap: 12px; padding: 0 12px; } #power-bar { width: 32px; } }
 @media (max-height: 760px) { #brief canvas { height: 118px; } .brand img { width: 80px; } }
 
 /* Phone held upright: the aircraft above, everything for the thumbs below. */
@@ -139,23 +155,24 @@ label { cursor: pointer; } #settings label { display: flex; align-items: center;
   #menu[open] { gap: 10px; padding-inline: 10px; } .brand { padding: 9px 11px; } .brand img { width: 68px; } .places { gap: 6px; } .places button { padding: 0 14px; font-size: 13px; }
   .list label { min-height: 50px; padding: 0 13px; }
   #brief { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 8px 10px 12px; } #brief canvas { height: 128px; } #brief small { font-size: 9.5px; } #plan-words { padding: 0 4px; gap: 4px; } #plan-name { font-size: 18px; } #goals { gap: 4px 16px; margin-top: 2px; } #goals li { font-size: 12px; } .go { grid-template-columns: 1.3fr 1fr; } .go p { grid-column: 1 / -1; } .go .primary { min-height: 48px; font-size: 15px; } .go [hidden] + button { grid-column: 1 / -1; }
-  #hud { justify-items: start; } #launch, #actions { justify-self: center; } #bar { width: calc(100% - 52px); } #bar p { flex: 1 1 0; width: auto; padding: 0 2px; font-size: 10px; } #bar p b { font-size: 16px; } #bar p span { margin-right: 3px; } #compass { flex: none; width: 150px; }
-  #tools { flex-direction: column; } #tools #cam { padding: 0; } #cam-name { display: none; } #modes { position: static; } #modes button { padding: 0 11px; font-size: 12px; } #gauges { top: calc(var(--top) + 58px); left: calc(var(--left) + 196px); height: 40px; padding: 0 10px; } #gauges dt { display: none; }
+  #hud { justify-items: start; } #launch, #actions { justify-self: center; } #bar { width: calc(100% - 52px); gap: 6px; } #bar p { flex: 1 1 0; width: auto; font-size: 10px; } #bar p span { display: block; margin: 0; } #bar p b { font-size: 17px; } #compass { flex: none; width: 176px; }
+  #tools { flex-direction: column; } #tools #cam { padding: 0; } #cam-name { display: none; } #modes { position: static; } #modes button { padding: 0 11px; font-size: 12px; } #gauges { top: calc(var(--top) + 68px); left: calc(var(--left) + 196px); height: 40px; padding: 0 10px; } #gauges dt { display: none; }
   #chips { justify-content: start; } #hint, #verdict { justify-self: center; } #task:not([hidden]) ~ #strip { display: none; }
   #launch { bottom: 262px; } #touch:not([hidden]) ~ #hud #actions { right: calc(96px + env(safe-area-inset-right)); } #touch:not([hidden]) ~ #hud #actions button { min-width: 116px; padding: 0 8px; }
-  #views { top: calc(var(--top) + 60px); } #bench { left: 12px; right: 12px; bottom: 196px; width: auto; display: grid; grid-template-columns: 150px 1fr; } #eye { border-radius: var(--panel) 0 0 var(--panel); border-width: 8px 0 8px 8px; aspect-ratio: auto; } .sheet { padding: 8px 14px 12px; border-radius: 0 var(--panel) var(--panel) 0; } .sheet input { height: 44px; margin-top: -8px; } .sheet .pair button { font-size: 12px; line-height: 1.2; }
+  .wall { right: 12px; gap: 6px; transform: none; } .wall h2 { font-size: 34px; margin: 0 0 0 5px; } #leave { position: absolute; top: 0; right: 0; margin: 0; } .wall .big { display: flex; justify-content: space-between; width: 100%; font-size: 17px; } #bench { left: 12px; right: 12px; bottom: 196px; width: auto; display: grid; grid-template-columns: 150px 1fr; } #eye { border-radius: var(--panel) 0 0 var(--panel); border-width: 8px 0 8px 8px; aspect-ratio: auto; } .sheet { padding: 8px 14px 12px; border-radius: 0 var(--panel) var(--panel) 0; } .sheet input { height: 44px; margin-top: -8px; } .sheet .pair button { font-size: 12px; line-height: 1.2; }
   #paused[open] { grid-template-columns: 1fr; } #paused canvas { min-height: 0; height: 190px; order: -1; } .columns { grid-template-columns: 1fr; padding-inline: 18px; } .columns > section { grid-area: auto; } #settings header { padding-left: 18px; }
   #result { margin: auto auto 12px; }
 }
 /* Phone held sideways. */
 @media (max-height: 500px) and (orientation: landscape) {
   #game { --top: max(10px, env(safe-area-inset-top)); --bottom: max(10px, env(safe-area-inset-bottom)); }
+  #sign button { line-height: 1.58; } #sign button::before { inset: 0.24em 0; }
   #menu[open] { gap: 8px; } .brand { padding: 8px 10px; border-radius: 16px; } .brand img { width: 58px; }
   .list { padding: 4px 4px 0; } .list label { min-height: 44px; padding: 0 9px; font-size: 11.5px; gap: 3px; } .list .stars svg { width: 9px; height: 9px; }
   #brief { grid-template-columns: 210px 1fr 170px; gap: 14px; padding: 6px 12px 9px 9px; } #brief canvas { height: 92px; } #brief small { font-size: 9px; line-height: 1.25; } #plan-words { gap: 3px; font-size: 12.5px; line-height: 1.35; } #plan-name { font-size: 16px; } #goals { gap: 3px 14px; margin-top: 2px; } #goals li { font-size: 12px; gap: 6px; } #goals svg { width: 12px; height: 12px; } .go { gap: 6px; } .go p { font-size: 11px; } .go .primary { min-height: 44px; font-size: 14px; }
-  #bar { height: 36px; margin-bottom: 14px; } #bar p { width: 88px; padding: 0 5px; font-size: 11px; } #bar p b { font-size: 17px; } #compass { width: 180px; height: 36px; } #compass b { top: 4px; } #compass i { bottom: 1px; }
+  #bar { gap: 10px; height: 54px; } #compass { width: 230px; } #bar p { width: 84px; font-size: 11px; } #bar p b { font-size: 18px; }
   #gauges { height: 36px; padding: 0 10px; gap: 10px; }
   #hud { gap: 6px; } #chips p { padding: 4px 11px; } #hint { max-width: 360px; padding: 6px 14px; } #task:not([hidden]) ~ #strip { display: none; } #verdict { padding: 6px 20px 8px; margin-top: 0; } #verdict b { font-size: 24px; }
-  #views { margin-left: calc(var(--left) + 150px); padding: 2px; } #views button { padding: 0 12px; } #hangar .plate { min-height: 48px; } #hangar h2 { font-size: 18px; } #bench { width: 258px; } #eye { border-width: 6px; } .sheet { gap: 0; padding: 4px 14px 12px; } .sheet input { margin-top: -8px; } .sheet .pair button { font-size: 13px; }
+  .wall { grid-template-columns: auto auto auto; align-items: center; gap: 12px; transform: none; } .wall h2 { font-size: 26px; line-height: 1.4; margin: 0; } #leave { margin: 0; order: -1; } .wall .big { display: flex; font-size: 16px; } #bench { width: 258px; } #eye { border-width: 6px; } .sheet { gap: 0; padding: 4px 14px 12px; } .sheet input { margin-top: -8px; } .sheet .pair button { font-size: 13px; }
   dialog { padding: 18px 20px; gap: 8px; } dialog h2 { font-size: 19px; } #paused[open] { padding: 14px; grid-template-columns: 330px 1fr; } #paused > div { gap: 8px; } #paused-text { margin: 0; } #paused .primary, #choices .primary { min-height: 46px; } #paused canvas { min-height: 0; } #won svg { width: 28px; height: 28px; } .columns { gap: 16px 28px; } .columns > section { grid-area: 2 / 1; } .columns > fieldset + fieldset { grid-area: 1 / 2 / span 2; }
 }

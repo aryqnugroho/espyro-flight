@@ -27,11 +27,12 @@
       <div id="bar">
         <p><span>AS</span><b id="speed">0</b> km/h</p>
         <div id="compass" role="img" aria-label="Compass: bintang menandai target, garis putih menandai runway">
+          <b id="hdg">000°</b>
+          <div class="tape"></div>
           <i class="strip"><svg width="9" height="15" viewBox="0 0 12 20"><rect x="1.5" y="1" width="9" height="18" rx="1.5" fill="#fff"/><path d="M6 4v3M6 9v3M6 14v3" stroke="#0a1e33" stroke-width="1.6"/></svg></i>
           <i class="task" hidden><svg width="15" height="15" viewBox="0 0 20 20"><path d="M10 0C10.8 6.4 13.6 9.2 20 10 13.6 10.8 10.8 13.6 10 20 9.2 13.6 6.4 10.8 0 10 6.4 9.2 9.2 6.4 10 0Z" fill="currentColor"/></svg></i>
         </div>
         <p><span>ALT</span><b id="height">0</b> m</p>
-        <p id="hdg"><span>HDG</span> <b>000°</b></p>
       </div>
       <dl id="gauges">
         <div class="gas"><dt>THR</dt><dd><i id="power-bar"></i><b id="power">0</b>%</dd></div>
@@ -65,8 +66,11 @@
 
     <section id="hangar" aria-labelledby="hangar-title" hidden>
       <div id="tags"></div>
-      <header class="plate"><button id="leave" type="button" aria-label="Back to menu" title="Back to menu (Esc)"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 3.5 6 10l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><h2 id="hangar-title">Hangar</h2></header>
-      <div id="views" role="group" aria-label="Views"></div>
+      <div class="wall">
+        <h2 id="hangar-title">Hangar</h2>
+        <div id="views" class="big" role="group" aria-label="Views"></div>
+        <button id="leave" type="button" aria-label="Back to menu">Back <kbd>Esc</kbd></button>
+      </div>
       <div id="bench">
         <div id="eye" role="img" aria-label="Gambar dari gimbal di hidung pesawat"></div>
         <div class="sheet">
@@ -78,9 +82,19 @@
       <p id="try" class="keys-only">Tombolnya sama dengan saat terbang: <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>, throttle <kbd>Shift</kbd> <kbd>Z</kbd></p>
     </section>
 
-    <dialog id="menu" aria-labelledby="menu-title" data-escape="launcher">
-      <h1 id="menu-title" class="brand"><img src="/brand/logo-full.png" width="480" height="503" alt="ESPYRO, Di Angkasa Kita Jaya"></h1>
-      <nav class="places" aria-label="Places"><button type="button" data-do="hangar">Hangar</button><button type="button" data-open="settings">Settings</button></nav>
+    <dialog id="title" aria-labelledby="title-name" data-escape="title">
+      <h1 id="title-name" class="unseen">ESPYRO Flight</h1>
+      <nav id="sign" class="big" aria-label="Main menu">
+        <button type="button" data-do="menu" class="on" autofocus>Play</button>
+        <button type="button" data-do="hangar">Hangar</button>
+        <button type="button" data-open="settings">Settings</button>
+        <p class="keys-only"><kbd>W</kbd> <kbd>S</kbd> Navigate <kbd>Enter</kbd> Select</p>
+      </nav>
+    </dialog>
+
+    <dialog id="menu" aria-labelledby="missions-title" data-escape="title">
+      <div class="brand"><img src="/brand/logo-full.png" width="935" height="980" alt="ESPYRO, Di Angkasa Kita Jaya"></div>
+      <nav class="places" aria-label="Places"><button type="button" data-do="title">Back <kbd>Esc</kbd></button><button type="button" data-open="settings">Settings</button></nav>
       <div id="dock">
         <section id="missions" role="radiogroup" aria-labelledby="missions-title">
           <h2 id="missions-title" class="unseen">Missions</h2>
@@ -143,7 +157,8 @@
       <div id="choices"></div>
     </dialog>
 
-    <div id="loading"><img src="/brand/logo-full.png" width="480" height="503" alt="ESPYRO, Di Angkasa Kita Jaya" fetchpriority="high"><p id="status" role="status">Menyiapkan peta dan pesawat…</p></div>
+    <div id="sweep" popover="manual" aria-hidden="true"><i></i></div>
+    <div id="loading"><img src="/brand/logo-full.png" width="935" height="980" alt="ESPYRO, Di Angkasa Kita Jaya" fetchpriority="high"><p id="status" role="status">Menyiapkan peta dan pesawat…</p></div>
   </main>
   <script type="module" src="/src/game/main.ts"></script>
 </body>

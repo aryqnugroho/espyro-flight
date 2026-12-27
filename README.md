@@ -23,8 +23,9 @@ pnpm dev        # game di http://localhost:5173, alamat untuk HP ikut tampil
 
 Nama fitur, tombol, dan data memakai istilah penerbangan bahasa Inggris. Penjelasannya bahasa Indonesia.
 
-- **Menu:** satu dock di bawah berisi pilihan misi, peta, tugas, syarat bintang, dan tombol mulai. Hangar dan Settings ada di kanan atas.
-- **Saat terbang:** pita kompas tipis di tengah atas dengan `AS` (airspeed), `ALT` (tinggi di atas runway), dan `HDG`. Bintang kuning adalah target dan garis putih adalah runway. Tanda yang menempel di tepi dengan panah berarti Anda perlu berbelok ke sisi itu. Arah mengikuti utara sebenarnya, jadi runway mengarah ke 011°.
+- **Layar awal:** `Play`, `Hangar`, dan `Settings` tertulis di dinding hangar, di belakang pesawat. Pilih dengan mouse, sentuhan, atau `W` `S` dan `Enter`.
+- **Pilihan misi:** satu dock di bawah berisi pilihan misi, peta, tugas, syarat bintang, dan tombol mulai. `Esc` kembali ke layar awal.
+- **Saat terbang:** pita kompas tanpa kotak di tengah atas dengan angka heading di atasnya, `AS` (airspeed) di kiri, dan `ALT` (tinggi di atas runway) di kanan. Bintang kuning adalah target dan garis putih adalah runway. Tanda yang menempel di tepi dengan panah berarti Anda perlu berbelok ke sisi itu. Arah mengikuti utara sebenarnya, jadi runway mengarah ke 011°.
 - **Kiri atas:** `THR` (throttle) dan `LINK` dengan lima batang sinyal. Batangnya padam satu per satu, lalu tulisannya berubah menjadi LOW LINK dan NO LINK.
 - **Dekat target** muncul satu tombol untuk langkah berikutnya: Gimbal Camera dulu, lalu Report dan Drop Payload. Spasi tetap bisa melepas payload kapan saja.
 - **Pause** menampilkan peta dengan posisi pesawat. Flight Mode, bantuan, suara, dan daftar tombol ada di Settings.
@@ -103,13 +104,13 @@ Semua suara dan musik dibuat langsung oleh browser, tanpa rekaman atau lagu oran
 
 ## Hangar
 
-Buka dari menu. Pesawat berdiri di penyangga dengan hidung menghadap landasan.
+Buka dari layar awal. Pesawat berdiri di penyangga dengan hidung menghadap landasan.
 
 - Stik, gas, dan tombol keyboard sama dengan saat terbang, jadi hangar juga cocok untuk belajar kendali. Yaw juga punya slider.
 - Nama dan sudut tiap aileron dan ruddervator tampil di pesawatnya.
 - Seret layar untuk memutar pandangan, atau pilih Side, Nose, Belly, Tail.
 - Panel kanan berisi gambar gimbal, Gimbal Tilt, Open Doors, dan uji Drop Payload ke terpal di lantai.
-- Esc atau tombol kembali membawa kamera ke launcher.
+- `Esc` atau tombol Back kembali ke layar awal.
 - Bentuk dan isi hangar adalah rancangan untuk game.
 
 ## Peta
