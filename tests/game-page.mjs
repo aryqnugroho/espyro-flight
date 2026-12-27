@@ -39,6 +39,17 @@ const menu = async (page) => { await opened(page, 'menu'); await still(page); };
 const still = (page) => page.waitForFunction(() => !document.getElementById('sweep').matches(':popover-open'));
 const closed = async (page) => { await page.waitForFunction(() => !document.querySelector('dialog[open]') && !document.getElementById('hud').hidden); await page.waitForTimeout(80); }; // the close event comes just after the dialog has gone
 const place = (page, x, y, z, speed = 20, power = 0.2) => page.evaluate(([x, y, z, speed, power]) => { const { flight, input } = window.espyro; flight.toAir(flight.position.clone().set(x, y, z), 0, speed, power); input.throttle = power; }, [x, y, z, speed, power]);
+const airborne = async (page) => {
+  await page.getByRole('button', { name: 'Launcher Start' }).click();
+  await closed(page);
+  await page.evaluate(() => {
+    const { flight, input, sortie } = window.espyro;
+    const s = sortie.mission?.plan.start ?? { x: 0, y: 112, z: 880, heading: 0, power: 0.5 };
+    flight.toAir(flight.position.clone().set(s.x, s.y, s.z), s.heading, 27, s.power);
+    input.throttle = s.power;
+  });
+  await page.waitForTimeout(80);
+};
 async function fits(page, where) {
   const wide = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth, ...[...document.querySelectorAll('dialog[open]')].map((d) => d.scrollWidth - d.clientWidth)]);
   ok(wide[0] <= wide[1] && !(wide[2] > 0), `${where}: content is wider than the screen ${wide}`);
@@ -52,6 +63,7 @@ async function keyboard(page) {
   // Opens directly on the frameless editorial home screen over the live launcher.
   await menu(page); await page.waitForTimeout(200); await shot(page, 'game-menu'); await fits(page, 'menu');
   ok((await page.evaluate(() => document.activeElement.textContent.trim())) === 'Launcher Start', 'Launcher Start is not focused at the start');
+  ok((await page.locator('#menu').getByRole('button', { name: 'Air Start' }).count()) === 0, 'Air Start should not be shown for default mission');
   await page.keyboard.press('Escape'); await page.waitForTimeout(80); ok(await page.evaluate(() => document.getElementById('menu').open), 'Escape closed the root home screen');
   await page.locator('#menu [data-open=settings]').click(); await opened(page, 'settings'); await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.getElementById('settings').open); ok(await page.evaluate(() => document.getElementById('menu').open), 'Settings did not return to home');
   // Short wide laptop home screen stays frameless and clear.
@@ -67,7 +79,11 @@ async function keyboard(page) {
     });
     ok(!bad.overflow && bad.canvas > 0 && !bad.clipped.length, `${where}: ${JSON.stringify(bad)}`);
   };
-  for (const id of ['keliling', 'gerbang', 'survei', 'suar', 'luncur', 'bebas', 'dekat']) { await choose(page, id); await page.waitForTimeout(40); await fits(page, `menu, ${id}`); await checkStartVisible(`menu, ${id}`); }
+  for (const id of ['keliling', 'gerbang', 'survei', 'suar', 'luncur', 'bebas', 'dekat']) {
+    await choose(page, id); await page.waitForTimeout(40); await fits(page, `menu, ${id}`); await checkStartVisible(`menu, ${id}`);
+    const hasAir = (await page.locator('#mission-picker .go button', { hasText: 'Air Start' }).count()) > 0;
+    ok(hasAir === (id === 'luncur'), `mission ${id}: Air Start should ${id === 'luncur' ? 'be shown' : 'be hidden'}`);
+  }
   await page.keyboard.press('Escape'); await page.waitForFunction(() => document.getElementById('mission-picker').hidden && !document.getElementById('home-stage').hidden);
   await page.locator('#home-stage [data-do=launcher]').focus();
   await page.keyboard.press('Enter'); await closed(page); ok((await state(page)).phase === 'rail', 'not on the launcher');
@@ -80,28 +96,29 @@ async function keyboard(page) {
   await until(page, 'i.throttle === 0.55'); // the launch power has settled to cruise by itself
   await page.keyboard.down('Shift'); await until(page, 'i.throttle === 1'); await page.keyboard.up('Shift');
   await page.keyboard.down('s'); await until(page, 'f.climb > 0.2'); await page.keyboard.up('s');
-  await page.keyboard.press('Escape'); await opened(page, 'paused'); const held = await state(page); await page.waitForTimeout(300); ok((await state(page)).y === held.y, 'the aircraft moves during a pause');
+  await page.keyboard.press('Escape'); await opened(page, 'paused'); ok((await page.locator('#paused').getByRole('button', { name: 'Air Start' }).count()) === 0, 'Paused dialog should not show Air Start'); const held = await state(page); await page.waitForTimeout(300); ok((await state(page)).y === held.y, 'the aircraft moves during a pause');
   await page.locator('dialog[open]').getByRole('button', { name: 'Settings' }).click(); await opened(page, 'settings'); await page.locator('#settings').getByLabel('Manual').check(); await shot(page, 'game-settings'); await fits(page, 'settings'); await page.keyboard.press('Escape'); ok(await page.evaluate(() => document.getElementById('paused').open), 'Escape in the settings also ends the pause'); await page.keyboard.press('Escape'); await closed(page); ok(!(await state(page)).assisted, 'manual mode is not used');
   await page.keyboard.press('Escape'); await opened(page, 'paused'); await set(page, (s) => s.getByLabel('FBWA').check()); await page.getByRole('button', { name: 'Resume' }).click(); await closed(page);
 }
 async function landing(page) {
   await page.evaluate(() => localStorage.setItem('espyro-flight', '{"wind":false}')); await page.reload(); // hands off, so without wind; tests/air.test.ts lands in it
-  await menu(page); await page.getByRole('button', { name: 'Air Start' }).focus(); await page.keyboard.press('Enter'); await closed(page); ok((await state(page)).phase === 'air', 'the second button does not start in the air');
+  await menu(page); await airborne(page); ok((await state(page)).phase === 'air', 'failed to enter airborne test state');
   await place(page, 0.6, 16 + 150 * 0.105, 199, 19, 0.15); await page.keyboard.down('z'); await page.waitForTimeout(2500); await shot(page, 'game-final');
   await opened(page, 'result'); await page.keyboard.up('z'); await shot(page, 'game-landed'); await fits(page, 'result');
   const text = await page.locator('#result').innerText(); ok(/^(Smooth|Runway) Landing/.test(text) && text.includes('Centerline Offset'), `landing reads: ${text}`);
   await page.keyboard.press('Enter'); await closed(page); ok((await state(page)).phase === 'rail', 'Enter does not lead back to the launcher');
 }
 async function crash(page) {
-  await menu(page); await page.getByRole('button', { name: 'Air Start' }).click(); await closed(page); await shot(page, 'game-air');
+  await menu(page); await airborne(page); await shot(page, 'game-air');
   await page.getByRole('button', { name: 'Pause' }).click(); await opened(page, 'paused'); await set(page, (s) => s.getByLabel('Manual').check()); await page.keyboard.press('Escape'); await closed(page);
   await page.reload(); await menu(page); ok(!(await state(page)).assisted, 'the mode is forgotten after a reload');
-  await page.getByRole('button', { name: 'Air Start' }).click(); await closed(page); await place(page, 4300, 40, -3300, 24, 0.3); await page.keyboard.down('w'); await page.waitForTimeout(900); await page.keyboard.up('w');
+  await airborne(page); await place(page, 4300, 40, -3300, 24, 0.3); await page.keyboard.down('w'); await page.waitForTimeout(900); await page.keyboard.up('w');
   await opened(page, 'result'); await shot(page, 'game-crash'); ok((await page.locator('#result-title').textContent()) === 'Water Impact', 'wrong reason for the crash');
-  await page.getByRole('button', { name: 'Air Start' }).click(); await closed(page); await page.waitForTimeout(400); const s = await state(page); ok(s.phase === 'air' && !s.crash, 'does not fly on after a crash');
+  ok((await page.locator('#result').getByRole('button', { name: 'Air Start' }).count()) === 0, 'Result dialog should not show Air Start');
+  await page.getByRole('button', { name: 'Launcher Start' }).click(); await closed(page); await page.waitForTimeout(400); const s = await state(page); ok(s.phase === 'rail' && !s.crash, 'does not reset to launcher after a crash');
 }
 async function link(page) {
-  await menu(page); await page.getByRole('button', { name: 'Air Start' }).click(); await closed(page);
+  await menu(page); await airborne(page);
   const reads = (text) => page.waitForFunction((t) => document.getElementById('hint').textContent.includes(t), text), lens = () => page.evaluate(() => { const { camera, flight } = window.espyro; return { fov: camera.fov, away: camera.position.distanceTo(flight.position), x: camera.position.x }; });
   await page.keyboard.press('c'); await reads('FPV Camera'); await page.keyboard.press('c'); await reads('Gimbal Camera'); await page.keyboard.press('c'); await reads('Free Camera'); await page.waitForTimeout(100); const before = await lens(); await page.mouse.move(500, 500); await page.mouse.down(); await page.mouse.move(250, 480, { steps: 5 }); await page.mouse.up(); await page.mouse.wheel(0, 600); await page.waitForTimeout(100);
   const after = await lens(); ok(after.away > before.away * 1.3 && Math.abs(after.x - before.x) > 2, 'the free camera does not turn or zoom');
@@ -110,11 +127,11 @@ async function link(page) {
   await place(page, -4330, 200, 0, 27, 0.5); await reads('RTL aktif dalam'); ok((await page.locator('#link').textContent()) === 'NO LINK' && (await page.locator('#bars .on').count()) === 0, 'the link bars do not show the loss'); await shot(page, 'game-edge'); await fits(page, 'edge'); await page.waitForFunction(() => window.espyro.link.pilot === 'failsafe', null, { timeout: 14000 }); await reads('RTL membawa');
   await until(page, '(f.velocity.x > 15)'); await place(page, -1500, 200, 0, 27, 0.5); await reads('Kendali kembali');
   await page.keyboard.press('Escape'); await opened(page, 'paused'); await set(page, (s) => s.getByLabel('Wind').uncheck()); await page.keyboard.press('Escape'); await closed(page); await page.waitForTimeout(100); ok((await page.evaluate(() => window.espyro.flight.wind.length())) === 0, 'the wind does not stop');
-  await page.keyboard.press('Escape'); await opened(page, 'paused'); await page.getByRole('button', { name: 'Launcher Start' }).click(); await closed(page); for (let i = 0; i < 4; i++) await page.keyboard.press('c'); await page.waitForTimeout(150); await shot(page, 'game-pilot'); await page.keyboard.press('Space'); await until(page, 'f.position.z < -40'); await shot(page, 'game-pilot-launch');
+  await page.keyboard.press('Escape'); await opened(page, 'paused'); await page.getByRole('button', { name: 'Restart Mission' }).click(); await closed(page); for (let i = 0; i < 4; i++) await page.keyboard.press('c'); await page.waitForTimeout(150); await shot(page, 'game-pilot'); await page.keyboard.press('Space'); await until(page, 'f.position.z < -40'); await shot(page, 'game-pilot-launch');
   await place(page, 700, 70, 100, 25, 0.5); await page.waitForTimeout(1800); await shot(page, 'game-pilot-east');
 }
 async function modes(page) {
-  await menu(page); await page.getByRole('button', { name: 'Air Start' }).click(); await closed(page);
+  await menu(page); await airborne(page);
   const active = () => page.evaluate(() => [...document.querySelectorAll('#modes [aria-pressed=true]')].map((b) => b.id).join()), is = async (id, why) => { await page.waitForFunction((x) => [...document.querySelectorAll('#modes [aria-pressed=true]')].map((b) => b.id).join() === x, id, { timeout: 3000 }).catch(async () => { throw new Error(`${why}: ${await active()} instead of ${id}`); }); };
   await is('fbwa', 'at the start'); ok((await page.locator('#bars .on').count()) === 5, 'a good link does not show five bars'); await page.keyboard.press('m'); await is('manual', 'key M'); ok(!(await state(page)).assisted, 'Manual shows, but the assistant still flies'); await page.keyboard.press('m'); await is('fbwa', 'key M again');
   await page.click('#rtl'); await is('rtl', 'button RTL'); await page.waitForTimeout(300); await shot(page, 'game-mode-rtl'); await page.click('#manual'); await is('manual', 'button Manual during RTL'); ok((await page.evaluate(() => window.espyro.link.pilot)) === 'player', 'RTL goes on under Manual'); await page.click('#fbwa'); await is('fbwa', 'button FBWA');
@@ -122,12 +139,12 @@ async function modes(page) {
   const sound = () => page.evaluate(() => window.espyro.sound.state); await page.waitForTimeout(500); const on = await sound(); ok(on.running && on.effects > 0.5 && on.music > 0.15, `no sound: ${JSON.stringify(on)}`);
   await page.keyboard.press('Escape'); await opened(page, 'paused'); await page.waitForTimeout(500); ok((await sound()).effects < 0.02, 'the motor is heard during a pause'); await set(page, (s) => s.getByLabel('Sound Effects').uncheck()); await page.keyboard.press('Escape'); await closed(page); await page.waitForTimeout(400); const quiet = await sound(); ok(quiet.effects < 0.02 && quiet.music > 0.15, `effects do not stop alone: ${JSON.stringify(quiet)}`);
   // Free flight: the star of a mission is an invitation.
-  await page.keyboard.press('Escape'); await opened(page, 'paused'); await set(page, (s) => s.getByLabel('Music').uncheck()); await page.getByRole('button', { name: 'Missions' }).click(); await opened(page, 'menu'); await choose(page, 'bebas'); await page.getByRole('button', { name: 'Air Start' }).click(); await closed(page); await page.waitForTimeout(1600); ok((await sound()).music < 0.02, 'the music does not stop'); ok(await page.locator('#task').isHidden() && await page.locator('#report').isHidden(), 'free flight shows a mission');
+  await page.keyboard.press('Escape'); await opened(page, 'paused'); await set(page, (s) => s.getByLabel('Music').uncheck()); await page.getByRole('button', { name: 'Missions' }).click(); await opened(page, 'menu'); await choose(page, 'bebas'); await airborne(page); await page.waitForTimeout(1600); ok((await sound()).music < 0.02, 'the music does not stop'); ok(await page.locator('#task').isHidden() && await page.locator('#report').isHidden(), 'free flight shows a mission');
   await place(page, -500, 90, -900, 27, 0.5); await page.waitForFunction(() => window.espyro.sortie.mission?.plan.id === 'keliling', null, { timeout: 12000 }); ok((await page.locator('#task').innerText()).includes('Target 1/5'), 'the mission is not shown');
 }
 /** Flies the near mission: a drop by the mark, a report, a drop on the wrong place, and the landing. */
 async function mission(page) {
-  await page.evaluate(() => localStorage.setItem('espyro-flight', '{"wind":true}')); await page.reload(); await menu(page); await page.getByRole('button', { name: 'Air Start' }).click(); await closed(page);
+  await page.evaluate(() => localStorage.setItem('espyro-flight', '{"wind":true}')); await page.reload(); await menu(page); await airborne(page);
   await page.evaluate(() => { const { sortie } = window.espyro; ['orange', 'blue', 'red'].forEach((k, i) => { sortie.mission.points[i].kind = k; }); });
   const over = (back) => page.evaluate((b) => { const { flight, sortie, input } = window.espyro, t = sortie.mission.target; flight.toAir(flight.position.clone().set(t.x, 95, t.z + b), 0, 26, 0.45); input.throttle = 0.45; }, back), verdict = (word) => page.waitForFunction((w) => { const v = document.getElementById('verdict'); return v.classList.contains('on') && v.textContent.includes(w); }, word, { timeout: 12000 }).catch(async () => { throw new Error(`no ${word}: ${JSON.stringify(await page.evaluate(() => { const { sortie, flight } = window.espyro, m = sortie.mission; return { scores: m.scores, kinds: m.points.map((p) => p.kind), fall: sortie.fall.position, falls: sortie.falls, at: flight.position, time: flight.time }; }))}`); });
   await over(330); await page.keyboard.press('t'); await page.waitForFunction(() => document.getElementById('hint').textContent.includes('belum terlihat')); // not in the chase view
@@ -159,7 +176,7 @@ async function hangar(page) {
 }
 /** The camera on the airframe: the horizon tilts with the wings, while the gimbal keeps it level. */
 async function fpv(page) {
-  await menu(page); await page.getByRole('button', { name: 'Air Start' }).click(); await closed(page);
+  await menu(page); await airborne(page);
   const view = () => page.evaluate(() => { const { camera, flight } = window.espyro, right = camera.up.clone().set(1, 0, 0).applyQuaternion(camera.quaternion), nose = camera.up.clone().set(0, 0, -1).applyQuaternion(camera.quaternion); return { roll: Math.asin(-right.y), pitch: Math.asin(nose.y), bank: flight.bank, away: camera.position.distanceTo(flight.position) }; });
   await page.keyboard.press('v'); await page.keyboard.down('d'); await page.waitForTimeout(1500); const banked = await view(); await shot(page, 'game-fpv'); ok(banked.bank > 0.6 && Math.abs(banked.roll - banked.bank) < 0.12 && banked.away < 0.7, `the FPV camera does not roll with the aircraft: ${JSON.stringify(banked)}`); ok(await page.locator('#centre').isVisible(), 'no mark in the FPV picture');
   await page.keyboard.press('g'); await page.waitForTimeout(150); const level = await view(); ok(level.bank > 0.6 && Math.abs(level.roll) < 0.02, `the gimbal does not hold the horizon: ${JSON.stringify(level)}`); await page.keyboard.up('d'); await page.keyboard.press('v');
@@ -167,7 +184,7 @@ async function fpv(page) {
 }
 /** The four extra missions, the stars they give, and what is left of them after a reload. */
 async function trials(page) {
-  await menu(page); await choose(page, 'gerbang'); await page.getByRole('button', { name: 'Air Start' }).click(); await closed(page);
+  await menu(page); await choose(page, 'gerbang'); await airborne(page);
   const gate = (i, high = 0) => page.evaluate(([i, high]) => { const { sortie, flight, input } = window.espyro, g = sortie.mission.gates[i]; flight.toAir(flight.position.clone().set(g.x - g.dx * 30, g.y + high, g.z - g.dz * 30), Math.atan2(g.dx, -g.dz), 28, 0.55); input.throttle = 0.55; }, [i, high]), passed = (n) => page.waitForFunction((n) => window.espyro.sortie.mission.next === n, n, { timeout: 6000 });
   await gate(0); await passed(1); await page.waitForFunction(() => document.getElementById('hint').textContent === 'Waktu berjalan.'); await gate(1, 30); await page.waitForFunction(() => document.getElementById('hint').textContent.includes('Gate 2 terlewat')); await shot(page, 'game-gates');
   for (let i = 1; i < 12; i++) { await gate(i); await passed(i + 1); }
@@ -175,10 +192,10 @@ async function trials(page) {
   await page.keyboard.press('Escape'); await closed(page); ok((await state(page)).phase === 'air', 'the flight does not go on after the race');
   // After a reload the stars are still there, and the record flies along.
   await page.reload(); await menu(page); await fits(page, 'menu with stars'); await choose(page, 'gerbang'); await page.waitForTimeout(80); const row = page.locator('#missions label', { hasText: 'Gate Race' }); ok(/Best \d:\d\d,\d/.test(await page.locator('#plan-best').innerText()) && (await row.locator('[role=img]').getAttribute('aria-label')) !== '0/3 stars' && (await page.locator('#sum').innerText()) !== '0/18 stars', 'the result is not kept'); await shot(page, 'game-menu-stars');
-  await page.getByRole('button', { name: 'Air Start' }).click(); await closed(page); await gate(0); await passed(1); await page.waitForTimeout(1500); ok(await page.evaluate(() => window.espyro.sortie.scenery.group.children[1].visible), 'no ghost');
+  await airborne(page); await gate(0); await passed(1); await page.waitForTimeout(1500); ok(await page.evaluate(() => window.espyro.sortie.scenery.group.children[1].visible), 'no ghost');
   await page.evaluate(() => { const m = window.espyro.sortie.mission; m.next = 11; m.time = 2; }); await gate(11); await opened(page, 'result'); ok((await page.locator('#result-text').innerText()).startsWith('Rekor baru.'), 'a better time is no record');
   // Survey: the shutter works by itself.
-  const go = async (id) => { await page.locator('dialog[open]').getByRole('button', { name: 'Missions' }).click(); await opened(page, 'menu'); await choose(page, id); await page.getByRole('button', { name: 'Air Start' }).click(); await closed(page); };
+  const go = async (id) => { await page.locator('dialog[open]').getByRole('button', { name: 'Missions' }).click(); await opened(page, 'menu'); await choose(page, id); if (id === 'luncur') { await page.getByRole('button', { name: 'Air Start' }).click(); await closed(page); } else await airborne(page); };
   await go('survei'); await page.evaluate(() => { const { flight, views } = window.espyro; flight.toAir(flight.position.clone().set(-1000, 100, 1170), 0, 27, 0.5); views.wanted = 1.5; }); await page.waitForFunction(() => window.espyro.sortie.mission.count >= 3, null, { timeout: 14000 }); await shot(page, 'game-survey'); ok(/Photo [3-9]\/12/.test(await page.locator('#task').innerText()) && await page.locator('#drop').isHidden(), 'the survey does not count');
   // Search: listen, look, report.
   await page.keyboard.press('Escape'); await opened(page, 'paused'); await go('suar'); await page.waitForFunction(() => /Beacon \d+%/.test(document.getElementById('task').innerText)); await page.keyboard.press('v'); await page.evaluate(() => { const { flight, sortie } = window.espyro, p = sortie.mission.place; flight.toAir(flight.position.clone().set(p.x, 45, p.z + 190), 0, 22, 0.4); }); await page.waitForTimeout(500); await shot(page, 'game-search'); await page.keyboard.press('t'); await page.waitForFunction(() => document.getElementById('verdict').textContent.includes('FOUND')); await opened(page, 'result');

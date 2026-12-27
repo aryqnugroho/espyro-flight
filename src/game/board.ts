@@ -16,9 +16,9 @@ export class Board {
   private rows = new Map<string, { input: HTMLInputElement; won: HTMLElement }>(); private id = '';
   constructor(private progress: Progress, choose: (id: string) => void) {
     const list = document.querySelector('#missions .list')!;
-    for (const { id, name } of [...PLANS, { id: 'bebas', name: 'Free Flight' }]) {
-      const row = make('label'), input = make('input'), won = make('span', 'won-so-far'); input.type = 'radio'; input.name = 'mission'; input.value = id; input.onchange = () => { this.show(id); choose(id); };
-      row.append(input, make('span', '', name), won); list.append(row); this.rows.set(id, { input, won });
+    for (const [i, { id, name }] of [...PLANS, { id: 'bebas', name: 'Free Flight' }].entries()) {
+      const row = make('label'), input = make('input'), idx = make('span', 'm-idx', String(i + 1).padStart(2, '0')), won = make('span', 'won-so-far'); input.type = 'radio'; input.name = 'mission'; input.value = id; input.onchange = () => { this.show(id); choose(id); };
+      row.append(input, idx, make('span', 'm-name', name), won); list.append(row); this.rows.set(id, { input, won });
     }
     // Wiping asks a second time, in the same place.
     const wipe = document.getElementById('wipe') as HTMLButtonElement, calm = () => { wipe.textContent = 'Reset Progress'; wipe.classList.remove('sure'); };

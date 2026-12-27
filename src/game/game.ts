@@ -82,16 +82,15 @@ export async function startGame() {
     if (e.target === $('mission-picker')) setPicker(false);
   });
   const plan = () => PLANS.find((p) => p.id === settings.mission) ?? null, dead = () => sortie.mission instanceof Glide;
-  /** Without a motor there is nothing to launch, so that mission has one way to begin. */
+  /** Without a motor there is nothing to launch, so only Engine-Out Landing uses Air Start. */
   const offer = () => {
     const airborneOnly = plan()?.kind === 'glide';
-    for (const b of document.querySelectorAll<HTMLElement>('[data-do=launcher]')) b.hidden = airborneOnly;
-    for (const b of menu.querySelectorAll<HTMLElement>('[data-do=air]')) {
-      b.classList.toggle('primary', airborneOnly);
-      b.classList.toggle('cta-plate', airborneOnly);
-      b.classList.toggle('cta-ghost', !airborneOnly);
+    for (const b of menu.querySelectorAll<HTMLButtonElement>('.launch-btn')) {
+      b.dataset.do = airborneOnly ? 'air' : 'launcher';
+      write(b.firstElementChild!, airborneOnly ? 'Air Start' : 'Launcher Start');
     }
     paused.querySelector<HTMLElement>('[data-do=again]')!.hidden = !sortie.mission;
+    paused.querySelector<HTMLElement>('[data-do=launcher]')!.hidden = !!sortie.mission;
   };
   const open = (d: HTMLDialogElement) => {
     playing = false; input.release(); d.returnValue = '';
@@ -232,8 +231,8 @@ export async function startGame() {
   function showResult(ended: boolean) {
     const { mission } = sortie, done = !!mission?.done, { title, text, facts } = !ended ? { title: 'Mission Complete', text: '', facts: [] } : flight.crash ? crashed(flight.crash) : landed(flight.landing!, flight.position), points = mission?.facts() ?? [];
     write($('result-title'), title); write($('result-text'), [usedAuto ? 'Diterbangkan dengan AUTO, tanpa bintang dan rekor.' : done && record ? 'Rekor baru.' : '', mission?.summary() ?? '', text].filter(Boolean).join(' ')); $('won').replaceChildren(...(done && !usedAuto ? [stars(mission!.result().stars)] : []));
-    // A delivery goes on after a crash; every other mission starts over.
-    const again = ['again', 'Restart Mission'], menu = ['menu', 'Missions'], options = !ended ? [['resume', 'Resume'], again, menu] : done || (mission && !(mission instanceof Delivery)) ? [again, menu] : [['launcher', 'Launcher Start'], ['air', 'Air Start'], menu];
+    // A delivery goes on from the launcher after a crash; every other mission starts over.
+    const again = ['again', 'Restart Mission'], menu = ['menu', 'Missions'], options = !ended ? [['resume', 'Resume'], again, menu] : done || (mission && !(mission instanceof Delivery)) ? [again, menu] : [['launcher', 'Launcher Start'], menu];
     $('choices').replaceChildren(...options.map(([what, name], i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.dataset.do = what; b.classList.toggle('primary', !i); b.autofocus = !i; return b; })); result.dataset.escape = options[0][0]; judged = 0; $('verdict').classList.remove('on');
     $('facts').replaceChildren(...[...points, ...facts].flatMap(([name, value]) => { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = name; dd.textContent = value; return [dt, dd]; }));
     open(result);
