@@ -106,6 +106,13 @@ export class Glide extends Mission {
   summary() { return this.done ? `Pulang tanpa motor, menyentuh tanah ${metres(this.away)} dari lampu PAPI.` : ''; }
 }
 
+/** What three and two stars ask for, in words. */
+export function goals(plan: Plan | null): [stars: number, text: string][] {
+  if (!plan) return []; if (plan.kind === 'drop') return [[3, 'Semua titik benar'], [2, 'Satu titik salah']];
+  if (plan.kind === 'glide') return [[3, `Di landasan, sampai ${SPOT} m dari lampu PAPI`], [2, 'Di landasan']];
+  return plan.kind === 'search' ? [[3, 'Ditemukan dengan cepat. Batasnya menurut jarak tempatnya']] : [[3, `Selesai dalam ${clock(plan.gold)}`], [2, `Selesai dalam ${clock(plan.silver)}`]];
+}
+
 /** A new run of a plan. */
 export function start(plan: Plan, ghost: Ghost | null): Mission {
   return plan.kind === 'drop' ? new Delivery(plan) : plan.kind === 'race' ? new Race(plan, ghost) : plan.kind === 'survey' ? new Survey(plan) : plan.kind === 'search' ? new Search(plan) : new Glide(plan);

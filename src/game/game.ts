@@ -9,14 +9,18 @@ import { Input } from '../input/input';
 import { Delivery, PLANS, clock as timed, type Start, type Verdict } from '../missions/missions';
 import { Sortie } from '../missions/sortie';
 import { bareAtTargets } from '../missions/targets';
-import { Glide, Race, Survey } from '../missions/trials';
+import { Glide, Race, Search, Survey } from '../missions/trials';
 import { Quality } from '../quality';
+import { STAND } from '../world/hangar';
 import { ON_RAIL, bareAtField, blockedAtField, buildAirfield, whiteLamps } from '../world/airfield';
 import { FIELD, groundHeight, isWater, setGround } from '../world/terrain';
 import { Rays } from '../world/rays';
 import { buildWorld, type MapFiles } from '../world/world';
 import { Board, stars } from './board';
+import { Compass } from './compass';
+import { Hangar } from './hangar';
 import { advice, crashed, distance, hint, landed, whole } from './hints';
+import { drawPlan } from './plan-map';
 import { Progress } from './progress';
 import { loadSettings, saveSettings, type Switch } from './settings';
 import { Views, type View } from './views';
@@ -25,7 +29,12 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const write = (e: Element, text: string) => { if (e.textContent !== text) e.textContent = text; };
 /** Free flight begins where the first mission does: over the fields in line with the strip. */
 const IN_AIR: Start = PLANS[0].start;
-const KEYS = [['Naik, turun', 'S, W'], ['Belok', 'A, D'], ['Yaw', 'Q, E'], ['Gas', 'Shift, Z'], ['Lepas paket, lapor', 'Spasi, T'], ['Kamera FPV, Gimbal', 'V, G'], ['Tilt gimbal', 'R, F'], ['Kamera lain', 'C'], ['Mode FBWA, Manual', 'M'], ['Pulang sendiri (RTL)', 'H'], ['Jeda', 'Esc']], THUMBS = [['Naik, turun, belok', 'Stik kiri'], ['Gas', 'Slider kanan'], ['Tilt gimbal', 'Seret sisi kanan'], ['Mode, kamera', 'Tombol di atas']];
+/** What the hands do; names of keys stand in brackets. The first ones are also shown before the launch. */
+const KEYS = [['Belok', '[A] [D]'], ['Naik, turun', '[S] [W]'], ['Gas naik, turun', '[Shift] [Z]'], ['Kamera Gimbal', '[G]'], ['Lepas paket, lapor', '[Spasi] [T]'], ['Yaw', '[Q] [E]'], ['Kamera FPV', '[V]'], ['Kamera lain', '[C]'], ['Tilt gimbal', '[R] [F]'], ['Mode FBWA, Manual', '[M]'], ['Pulang sendiri (RTL)', '[H]'], ['Jeda', '[Esc]']], FIRST = 5, THUMBS = [['Naik, turun, belok', 'Stik kiri'], ['Gas', 'Slider kanan'], ['Tilt gimbal', 'Seret sisi kanan'], ['Mode, kamera', 'Tombol di atas']];
+/** Text with every [key] drawn as a key. */
+const keyed = (text: string) => text.split(/\[(.+?)\]/).map((t, i) => { if (!(i % 2)) return t; const k = document.createElement('kbd'); k.textContent = t; return k; });
+const table = (rows: string[][]) => rows.flatMap(([what, how]) => { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = what; dd.append(...keyed(how)); return [dt, dd]; });
+const NORTH = 11, WALK = 1.5; // degrees from true north to the strip; seconds from the launcher to the hangar
 
 async function loadMap(small: boolean): Promise<MapFiles> {
   const at = `${import.meta.env.BASE_URL}map/`, get = async (name: string) => { const r = await fetch(at + name); if (!r.ok) throw new Error(`${name}: ${r.status}`); return r; };
@@ -38,15 +47,16 @@ export async function startGame() {
   const canvas = $<HTMLCanvasElement>('view'), renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
   const small = Math.min(innerWidth, innerHeight) < 600 || renderer.capabilities.maxTextureSize < 4096;
   renderer.toneMapping = THREE.NeutralToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-  const world = buildWorld(renderer, small, await loadMap(small), (x, z) => bareAtField(x, z) || bareAtTargets(x, z)), { scene } = world, camera = new THREE.PerspectiveCamera(56, 1, 0.4, 12000);
+  const files = await loadMap(small), picture = files.ground.image as HTMLImageElement, world = buildWorld(renderer, small, files, (x, z) => bareAtField(x, z) || bareAtTargets(x, z)), { scene } = world, camera = new THREE.PerspectiveCamera(56, 1, 0.4, 12000);
   camera.layers.enable(HOUSING);
-  const [craft, field] = await Promise.all([loadAircraft(small), buildAirfield(renderer)]);
+  const [craft, field] = await Promise.all([loadAircraft(small), buildAirfield(renderer)]), compass = new Compass($('compass'));
   craft.root.traverse((o) => { if (o.layers.isEnabled(HOUSING)) o.castShadow = false; }); // a few centimetres, but a dozen draw calls
   scene.add(craft.root, field.group);
 
   const settings = loadSettings(), ground: Ground = { height: groundHeight, water: isWater, blocked: (p) => blockedAtField(p) || world.blocked(p), wind: (p, above, time, out) => { windAt(p, above, time, settings.wind, out); } };
   const flight = new Flight(ground), sortie = new Sortie(scene, craft, flight, ground, renderer), sound = new Sound(), input = new Input($('zone'), $('stick'), $('gas'));
   const still = matchMedia('(prefers-reduced-motion: reduce)'), views = new Views(camera, canvas, () => still.matches, craft.eye), quality = new Quality(), link = new Link(), rays = new Rays(), progress = new Progress(), breeze = new THREE.Vector3(), sight = new THREE.Vector3();
+  const hangar = new Hangar(scene, canvas, craft, input, () => still.matches, (cue) => sound.cue(cue));
   const floor = (x: number, z: number) => Math.max(0, groundHeight(x, z));
   let playing = false, launched = false, airborne = 0, over = 0, prop = Math.PI / 2, clock = 0, notice = '', noticed = 0, judged = 0, was = flight.phase, warned = false, from: 'launcher' | 'air' = 'launcher', ending = 0, record = false;
   const say = (text: string) => { notice = text; noticed = 2.5; };
@@ -57,11 +67,22 @@ export async function startGame() {
   const plan = () => PLANS.find((p) => p.id === settings.mission) ?? null, dead = () => sortie.mission instanceof Glide;
   /** Without a motor there is nothing to launch, so that mission has one way to begin. */
   const offer = () => { const airborneOnly = plan()?.kind === 'glide'; for (const b of document.querySelectorAll<HTMLElement>('[data-do=launcher]')) b.hidden = airborneOnly; menu.querySelector('[data-do=air]')!.classList.toggle('primary', airborneOnly); paused.querySelector<HTMLElement>('[data-do=again]')!.hidden = !sortie.mission; };
-  const open = (d: HTMLDialogElement) => { playing = false; input.release(); d.returnValue = ''; offer(); d.showModal(); d.scrollTop = 0; };
+  const open = (d: HTMLDialogElement) => { playing = false; input.release(); d.returnValue = ''; offer(); d.showModal(); d.scrollTop = 0; draw(); };
+  /** The maps on the screens that are open. */
+  const draw = () => { if (menu.open) drawPlan($<HTMLCanvasElement>('plan'), picture, plan()); if (paused.open) drawPlan($<HTMLCanvasElement>('where'), picture, plan(), { x: flight.position.x, z: flight.position.z, heading: flight.heading }); };
   const pose = () => { craft.root.position.copy(flight.position); craft.root.quaternion.copy(flight.attitude); craft.setSurfaces(flight.surfaces); craft.setProp(prop, 0); };
-  function toMenu() { flight.toLauncher(ON_RAIL); input.throttle = 0; prop = Math.PI / 2; pose(); craft.setDoors(0); sortie.reset(); board.refresh(); $('hud').hidden = $('lens').hidden = true; camera.layers.enable(HOUSING); open(menu); }
+  // Between the launcher and the hangar the camera walks; the aircraft changes places behind its back.
+  const last = { eye: new THREE.Vector3(), turn: new THREE.Quaternion(), fov: 50, x: 0.5, y: 0.5 }, middle = { x: 0.5, y: 0.5 }; let walk = 1;
+  const go = () => { last.eye.copy(camera.position); last.turn.copy(camera.quaternion); last.fov = camera.fov; Object.assign(last, middle); walk = still.matches ? 1 : 0; };
+  const outside: THREE.Object3D[] = []; scene.traverse((o) => { if (o.receiveShadow && o !== field.solid) outside.push(o); }); craft.root.traverse((o) => { const i = outside.indexOf(o); if (i >= 0) outside.splice(i, 1); });
+  /** Things that stand still have a painted shadow on the ground. Under its roof the hangar throws a real one, which must not darken the ground a second time. */
+  const roofed = (on: boolean) => { field.solid.castShadow = on; for (const o of outside) o.receiveShadow = !on; const s = world.sun.shadow.camera, r = on ? 5.5 : 3; s.left = s.bottom = -r; s.right = s.top = r; s.updateProjectionMatrix(); world.shine(on); };
+  function enterHangar() { go(); $('hangar').hidden = $('touch').hidden = false; hangar.enter(); frameUp(); (document.activeElement as HTMLElement | null)?.blur(); }
+  function leaveHangar() { go(); $('hangar').hidden = true; $('touch').hidden = !touch; hangar.leave(); toMenu(); }
+  function toMenu() { flight.toLauncher(ON_RAIL); input.throttle = 0; prop = Math.PI / 2; pose(); craft.setDoors(0); sortie.reset(); board.refresh(); $('hud').hidden = $('lens').hidden = true; camera.layers.enable(HOUSING); open(menu); frameUp(); }
   function act(what: string) {
-    if (what === 'menu') { toMenu(); return; }
+    if (what === 'menu') { toMenu(); return; } if (what === 'hangar') { enterHangar(); return; }
+    walk = 1; camera.clearViewOffset(); roofed(false);
     if (what === 'again') { sortie.begin(plan()); what = from; }
     if (what === 'launcher' && plan()?.kind === 'glide') what = 'air';
     if (what === 'launcher') { flight.toLauncher(ON_RAIL); input.throttle = 0; from = what; }
@@ -74,7 +95,10 @@ export async function startGame() {
     d.addEventListener('click', (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-do]'); if (b) d.close(b.dataset.do); });
     d.addEventListener('close', () => act(d.returnValue || d.dataset.escape!));
   }
-  const pause = () => { if (playing) open(paused); };
+  for (const b of document.querySelectorAll<HTMLElement>('[data-open]')) b.onclick = () => $<HTMLDialogElement>(b.dataset.open!).showModal();
+  $('settings').addEventListener('click', (e) => { if ((e.target as Element).closest('[data-close]')) $<HTMLDialogElement>('settings').close(); });
+  $('leave').onclick = leaveHangar; addEventListener('keydown', (e) => { if (hangar.on && e.code === 'Escape') { e.preventDefault(); leaveHangar(); } });
+  const pause = () => { if (!playing) return; const m = sortie.mission; write($('paused-text'), m ? `Misi ${m.plan.name}. ${m.label}.` : 'Terbang bebas.'); open(paused); };
   const launch = () => { if (playing && flight.phase === 'rail' && !launched) { launched = true; flight.launch(); input.launch(); sound.cue('launch'); } };
   const turnHome = () => { if (playing && dead()) { say('Motor mati, jadi RTL tidak bisa dipakai.'); return; } if (playing && flight.phase === 'air' && link.pilot !== 'failsafe') { link.toggle(); noticed = 0; sound.cue('click'); if (link.pilot === 'player') say('Kendali kembali ke Anda.'); } };
   const setMode = (assisted: boolean) => {
@@ -94,7 +118,7 @@ export async function startGame() {
     record = progress.add(m); sortie.ghost = progress.ghost; if (m instanceof Glide) return; sound.cue('done');
     if (m instanceof Delivery) say(record ? 'Misi selesai dengan rekor baru.' : 'Misi selesai.'); else { ending = 3; if (m instanceof Race || m instanceof Survey) judge({ title: timed(m.time), text: record ? 'Rekor baru' : m.label, good: true }); }
   };
-  for (const [id, work] of [['pause', pause], ['launch', launch], ['rtl', turnHome], ['fbwa', () => setMode(true)], ['manual', () => setMode(false)], ['cam', () => look()], ['drop', drop], ['report', report]] as const) $(id).onclick = (e) => { if (e.detail) $(id).blur(); work(); }; // after a click Space must launch or drop, not press the same button again
+  for (const [id, work] of [['pause', pause], ['launch', launch], ['rtl', turnHome], ['fbwa', () => setMode(true)], ['manual', () => setMode(false)], ['cam', () => look()], ['drop', drop], ['report', report], ['to-gimbal', () => look('gimbal')]] as const) $(id).onclick = (e) => { if (e.detail) $(id).blur(); work(); }; // after a click Space must launch or drop, not press the same button again
   for (const type of ['click', 'keydown', 'pointerup']) addEventListener(type, () => sound.start());
   addEventListener('keydown', (e) => {
     if (!playing || e.repeat) return;
@@ -119,17 +143,17 @@ export async function startGame() {
   // ---- Settings and touch ----
   const apply = () => {
     flight.assisted = settings.assisted; input.invert = settings.invert; Object.assign(sound, { effects: settings.effects, music: settings.music });
-    for (const e of paused.querySelectorAll<HTMLInputElement>('input')) e.checked = e.name === 'mode' ? settings.assisted === (e.value === 'assisted') : settings[e.name as Switch];
+    for (const e of $('settings').querySelectorAll<HTMLInputElement>('input')) e.checked = e.name === 'mode' ? settings.assisted === (e.value === 'assisted') : settings[e.name as Switch];
   };
-  for (const e of paused.querySelectorAll<HTMLInputElement>('input')) e.onchange = () => { if (e.name === 'mode') settings.assisted = e.value === 'assisted'; else settings[e.name as Switch] = e.checked; apply(); saveSettings(settings); };
-  const board = new Board($('missions'), progress, (id) => { settings.mission = id; saveSettings(settings); sortie.ghost = progress.ghost; sortie.begin(plan()); offer(); });
-  apply(); board.show(settings.mission); sortie.ghost = progress.ghost; sortie.begin(plan());
+  for (const e of $('settings').querySelectorAll<HTMLInputElement>('input')) e.onchange = () => { if (e.name === 'mode') settings.assisted = e.value === 'assisted'; else settings[e.name as Switch] = e.checked; apply(); saveSettings(settings); };
+  const board = new Board(progress, (id) => { settings.mission = id; saveSettings(settings); sortie.ghost = progress.ghost; sortie.begin(plan()); offer(); draw(); });
+  apply(); board.show(settings.mission); board.refresh(); sortie.ghost = progress.ghost; sortie.begin(plan());
   let touch = false;
   function setTouch(on: boolean) {
     touch = on; $('touch').hidden = !on;
-    for (const list of document.querySelectorAll('.controls')) { const dl = document.createElement('dl'); dl.className = 'controls'; for (const [what, how] of on ? [...THUMBS, ...(innerHeight > innerWidth ? [['Pandangan lebih luas', 'Putar HP']] : [])] : KEYS) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = what; dd.textContent = how; dl.append(dt, dd); } list.replaceWith(dl); }
+    document.querySelector('.controls')!.replaceChildren(...table(on ? [...THUMBS, ...(innerHeight > innerWidth ? [['Pandangan lebih luas', 'Putar HP']] : [])] : KEYS));
   }
-  setTouch(matchMedia('(pointer: coarse)').matches);
+  $('legend').replaceChildren(...table(KEYS.slice(0, FIRST))); setTouch(matchMedia('(pointer: coarse)').matches);
   addEventListener('pointerdown', (e) => { if (playing && (e.pointerType === 'touch') !== touch && e.pointerType !== 'pen') setTouch(e.pointerType === 'touch'); });
 
   // ---- Picture ----
@@ -137,35 +161,52 @@ export async function startGame() {
     const { clientWidth: w, clientHeight: h } = canvas.parentElement!;
     renderer.setPixelRatio(Math.min(devicePixelRatio, small ? 1.6 : 2) * quality.scale); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
   };
-  new ResizeObserver(resize).observe(canvas.parentElement!); resize();
+  /** Shares of the screen: where the middle of the picture belongs so that no panel lies over the aircraft. */
+  const frameUp = () => {
+    const w = canvas.clientWidth, h = canvas.clientHeight, share = (id: string) => $(id).getBoundingClientRect();
+    if (hangar.on) { const r = share('bench'), beside = r.left > w * 0.4; middle.x = beside ? r.left / w / 2 : 0.5; middle.y = beside ? 0.5 : (r.top + 64) / h / 2; hangar.shape(w / h, beside ? r.left / w : 1, beside ? 0.86 : (r.top - 110) / h); return; }
+    const list = share('missions'), brief = share('brief'); middle.x = brief.left < w * 0.3 ? 0.5 : list.width > w * 0.45 ? brief.left / w / 2 : (list.right + brief.left) / w / 2; middle.y = list.width > w * 0.45 ? (list.top + 20) / h / 2 : 0.5;
+  };
+  new ResizeObserver(() => { resize(); if (hangar.on || menu.open) frameUp(); draw(); }).observe(canvas.parentElement!); resize();
 
-  /** Behind the start menu: the aircraft on its launcher with the pit and its trees, and room for the panel. */
+  /** Behind the start menu: the aircraft on its launcher, with the pit and its hangar behind. */
   function showLauncher() {
-    const a = 2.5 + (still.matches ? 0 : Math.sin(clock * 0.12) * 0.12), wide = camera.aspect > 1, side = wide ? 1.3 : 0, r = 4.9;
-    camera.up.set(0, 1, 0); camera.fov = wide ? 42 : 58; camera.position.set(ON_RAIL.x + r * Math.cos(a), ON_RAIL.y + 1, ON_RAIL.z + r * Math.sin(a));
-    camera.lookAt(ON_RAIL.x - side * Math.sin(a), ON_RAIL.y + (wide ? 0.35 : -1.1), ON_RAIL.z + side * Math.cos(a)); camera.updateProjectionMatrix();
+    const a = 2.5 + (still.matches ? 0 : Math.sin(clock * 0.12) * 0.12), wide = camera.aspect > 1, r = wide ? 5 : 4.9;
+    camera.up.set(0, 1, 0); camera.fov = wide ? 42 : 58; camera.position.set(ON_RAIL.x + r * Math.cos(a), ON_RAIL.y + 1, ON_RAIL.z + r * Math.sin(a)); camera.lookAt(ON_RAIL.x, ON_RAIL.y + 0.35, ON_RAIL.z);
+  }
+  /** Camera and aircraft while nobody flies. */
+  function ashore(dt: number) {
+    if (hangar.on) hangar.update(dt); else showLauncher();
+    if (hangar.on) { const { view } = hangar; camera.position.copy(view.position); camera.quaternion.copy(view.quaternion); camera.fov = view.fov; }
+    walk = Math.min(1, walk + dt / WALK); const k = THREE.MathUtils.smootherstep(walk, 0, 1), { x, y } = middle, w = canvas.clientWidth, h = canvas.clientHeight;
+    if (k < 1) { camera.position.lerpVectors(last.eye, camera.position, k); camera.position.y += 0.5 * Math.sin(k * Math.PI); camera.quaternion.slerpQuaternions(last.turn, camera.quaternion, k); camera.fov = THREE.MathUtils.lerp(last.fov, camera.fov, k); }
+    camera.setViewOffset(w, h, (0.5 - THREE.MathUtils.lerp(last.x, x, k)) * w, (0.5 - THREE.MathUtils.lerp(last.y, y, k)) * h, w, h);
+    const seated = hangar.on ? k > 0.3 : k < 0.7 && last.eye.distanceTo(STAND) < 12; if (seated) hangar.seat(); else pose(); if (seated !== field.solid.castShadow) roofed(seated);
   }
 
   function readouts() {
     const p = flight.position, dx = FIELD.x - p.x, dz = FIELD.z - p.z, gas = Math.round(input.throttle * 100);
     write($('speed'), whole(flight.speed * 3.6)); write($('height'), whole(Math.round(p.y - FIELD.height) || 0)); write($('power'), String(gas)); write($('home'), distance(Math.hypot(dx, dz)));
-    $('arrow').style.rotate = `${Math.round((Math.atan2(dx, -dz) - flight.heading) * 57.3)}deg`;
+    write($('cam-name'), views.name); $('legend').hidden = touch || flight.phase !== 'rail' || launched; $('power-bar').style.setProperty('--full', String(gas / 100)); $('signal-bar').style.setProperty('--full', link.strength.toFixed(2));
     $('gas').style.setProperty('--gas', String(gas / 100)); $('gas').setAttribute('aria-valuenow', String(gas));
     // Before the launch: where the wind blows to, as seen by the camera. Its mean comes from 19 degrees east of north (see windAt, and the map is turned by 11).
     $('wind').hidden = flight.phase !== 'rail'; const view = camera.getWorldDirection(sight), blows = flight.wind.lengthSq() > 0;
     $('wind').firstElementChild!.toggleAttribute('hidden', !blows); $('wind').querySelector('svg')!.style.rotate = `${Math.round((Math.atan2(-Math.sin(FROM), -Math.cos(FROM)) - Math.atan2(view.x, -view.z)) * 57.3)}deg`;
     write($('wind').lastElementChild!, blows ? 'Angin dari utara, 3 m/dtk' : 'Tidak ada angin');
     $('launch').hidden = flight.phase !== 'rail' || launched;
-    const signal = Math.round(link.strength * 100); write($('signal'), String(signal)); $('signal').parentElement!.classList.toggle('weak', link.strength < WEAK);
+    const signal = Math.round(link.strength * 100); write($('signal'), String(signal)); $('gauges').classList.toggle('weak', link.strength < WEAK);
     const home = link.pilot !== 'player'; for (const [id, on] of [['rtl', home], ['fbwa', !home && settings.assisted], ['manual', !home && !settings.assisted]] as const) $(id).setAttribute('aria-pressed', String(on));
     $<HTMLButtonElement>('rtl').disabled = flight.phase !== 'air' || dead();
 
-    const { mission } = sortie, target = mission?.target, gimbal = views.id === 'gimbal', busy = !!mission && !mission.done && !(mission instanceof Delivery) && !dead(), flying = flight.phase === 'air', away = target ? Math.hypot(target.x - p.x, target.z - p.z) : 0, task = $('task');
-    task.hidden = !mission || flight.phase === 'rail'; $('report').hidden = !mission?.subject; $('drop').hidden = !sortie.drops; $('actions').hidden = !flying || ($('report').hidden && $('drop').hidden); $('tilt').hidden = !gimbal && !(mission instanceof Survey && !mission.done); field.guide.visible = settings.guide && views.id !== 'pilot' && !busy; write($('tilt').firstElementChild!, `−${Math.round(views.tilt * 57.3)}°`);
-    if (mission) { task.firstElementChild!.toggleAttribute('hidden', !target); if (target) (task.firstElementChild as SVGElement).style.rotate = `${Math.round((Math.atan2(target.x - p.x, p.z - target.z) - flight.heading) * 57.3)}deg`; write(task.children[1], mission.label); write(task.children[2], mission.aside(target ? distance(away) : '')); }
+    const { mission } = sortie, target = mission?.target, gimbal = views.id === 'gimbal', busy = !!mission && !mission.done && !(mission instanceof Delivery) && !dead(), flying = flight.phase === 'air', away = target ? Math.hypot(target.x - p.x, target.z - p.z) : 0, task = $('task'), way = (x: number, z: number) => (Math.atan2(x - p.x, p.z - z) - flight.heading) * 57.296;
+    compass.update(flight.heading * 57.296 + NORTH, way(FIELD.x, FIELD.z), target ? way(target.x, target.z) : null);
+    task.hidden = !mission || flight.phase === 'rail'; 
+    // One step at a time: first the camera that shows the place, then what to do there.
+    const { subject } = mission ?? {}; $('to-gimbal').hidden = !subject || views.onboard || (mission instanceof Search ? mission.strength < 0.66 : away > 900); $('report').hidden = !subject || !views.onboard; $('drop').hidden = !sortie.drops || (!!subject && !views.onboard); $('actions').hidden = !flying; $('tilt').hidden = !gimbal && !(mission instanceof Survey && !mission.done); field.guide.visible = settings.guide && views.id !== 'pilot' && !busy; write($('tilt').firstElementChild!, `−${Math.round(views.tilt * 57.3)}°`);
+    if (mission) { task.firstElementChild!.toggleAttribute('hidden', !target); write(task.children[1], mission.label); write(task.children[2], mission.aside(target ? distance(away) : '')); }
     const box = $<HTMLButtonElement>('drop'); box.disabled = !sortie.ready; write(box.firstElementChild!, sortie.ready ? 'Lepas paket' : sortie.bay.loaded && !sortie.bay.dropping ? 'Paket jatuh' : 'Mengisi paket');
     $('verdict').classList.toggle('on', judged > 0);
-    write($('hint'), noticed > 0 ? notice : hint(flight, airborne, launched, touch, whiteLamps(p), link, judged > 0 ? '' : advice(mission, away, gimbal, touch, views.tilt, flight.above), mission));
+    const line = noticed > 0 ? notice : hint(flight, airborne, launched, touch, whiteLamps(p), link, judged > 0 ? '' : advice(mission, away, gimbal, touch, views.tilt, flight.above), mission); if ($('hint').dataset.line !== line) { $('hint').dataset.line = line; $('hint').replaceChildren(...keyed(line)); }
   }
 
   // Grain for the picture of the gimbal when the signal gets weak.
@@ -180,9 +221,9 @@ export async function startGame() {
     if (!aim.hidden) aim.style.transform = `translate(${((sight.x + 1) / 2) * canvas.clientWidth}px, ${((1 - sight.y) / 2) * canvas.clientHeight}px)`;
   }
 
-  let last = performance.now(), shown = false;
+  let before = performance.now(), shown = false;
   function frame(now: number) {
-    const ms = now - last, dt = Math.min(0.1, ms / 1000); last = now; clock += dt;
+    const ms = now - before, dt = Math.min(0.1, ms / 1000); before = now; clock += dt;
     if (playing) {
       let controls = input.read(dt); noticed -= dt; judged -= dt; views.tiltBy(input.tilt * 0.9 * dt);
       if (flight.phase === 'air') { if (link.update(dt, signalAt(flight.position, FIELD, groundHeight), controls) === 'returned') say('Kendali kembali ke Anda.'); if (link.pilot !== 'player') { controls = homeward(flight, FIELD); input.setThrottle(input.throttle + (controls.throttle - input.throttle) * Math.min(1, 3 * dt)); controls.throttle = input.throttle; } }
@@ -202,20 +243,21 @@ export async function startGame() {
       if (flight.phase !== was) { was = flight.phase; if (was === 'slide') sound.cue('belly'); if (was === 'crashed') sound.cue('crash'); }
       const lost = link.countdown > 0 || link.pilot === 'failsafe'; if (lost && !warned) sound.cue('alarm'); warned = lost;
       if ((flight.phase === 'stopped' || flight.phase === 'crashed') && (over += dt) > 0.8) showResult(true); else if (ending > 0 && (ending -= dt) <= 0) showResult(false);
-    } else if (menu.open) { flight.time += dt; showLauncher(); }
-    sound.update(playing ? { power: flight.power, speed: flight.speed, away: craft.root.position.distanceTo(camera.position), sliding: flight.phase === 'slide' } : null);
-    const moving = playing || menu.open, eye = camera.position; field.sock.update(windAt(field.sock.at, 4, flight.time, settings.wind, breeze), flight.time);
+    } else if (menu.open || hangar.on) { flight.time += dt; ashore(dt); }
+    sound.update(playing ? { power: flight.power, speed: flight.speed, away: craft.root.position.distanceTo(camera.position), sliding: flight.phase === 'slide' } : hangar.on ? { power: hangar.power * 0.7, speed: 0, away: STAND.distanceTo(camera.position), sliding: false } : null);
+    const moving = playing || menu.open || hangar.on, eye = camera.position; field.sock.update(windAt(field.sock.at, 4, flight.time, settings.wind, breeze), flight.time);
     world.update(moving ? dt : 0, eye, craft.root.position, breeze.length(), edge(eye.x, eye.z), playing ? views.zoom : 1); field.updatePapi(craft.root.position, camera.position);
     renderer.info.reset(); renderer.render(scene, camera); if (!small && quality.scale === 1) rays.draw(renderer, camera); // the first thing to go when frames take too long
+    if (hangar.on) { $('tags').hidden = walk < 1; hangar.label(camera, canvas.clientWidth, canvas.clientHeight); hangar.inset(renderer, scene); }
     if (playing && airborne > 1 && quality.feed(ms)) resize();
-    if (!shown) { shown = true; $('status').hidden = true; }
+    if (!shown) { shown = true; $('loading').hidden = true; }
     requestAnimationFrame(frame);
   }
 
-  renderer.info.autoReset = false; flight.toLauncher(ON_RAIL); pose();
+  renderer.info.autoReset = false; world.shine(false); flight.toLauncher(ON_RAIL); pose();
   showLauncher(); world.update(0, camera.position, ON_RAIL);
   await renderer.compileAsync(scene, camera);
-  open(menu);
-  Object.assign(window, { espyro: { flight, input, link, sortie, views, sound, progress, rays, renderer, scene, camera } }); // for the page test and for measuring
-  requestAnimationFrame((now) => { last = now; frame(now); });
+  open(menu); frameUp();
+  Object.assign(window, { espyro: { craft, hangar, flight, input, link, sortie, views, sound, progress, rays, renderer, scene, camera } }); // for the page test and for measuring
+  requestAnimationFrame((now) => { before = now; frame(now); });
 }

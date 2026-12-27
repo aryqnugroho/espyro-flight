@@ -67,6 +67,8 @@ export async function loadAircraft(small: boolean) {
     setProp(angle: number, speed: number) {
       prop.rotation.x = angle; blades.opacity = 1 - 0.75 * speed; blades.depthWrite = speed < 0.3; disc.material.opacity = 0.2 * speed; disc.visible = speed > 0.02;
     },
+    /** Middle of a part in the world. */
+    spot(name: keyof Surfaces, out: THREE.Vector3) { const g = parts[name].geometry; if (!g.boundingBox) g.computeBoundingBox(); return parts[name].localToWorld(g.boundingBox!.getCenter(out)); },
     /** Position of the camera eye in the world. */
     eye: (out: THREE.Vector3) => gimbal.eye.getWorldPosition(out),
   };

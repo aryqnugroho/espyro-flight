@@ -1,3 +1,3 @@
 import { defineConfig } from 'vite';
 
-export default defineConfig({ build: { rolldownOptions: { input: ['index.html', 'hangar.html'] }, chunkSizeWarningLimit: 800 } });
+export default defineConfig({ build: { chunkSizeWarningLimit: 800 } });

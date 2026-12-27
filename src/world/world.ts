@@ -137,7 +137,7 @@ export function buildWorld(renderer: THREE.WebGLRenderer, small: boolean, files:
   const grass = buildGrass(files.ground, small ? 1800 : 7000, small ? 20 : 30, (x, z) => bare(x, z) || roads.paved(x, z)), fog = scene.fog = new THREE.FogExp2(0, 0); // only switches the haze on; its density carries the mist
   // Image-based light: this sky with its clouds and the green land below light every material and show in the shiny ones.
   const land = new THREE.Mesh(new THREE.CircleGeometry(8000, 24).rotateX(-Math.PI / 2).translate(0, -300, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 0.23, 0.13), fog: false })), reflected = new THREE.Scene(); reflected.add(sky, land);
-  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(reflected, 0.03, 1, 10000).texture; scene.environmentIntensity = 1.35;
+  const light = new THREE.PMREMGenerator(renderer), open = light.fromScene(reflected, 0.03, 1, 10000).texture; land.material.color.setRGB(0.5, 0.53, 0.58); const roofed = light.fromScene(reflected, 0.03, 1, 10000).texture; // in the hangar a pale floor lies below instead of the green land
 
   // The shadow box follows the aircraft along the light, so its shadow shows on the ground from any height.
   const sun = new THREE.DirectionalLight(SUNLIGHT, 4.6);
@@ -146,7 +146,7 @@ export function buildWorld(renderer: THREE.WebGLRenderer, small: boolean, files:
   scene.add(sky, skyline.group, buildTerrain(files.ground, small, noise), roads.mesh, houses.group, sea, trees.group, grass.mesh, sun, sun.target);
 
   return {
-    scene, sun, blocked: (p: THREE.Vector3) => trees.hits(p) || houses.hits(p),
+    scene, sun, /** Daylight in the open, or through the cloth of the hangar. */ shine(indoors: boolean) { scene.environment = indoors ? roofed : open; scene.environmentIntensity = indoors ? 1.9 : 1.35; }, blocked: (p: THREE.Vector3) => trees.hits(p) || houses.hits(p),
     /** `mist` from 0 to 1 closes the view at the edge of the map; `zoom` is above 1 for a long lens. */
     update(dt: number, eye: THREE.Vector3, craft: THREE.Vector3, breeze = 0, mist = 0, zoom = 1) {
       air.time.value += dt; air.breeze.value = breeze; air.mist.value = mist; fog.density = mist; skyline.material.opacity = Math.max(0, 1 - 1.4 * mist);

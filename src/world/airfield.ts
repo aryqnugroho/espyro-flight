@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RAIL } from '../flight/flight';
+import { buildHangar, inHangar, HANGAR } from './hangar';
 import { broadleaf, foliage, treeShadows } from './plants';
 import { SUN, stillShadow } from './shading';
 import { FIELD, TOUCHDOWN } from './terrain';
@@ -25,6 +26,7 @@ export function behindTrees(p: THREE.Vector3) {
 }
 export function blockedAtField(p: THREE.Vector3) {
   if (p.y < Y + TENT.high && Math.abs(p.x - TENT.x) < TENT.wide / 2 + 0.3 && Math.abs(p.z - TENT.z) < TENT.long / 2 + 0.3) return true;
+  if (inHangar(p, 0.3)) return true;
   return PIT_TREES.some(([x, z, r]) => { const top = Y + treeHeight(r), away = Math.hypot(p.x - x, p.z - z); return p.y < top && away < (p.y < top * 0.55 + Y * 0.45 ? 0.7 : r * 0.85); });
 }
 
@@ -81,7 +83,7 @@ function buildPitTrees() {
   return g.add(trees, treeShadows(PIT_TREES.map(([x, z, r]) => ({ x, y: Y, z, r: r * 0.9, high: treeHeight(r) * 0.92 }))));
 }
 /** Where no grass grows: concrete, launcher, path, tent and the bare soil of the pit. */
-export const bareAtField = (x: number, z: number) => (Math.abs(x - FIELD.x) < FIELD.width / 2 + 0.3 && Math.abs(z - FIELD.z) < FIELD.length / 2 + 0.3) || (x > 4 && x < 40 && Math.abs(z + 11.4) < 0.9) || Math.hypot((x - 31) / 8, (z + 20) / 14) < 1 || Math.hypot((x - 32) / 8, (z + 2) / 8) < 1 || (Math.abs(x - TENT.x) < 4 && Math.abs(z - TENT.z) < 3);
+export const bareAtField = (x: number, z: number) => (Math.abs(x - FIELD.x) < FIELD.width / 2 + 0.3 && Math.abs(z - FIELD.z) < FIELD.length / 2 + 0.3) || (x > 4 && x < 40 && Math.abs(z + 11.4) < 0.9) || Math.hypot((x - 31) / 8, (z + 20) / 14) < 1 || Math.hypot((x - 32) / 8, (z + 2) / 8) < 1 || (Math.abs(x - TENT.x) < 4 && Math.abs(z - TENT.z) < 3) || (Math.abs(x - HANGAR.x + 1) < 5 && Math.abs(z - HANGAR.z) < 4);
 
 function buildLauncher() {
   const g = new THREE.Group(), steel = paint('#aeb8c2'), t = TUBE / 2, foot = paint('#5d6976');
@@ -98,7 +100,7 @@ function buildLauncher() {
   return g;
 }
 
-/** Tent of the ground crew: tables, laptop, chairs, boxes, the antenna mast and the banner of the team. */
+/** Tent and hangar of the ground crew: tables, laptop, chairs, boxes, the antenna mast and the banner of the team. */
 async function buildPit() {
   const g = new THREE.Group(), { wide: w, long: l } = TENT, steel = paint('#aeb8c2'), cloth = paint('#ffffff'), navy = paint('#16497b');
   for (const x of [-1, 1]) for (const z of [-1, 1]) g.add(box(0.06, 2.3, 0.06, steel, (x * w) / 2, 1.15, (z * l) / 2));
@@ -111,11 +113,12 @@ async function buildPit() {
   const word = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}brand/nav-word-navy.png`); word.colorSpace = THREE.SRGBColorSpace; word.anisotropy = 8;
   const image = word.image as HTMLImageElement, sign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, (2.6 * image.height) / image.width), new THREE.MeshLambertMaterial({ map: word, transparent: true }));
   sign.rotation.y = -Math.PI / 2; sign.position.set(-w / 2 - 0.44, 1.12, 3.4); g.add(sign, box(0.04, 1.1, 3.2, cloth, -w / 2 - 0.4, 1.15, 3.4), box(0.05, 1.8, 0.05, steel, -w / 2 - 0.4, 0.9, 1.8), box(0.05, 1.8, 0.05, steel, -w / 2 - 0.4, 0.9, 5));
+  const over = sign.clone(); over.scale.setScalar(0.62); const hangar = buildHangar(over);
   const mast = new THREE.Group(); mast.add(box(0.05, 4.2, 0.05, steel, 0, 2.1, 0), box(0.24, 0.24, 0.05, cloth, 0, 4.2, -0.05));
   for (let i = 0; i < 3; i++) { const a = (i * Math.PI * 2) / 3; mast.add(tube(steel, [0, 1.1, 0], [Math.cos(a) * 0.8, 0, Math.sin(a) * 0.8], 0.03)); }
   mast.position.set(-w / 2 - 1.2, 0, -2.6); g.add(mast);
   g.position.set(TENT.x, Y, TENT.z);
-  return g;
+  return new THREE.Group().add(g, hangar);
 }
 
 /** Joins the plain parts into one mesh with vertex colours, and makes their still shadow: the same mesh pressed flat along the light. */
@@ -133,7 +136,7 @@ function join(parts: THREE.Object3D) {
   const whole = mergeGeometries(shapes), solid = new THREE.Mesh(whole, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, side: THREE.DoubleSide })); solid.receiveShadow = true;
   const s = SUN, y = Y + 0.025, flat = new THREE.Mesh(whole, stillShadow(0.4));
   flat.matrixAutoUpdate = false; flat.frustumCulled = false; flat.renderOrder = 2; flat.matrix.set(1, -s.x / s.y, 0, (y * s.x) / s.y, 0, 0, 0, y, 0, -s.z / s.y, 1, (y * s.z) / s.y, 0, 0, 0, 1);
-  return out.add(solid, flat);
+  return { group: out.add(solid, flat), solid };
 }
 
 /** Four lamps beside the touchdown point. Each turns from red to white when the aircraft is above its own angle. */
@@ -199,8 +202,8 @@ export async function buildAirfield(renderer: THREE.WebGLRenderer) {
   const boards = new THREE.InstancedMesh(new THREE.ConeGeometry(0.4, 0.36, 4).rotateY(Math.PI / 4).scale(1, 1, 0.45), paint('#f2c900'), 18), o = new THREE.Object3D();
   for (let i = 0; i < 18; i++) { o.position.set(FIELD.x + (i % 2 ? 1 : -1) * (FIELD.width / 2 + 0.8), Y + 0.18, NORTH + ((SOUTH - NORTH) * Math.floor(i / 2)) / 8); o.updateMatrix(); boards.setMatrixAt(i, o.matrix); }
   still.add(await buildPit(), buildLauncher(), papi.boxes, box(0.07, 4.2, 0.07, paint('#f4f4f0'), sock.at.x, Y + 2.1, sock.at.z));
-  const sharp = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  group.add(buildStrip(sharp), buildApron(sharp), boards, buildPitTrees(), join(still), papi.lights, guide, sock.mesh);
-  return { group, guide, sock, updatePapi: papi.update };
+  const joined = join(still), sharp = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  group.add(buildStrip(sharp), buildApron(sharp), boards, buildPitTrees(), joined.group, papi.lights, guide, sock.mesh);
+  return { group, guide, sock, /** Everything that stands still, for the one place where it has to throw a real shadow. */ solid: joined.solid, updatePapi: papi.update };
 }
 export type Airfield = Awaited<ReturnType<typeof buildAirfield>>;

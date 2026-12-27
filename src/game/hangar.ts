@@ -1,0 +1,81 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import type { Aircraft } from '../aircraft/aircraft';
+import { Bay } from '../aircraft/bay';
+import { TILT_MAX } from '../aircraft/gimbal';
+import { approach, mix, servos } from '../flight/mixer';
+import type { Input } from '../input/input';
+import { HANGAR_FLOOR, INSIDE, STAND } from '../world/hangar';
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T, DEG = Math.PI / 180;
+// Camera places: direction from the aircraft (nose toward -z), the width that has to fit in metres, and what it looks at.
+const VIEWS: [string, [number, number, number], number, [number, number, number]?][] = [['Samping', [-0.62, 0.36, -0.95], 2.5], ['Hidung', [-0.55, -0.02, -1], 0.66, [0, -0.04, -0.38]], ['Perut', [0.75, -0.62, -0.4], 1.15, [0, -0.06, 0]], ['Ekor', [-0.2, 0.42, 1], 2.7, [0, 0.02, 0.1]]];
+const TAGS = [['ailL', 'Aileron kiri'], ['ailR', 'Aileron kanan'], ['rudL', 'Ruddervator kiri'], ['rudR', 'Ruddervator kanan']] as const;
+const TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2); // nose to the opening, toward the strip
+const write = (e: Element, text: string) => { if (e.textContent !== text) e.textContent = text; };
+
+/** The aircraft on its stand beside the pit. Stick, throttle and keys work as in flight, but nothing takes off. */
+export class Hangar {
+  /** The player is here. */ on = false; power = 0;
+  /** Where the camera of the game should be. */ readonly view = new THREE.PerspectiveCamera(45, 1, 0.05, 100);
+  private orbit: OrbitControls; private bay = new Bay(); private surfaces = mix({ roll: 0, pitch: 0, yaw: 0 }); private tilt = 0; private angle = Math.PI / 2; private fall = 0;
+  private fallen: THREE.Object3D; private lens = new THREE.PerspectiveCamera(62, 16 / 9, 0.02, 9500); private place = 0; private goal: { eye: THREE.Vector3; at: THREE.Vector3; fov: number } | null = null; private free = { x: 1, y: 1 };
+  private tags: { id: (typeof TAGS)[number][0]; e: HTMLElement; now: Element }[]; private buttons: HTMLButtonElement[]; private spot = new THREE.Vector3(); private gaze = new THREE.Euler(0, Math.PI / 2, 0, 'YXZ');
+  private yawInput = $<HTMLInputElement>('yaw-set'); private tiltInput = $<HTMLInputElement>('tilt-set'); private door = $<HTMLButtonElement>('door'); private release = $<HTMLButtonElement>('release');
+
+  constructor(scene: THREE.Scene, canvas: HTMLElement, private craft: Aircraft, private input: Input, private still: () => boolean, cue: (name: 'doors' | 'release' | 'click') => void) {
+    this.orbit = new OrbitControls(this.view, canvas); Object.assign(this.orbit, { enableDamping: true, enablePan: false, minDistance: 0.45, maxDistance: 7, enabled: false }); this.orbit.addEventListener('start', () => { this.goal = null; this.mark(-1); });
+    this.fallen = craft.payload.clone(); this.fallen.scale.setScalar(0.001); this.fallen.visible = false; scene.add(this.fallen);
+    this.buttons = VIEWS.map(([name], i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.onclick = () => this.look(i); $('views').append(b); return b; });
+    this.tags = TAGS.map(([id, name]) => { const e = document.createElement('p'), now = document.createElement('b'); e.append(name, now); $('tags').append(e); return { id, e, now }; });
+    this.yawInput.addEventListener('pointerup', () => { this.yawInput.value = '0'; }); // springs back like the stick; from the keyboard it stays
+    this.door.onclick = () => { this.bay.toggle(); cue('doors'); }; this.release.onclick = () => { if (this.bay.drop()) cue('doors'); }; this.dropped = () => cue('release');
+  }
+  private dropped = () => {};
+  private mark(i: number) { this.place = i; this.buttons.forEach((b, n) => b.setAttribute('aria-pressed', String(n === i))); }
+  private look(i: number, now = this.still()) {
+    const [, direction, width, at = [0, 0.02, 0.06]] = VIEWS[i], target = new THREE.Vector3(...at).applyQuaternion(TURN).add(STAND), { aspect } = this.view, { x, y } = this.free, need = Math.max(width / 2 / (aspect * x), width / 4 / y); // half of the picture at one metre
+    const eye = new THREE.Vector3(...direction).normalize().applyQuaternion(TURN).multiplyScalar(need / Math.tan(22.5 * DEG)).add(target); INSIDE.clampPoint(eye, eye); this.mark(i);
+    const fov = THREE.MathUtils.clamp((2 * Math.atan(need / eye.distanceTo(target))) / DEG, 40, 78); // a wall may keep the camera closer than it wants to be
+    if (now) { this.view.position.copy(eye); this.orbit.target.copy(target); this.view.fov = fov; this.goal = null; } else this.goal = { eye, at: target, fov };
+  }
+  /** The shape of the screen, and the shares of its width and height that no panel covers. */
+  shape(aspect: number, x: number, y: number) { this.view.aspect = aspect; this.free = { x, y }; if (this.on && this.place >= 0) this.look(this.place, true); }
+  enter() { this.on = this.orbit.enabled = true; this.bay = new Bay(); this.fallen.visible = false; this.power = this.tilt = 0; this.tiltInput.value = this.yawInput.value = '0'; this.input.setThrottle(0); this.look(0, true); }
+  leave() { this.on = this.orbit.enabled = this.fallen.visible = false; this.craft.payload.visible = true; this.craft.setDoors(0); this.craft.setTilt(0); }
+  /** Puts the aircraft on the stand. */
+  seat() { this.craft.root.position.copy(STAND); this.craft.root.quaternion.copy(TURN); }
+
+  update(dt: number) {
+    const { input, craft, bay, orbit, view, fallen } = this, stick = input.read(dt);
+    this.surfaces = servos(this.surfaces, mix({ ...stick, yaw: stick.yaw + Number(this.yawInput.value) / 100 }), dt);
+    if (input.tilt) this.tiltInput.value = String(Number(this.tiltInput.value) + input.tilt * 60 * dt);
+    this.tilt = approach(this.tilt, Number(this.tiltInput.value) * DEG, 2.2 * dt); this.power = approach(this.power, stick.throttle, 1.4 * dt);
+    if (this.power > 0) this.angle += (4 + this.power * 48) * dt;
+    if (bay.update(dt)) { this.fall = 0; craft.payload.getWorldPosition(fallen.position); fallen.visible = true; this.dropped(); }
+    if (fallen.visible) { this.fall += 9.81 * dt; fallen.position.y = Math.max(HANGAR_FLOOR + 0.045, fallen.position.y - this.fall * dt); }
+    craft.setSurfaces(this.surfaces); craft.setDoors(bay.door); craft.payload.visible = bay.loaded; craft.setTilt(Math.min(TILT_MAX, this.tilt)); craft.setProp(this.angle, this.power);
+    if (this.goal) { const k = 1 - Math.exp(-7 * dt); view.position.lerp(this.goal.eye, k); orbit.target.lerp(this.goal.at, k); view.fov += (this.goal.fov - view.fov) * k; if (view.position.distanceTo(this.goal.eye) < 0.003) this.goal = null; }
+    orbit.update(); INSIDE.clampPoint(view.position, view.position); view.lookAt(orbit.target);
+    write($('yaw-now'), `${this.yawInput.value}%`); write($('tilt-now'), `${Math.round(this.tilt / DEG) ? '−' : ''}${Math.round(this.tilt / DEG)}°`); $('tilt-set').setAttribute('aria-valuetext', `${this.tiltInput.value} derajat ke bawah`);
+    write(this.door, bay.wantOpen ? 'Tutup pintu' : 'Buka pintu'); this.door.disabled = this.release.disabled = bay.dropping;
+  }
+
+  /** Names on the four surfaces, where `camera` shows them. */
+  label(camera: THREE.PerspectiveCamera, w: number, h: number) {
+    camera.updateMatrixWorld(); const set: { x: number; y: number }[] = [], free = $('views').getBoundingClientRect().bottom + 6;
+    for (const { id, e, now } of this.tags) {
+      const p = this.craft.spot(id, this.spot).project(camera), x = ((p.x + 1) / 2) * w, root = ((1 - p.y) / 2) * h, a = Math.round(this.surfaces[id] / DEG);
+      let y = root; for (const s of [...set, ...set]) if (Math.abs(s.x - x) < 170 && Math.abs(s.y - y) < 32) y = s.y - 32; set.push({ x, y }); e.style.zIndex = String(9 - set.length); e.style.setProperty('--stem', `${12 + root - y}px`); // names never lie on each other
+      write(now, a ? `${Math.abs(a)}° ${a > 0 ? 'naik' : 'turun'}` : '0°'); e.classList.toggle('moved', a !== 0);
+      e.style.visibility = p.z < 1 && x > 40 && x < w - 40 && y > free + 34 && y < h - 20 ? '' : 'hidden'; e.style.translate = `calc(${x.toFixed(1)}px - 50%) calc(${y.toFixed(1)}px - 100% - 14px)`;
+    }
+  }
+  /** What the gimbal sees, drawn into its frame on the panel. */
+  inset(renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
+    const r = $('eye').getBoundingClientRect(), { lens } = this, shadows = renderer.shadowMap.autoUpdate; if (Math.abs(lens.aspect - r.width / r.height) > 0.01) { lens.aspect = r.width / r.height; lens.updateProjectionMatrix(); } this.craft.eye(lens.position); this.gaze.x = -this.tilt; lens.quaternion.setFromEuler(this.gaze);
+    renderer.shadowMap.autoUpdate = false; renderer.setScissorTest(true); const box = [r.left, renderer.domElement.clientHeight - r.bottom, r.width, r.height] as const; renderer.setViewport(...box); renderer.setScissor(...box);
+    renderer.render(scene, lens);
+    renderer.setScissorTest(false); renderer.setViewport(0, 0, renderer.domElement.clientWidth, renderer.domElement.clientHeight); renderer.shadowMap.autoUpdate = shadows;
+  }
+}

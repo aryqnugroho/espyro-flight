@@ -5,11 +5,11 @@ import { Chase } from './chase';
 
 const { clamp, lerp } = MathUtils, NORMAL = Math.tan(MathUtils.degToRad(28)), LIFT = 0.26, AWAY = 4.6, SETTLE = 1.4; // rad, m, s from looking around to following
 const VIEWS = [
-  { id: 'chase', text: 'Kamera Kejar' },
-  { id: 'fpv', text: 'Kamera FPV. Gambar ikut miring bersama pesawat.' },
-  { id: 'gimbal', text: 'Kamera Gimbal. Seret layar untuk tilt.' },
-  { id: 'free', text: 'Kamera Bebas. Seret layar untuk memutar.' },
-  { id: 'pilot', text: 'Kamera Pilot, dari samping launcher.' },
+  { id: 'chase', name: 'Kejar', text: 'Kamera Kejar' },
+  { id: 'fpv', name: 'FPV', text: 'Kamera FPV. Gambar ikut miring bersama pesawat.' },
+  { id: 'gimbal', name: 'Gimbal', text: 'Kamera Gimbal. Seret layar untuk tilt.' },
+  { id: 'free', name: 'Bebas', text: 'Kamera Bebas. Seret layar untuk memutar.' },
+  { id: 'pilot', name: 'Pilot', text: 'Kamera Pilot, dari samping launcher.' },
 ] as const;
 export type View = (typeof VIEWS)[number]['id'];
 const angle = (x: number) => Math.atan2(Math.sin(x), Math.cos(x));
@@ -28,6 +28,7 @@ export class Views {
     canvas.addEventListener('wheel', (e) => { if (this.turnable) { e.preventDefault(); if (this.id === 'gimbal') this.tiltBy(e.deltaY * 0.0009); else this.away = clamp(this.away * Math.exp(e.deltaY * 0.001), 3, 40); } }, { passive: false });
   }
   get id(): View { return VIEWS[this.now].id; }
+  get name() { return VIEWS[this.now].name; }
   /** The picture comes from the aircraft itself. */
   get onboard() { return this.id === 'gimbal' || this.id === 'fpv'; }
   tiltBy(x: number) { this.wanted = clamp(this.wanted + x, 0, TILT_MAX); }

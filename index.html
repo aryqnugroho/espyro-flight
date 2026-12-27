@@ -24,16 +24,21 @@
     </section>
 
     <section id="hud" aria-label="Data terbang" hidden>
-      <dl id="bar">
-        <div><dt>Kecepatan</dt><dd><b id="speed">0</b> km/jam</dd></div>
-        <div><dt>Ketinggian</dt><dd><b id="height">0</b> m</dd></div>
-        <div><dt>Gas</dt><dd><b id="power">0</b>%</dd></div>
-        <div><dt>Landasan</dt><dd><svg id="arrow" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1 17 18 10 14 3 18Z" fill="currentColor"/></svg><b id="home">0 m</b></dd></div>
-        <div><dt>Sinyal</dt><dd><b id="signal">100</b>%</dd></div>
+      <div id="bar">
+        <p><span>Kecepatan</span><b id="speed">0</b> km/jam</p>
+        <div id="compass" role="img" aria-label="Kompas: bintang menandai tujuan, garis putih menandai landasan">
+          <i class="strip"><svg width="12" height="20" viewBox="0 0 12 20"><rect x="1.5" y="1" width="9" height="18" rx="1.5" fill="#fff"/><path d="M6 4v3M6 9v3M6 14v3" stroke="#0a1e33" stroke-width="1.6"/></svg></i>
+          <i class="task" hidden><svg width="20" height="20" viewBox="0 0 20 20"><path d="M10 0C10.8 6.4 13.6 9.2 20 10 13.6 10.8 10.8 13.6 10 20 9.2 13.6 6.4 10.8 0 10 6.4 9.2 9.2 6.4 10 0Z" fill="currentColor"/></svg></i>
+        </div>
+        <p><span>Ketinggian</span><b id="height">0</b> m</p>
+      </div>
+      <dl id="gauges">
+        <div class="gas"><dt>Gas</dt><dd><i id="power-bar"></i><b id="power">0</b>%</dd></div>
+        <div><dt>Sinyal</dt><dd><i id="signal-bar"></i><b id="signal">100</b>%</dd></div>
       </dl>
       <div id="tools">
         <button id="pause" type="button" aria-label="Jeda" title="Jeda (Esc)"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 2h3.5v14H4zM10.5 2H14v14h-3.5z" fill="currentColor"/></svg></button>
-        <button id="cam" type="button" aria-label="Ganti kamera" title="Ganti kamera (C)"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3h6l1.4 2H18v12H2V5h3.6zM10 7a3.8 3.8 0 1 0 0 7.6A3.8 3.8 0 0 0 10 7z" fill="currentColor" fill-rule="evenodd"/></svg></button>
+        <button id="cam" type="button" aria-label="Ganti kamera" title="Ganti kamera (C)"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3h6l1.4 2H18v12H2V5h3.6zM10 7a3.8 3.8 0 1 0 0 7.6A3.8 3.8 0 0 0 10 7z" fill="currentColor" fill-rule="evenodd"/></svg><span id="cam-name"></span></button>
       </div>
       <div id="modes" role="group" aria-label="Mode terbang">
         <button id="fbwa" type="button" aria-pressed="true" title="Sayap rata sendiri, stall dicegah (M)">FBWA</button>
@@ -41,55 +46,90 @@
         <button id="rtl" type="button" aria-pressed="false" title="Pulang sendiri (H)">RTL</button>
       </div>
       <div id="chips">
-        <p id="task" hidden><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1 17 18 10 14 3 18Z" fill="currentColor"/></svg><b></b><span></span></p>
+        <p id="task" hidden><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 0C10.8 6.4 13.6 9.2 20 10 13.6 10.8 10.8 13.6 10 20 9.2 13.6 6.4 10.8 0 10 6.4 9.2 9.2 6.4 10 0Z" fill="currentColor"/></svg><b></b><span></span></p>
+        <p id="strip"><svg width="10" height="18" viewBox="0 0 12 20" aria-hidden="true"><rect x="1.5" y="1" width="9" height="18" rx="1.5" fill="#fff"/><path d="M6 4v3M6 9v3M6 14v3" stroke="#0a1e33" stroke-width="1.6"/></svg><b>Landasan</b><span id="home">0 m</span></p>
         <p id="tilt" hidden>Tilt <b></b><span hidden>titik jatuh di luar gambar</span></p>
         <p id="wind"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1 16 8h-4v11H8V8H4Z" fill="currentColor"/></svg><span></span></p>
       </div>
       <p id="hint" role="status"></p>
       <div id="verdict" role="status"><b></b><span></span></div>
+      <dl id="legend" aria-label="Tombol utama"></dl>
       <div id="actions" hidden>
+        <button id="to-gimbal" class="primary" type="button">Kamera Gimbal <kbd>G</kbd></button>
         <button id="report" type="button">Lapor <kbd>T</kbd></button>
         <button id="drop" class="primary" type="button"><span>Lepas paket</span> <kbd>Spasi</kbd></button>
       </div>
       <button id="launch" class="primary" type="button">Lontar <kbd>Spasi</kbd></button>
     </section>
 
+    <section id="hangar" aria-labelledby="hangar-title" hidden>
+      <div id="tags"></div>
+      <header class="plate"><button id="leave" type="button" aria-label="Kembali ke menu" title="Kembali ke menu (Esc)"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 3.5 6 10l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><h2 id="hangar-title">Hangar</h2></header>
+      <div id="views" role="group" aria-label="Sudut pandang"></div>
+      <div id="bench">
+        <div id="eye" role="img" aria-label="Gambar dari gimbal di hidung pesawat"></div>
+        <div class="sheet">
+          <label><span>Tilt gimbal</span><output id="tilt-now">0°</output><input id="tilt-set" type="range" min="0" max="90" step="any" value="0"></label>
+          <label><span>Yaw</span><output id="yaw-now">0%</output><input id="yaw-set" type="range" min="-100" max="100" value="0"></label>
+          <div class="pair"><button id="door" type="button">Buka pintu</button><button id="release" type="button">Jatuhkan paket</button></div>
+        </div>
+      </div>
+      <p id="try" class="keys-only">Tombolnya sama dengan saat terbang: <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>, gas <kbd>Shift</kbd> <kbd>Z</kbd></p>
+    </section>
+
     <dialog id="menu" aria-labelledby="menu-title" data-escape="launcher">
-      <img src="/brand/nav-word-navy.png" width="132" height="34" alt="ESPYRO">
-      <h1 id="menu-title">Terbangkan PRIGATEIR</h1>
-      <fieldset id="missions">
-        <legend>Pilih misi <span id="sum"></span></legend>
+      <header class="plate"><h1 id="menu-title"><img src="/brand/nav-word-white.png" width="116" height="30" alt="ESPYRO"> Flight</h1></header>
+      <section id="missions" role="radiogroup" aria-labelledby="missions-title">
+        <h2 id="missions-title">Pilih misi <span id="sum"></span></h2>
         <div class="list"></div>
-        <p id="plan-text"></p>
-      </fieldset>
-      <button class="primary" type="button" data-do="launcher" autofocus>Terbang dari launcher</button>
-      <button type="button" data-do="air">Mulai di udara</button>
-      <details><summary>Kendali terbang</summary><div class="controls"></div></details>
-      <a href="/hangar.html">Lihat pesawat di hangar</a>
-      <button id="wipe" type="button" hidden>Hapus kemajuan</button>
-      <small>Peta: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, Overture Maps, Copernicus Sentinel-2 2026, SRTM</small>
+      </section>
+      <section id="brief" aria-label="Rencana terbang">
+        <canvas id="plan" role="img" aria-label="Peta misi"></canvas>
+        <small>Peta: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, Overture Maps, Copernicus Sentinel-2 2026, SRTM</small>
+        <div id="plan-words" aria-live="polite">
+          <h2 id="plan-name"></h2>
+          <p id="plan-text"></p>
+          <ul id="goals"></ul>
+          <p id="plan-best"></p>
+        </div>
+        <div class="go">
+          <button class="primary" type="button" data-do="launcher" autofocus>Terbang dari launcher</button>
+          <button type="button" data-do="air">Mulai di udara</button>
+        </div>
+      </section>
+      <nav class="places" aria-label="Tempat lain"><button type="button" data-do="hangar">Hangar</button><button type="button" data-open="settings">Pengaturan</button></nav>
     </dialog>
 
     <dialog id="paused" aria-labelledby="paused-title" data-escape="resume">
-      <h2 id="paused-title">Jeda</h2>
-      <button class="primary" type="button" data-do="resume" autofocus>Lanjut terbang</button>
-      <div class="pair"><button type="button" data-do="launcher">Ke launcher</button><button type="button" data-do="air">Mulai di udara</button><button type="button" data-do="again">Ulangi misi</button><button type="button" data-do="menu">Pilih misi</button></div>
-      <fieldset>
-        <legend>Mode terbang</legend>
-        <label><input type="radio" name="mode" value="assisted"><span>FBWA<small>Dibantu: sayap rata sendiri dan stall dicegah</small></span></label>
-        <label><input type="radio" name="mode" value="manual"><span>Manual<small>Stik mengatur laju putar, pesawat bisa stall</small></span></label>
-      </fieldset>
-      <fieldset>
-        <legend>Lainnya</legend>
-        <label><input type="checkbox" name="effects"><span>Efek suara</span></label>
-        <label><input type="checkbox" name="music"><span>Musik</span></label>
-        <label><input type="checkbox" name="aim"><span>Perkiraan titik jatuh<small>Tampil di Kamera Gimbal dan FPV</small></span></label>
-        <label><input type="checkbox" name="guide"><span>Bingkai jalur turun</span></label>
-        <label><input type="checkbox" name="wind"><span>Angin<small>Angin laut ringan dengan hembusan</small></span></label>
-        <label><input type="checkbox" name="invert"><span>Balik arah pitch<small>Stik ke atas menaikkan hidung</small></span></label>
-      </fieldset>
-      <div class="controls"></div>
-      <a href="/hangar.html">Lihat pesawat di hangar</a>
+      <div>
+        <h2 id="paused-title">Jeda</h2>
+        <p id="paused-text"></p>
+        <button class="primary" type="button" data-do="resume" autofocus>Lanjut terbang</button>
+        <div class="pair"><button type="button" data-do="again">Ulangi misi</button><button type="button" data-do="menu">Pilih misi</button><button type="button" data-do="launcher">Ke launcher</button><button type="button" data-do="air">Mulai di udara</button></div>
+        <button type="button" data-open="settings">Pengaturan</button>
+      </div>
+      <canvas id="where" role="img" aria-label="Peta posisi pesawat"></canvas>
+    </dialog>
+
+    <dialog id="settings" aria-labelledby="settings-title">
+      <header><h2 id="settings-title">Pengaturan</h2><button class="primary" type="button" data-close autofocus>Selesai</button></header>
+      <div class="columns">
+        <fieldset>
+          <legend>Mode terbang</legend>
+          <label><input type="radio" name="mode" value="assisted"><span>FBWA<small>Dibantu: sayap rata sendiri dan stall dicegah</small></span></label>
+          <label><input type="radio" name="mode" value="manual"><span>Manual<small>Stik mengatur laju putar, pesawat bisa stall</small></span></label>
+        </fieldset>
+        <fieldset>
+          <legend>Bantuan dan suara</legend>
+          <label><input type="checkbox" name="guide"><span>Bingkai jalur turun</span></label>
+          <label><input type="checkbox" name="aim"><span>Perkiraan titik jatuh<small>Tampil di Kamera Gimbal dan FPV</small></span></label>
+          <label><input type="checkbox" name="wind"><span>Angin<small>Angin laut ringan dengan hembusan</small></span></label>
+          <label><input type="checkbox" name="invert"><span>Balik arah pitch<small>Stik ke atas menaikkan hidung</small></span></label>
+          <label><input type="checkbox" name="effects"><span>Efek suara</span></label>
+          <label><input type="checkbox" name="music"><span>Musik</span></label>
+        </fieldset>
+        <section><h3>Kendali</h3><dl class="controls"></dl><button id="wipe" type="button" hidden>Hapus kemajuan</button></section>
+      </div>
     </dialog>
 
     <dialog id="result" aria-labelledby="result-title" data-escape="launcher">
@@ -100,7 +140,7 @@
       <div id="choices"></div>
     </dialog>
 
-    <p id="status" role="status">Memuat peta dan pesawat…</p>
+    <div id="loading"><img src="/brand/nav-word-white.png" width="232" height="60" alt="ESPYRO" fetchpriority="high"><p id="status" role="status">Menyiapkan peta dan pesawat…</p></div>
   </main>
   <script type="module" src="/src/game/main.ts"></script>
 </body>
