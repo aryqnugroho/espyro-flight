@@ -1,0 +1,51 @@
+import { Vector3 } from 'three';
+import type { Crash, Flight, Landing } from '../flight/flight';
+import { FIELD, TOUCHDOWN } from '../world/terrain';
+
+const number = (digits: number) => { const f = new Intl.NumberFormat('id', { minimumFractionDigits: digits, maximumFractionDigits: digits }); return (x: number) => f.format(x).replace('-', '−'); };
+export const whole = number(0), tenth = number(1);
+export const distance = (m: number) => (m < 995 ? `${whole(Math.round(m / 10) * 10)} m` : `${tenth(m / 1000)} km`);
+
+/** One line of help for the moment, or nothing. `airborne` counts seconds since the launch, `white` the white PAPI lamps. */
+export function hint(f: Flight, airborne: number, launched: boolean, touch: boolean, white: number): string {
+  if (f.phase === 'rail') return touch ? 'Ketuk Lontar. Gas naik sendiri.' : 'Tekan Spasi untuk melontar. Gas naik sendiri.';
+  if (f.phase !== 'air') return '';
+  if (f.speed < 1.12 * f.stallSpeed && f.above > 3) return 'Kecepatan rendah. Tambah gas atau turunkan hidung.';
+  if (launched && airborne < 5) return 'Pesawat menanjak sendiri.';
+  if (airborne < 11) return touch ? 'Geser stik kiri untuk berbelok, tarik ke bawah untuk naik.' : 'A dan D berbelok, S naik, W turun.';
+  if (airborne < 16) return touch ? 'Slider kanan mengatur gas.' : 'Shift menambah gas, Z mengurangi.';
+  const away = f.position.z - TOUCHDOWN.z, aside = Math.abs(f.position.x - FIELD.x);
+  if (away > 0 && away < 950 && aside < 30 + away * 0.25 && Math.abs(f.heading) < 0.7 && f.position.y < 180) {
+    if (away < 90 && f.position.y - FIELD.height < 9) return 'Gas ke nol, biarkan pesawat turun sendiri.';
+    if (white > 2) return 'Terlalu tinggi. Kurangi gas dan turunkan hidung.';
+    if (white < 2) return 'Terlalu rendah. Naik sampai dua lampu putih.';
+    return 'Jalur pas. Ikuti bingkai kuning ke landasan.';
+  }
+  if (Math.hypot(f.position.x, f.position.z) > 2600) return 'Pulau sudah jauh. Panah di atas menunjuk ke landasan.';
+  return '';
+}
+
+export interface Verdict { title: string; text: string; facts: [string, string][] }
+const FAILED: Record<Crash, [string, string]> = {
+  water: ['Tercebur ke laut', 'Jaga ketinggian di atas air, dan tambah gas sebelum pesawat turun.'],
+  hard: ['Turun terlalu keras', 'Tarik hidung naik sedikit tepat sebelum menyentuh rumput.'],
+  bank: ['Sayap menyentuh lebih dulu', 'Ratakan sayap sebelum pesawat dekat dengan tanah.'],
+  nose: ['Menukik ke tanah', 'Angkat hidung lebih awal, dan jaga kecepatan saat berbelok.'],
+  fast: ['Terlalu cepat', 'Tutup gas lebih awal. Kecepatan yang nyaman untuk mendarat sekitar 65 km/jam.'],
+  obstacle: ['Menabrak pohon atau bangunan', 'Beri jarak lebih saat terbang rendah.'],
+};
+export const crashed = (why: Crash): Verdict => ({ title: FAILED[why][0], text: FAILED[why][1], facts: [] });
+
+export function landed(l: Landing, end: Vector3): Verdict {
+  const inside = (x: number, z: number) => Math.abs(x - FIELD.x) < FIELD.width / 2 && Math.abs(z - FIELD.z) < FIELD.length / 2;
+  const aside = Math.abs(l.x - FIELD.x), on = inside(l.x, l.z), stayed = inside(end.x, end.z), soft = l.sink < 1.2, level = Math.abs(l.bank) < 0.14;
+  const title = !on ? 'Mendarat di luar landasan' : soft && level && aside < 3 && stayed ? 'Mendarat mulus' : 'Mendarat di landasan';
+  const text = !on ? 'Pesawat selamat. Coba luruskan dengan garis tengah sejak jauh.'
+    : !stayed ? 'Pesawat meluncur keluar landasan. Datang lebih lurus atau lebih pelan.'
+    : !soft ? 'Turunnya agak keras. Tarik hidung naik sedikit di atas rumput.'
+    : !level ? 'Sayap masih miring saat menyentuh. Ratakan lebih awal.'
+    : aside >= 3 ? 'Turunnya halus. Berikutnya, incar garis tengah.' : 'Halus, rata, dan dekat garis tengah.';
+  const facts: [string, string][] = [['Laju turun', `${tenth(l.sink)} m/dtk`], ['Kemiringan sayap', `${whole(Math.abs(l.bank) * 57.3)}°`], ['Kecepatan sentuh', `${whole(l.speed * 3.6)} km/jam`]];
+  if (on) facts.push(['Dari garis tengah', `${tenth(aside)} m`]);
+  return { title, text, facts: [...facts, ['Jarak seluncur', `${whole(l.slide)} m`]] };
+}

@@ -10,7 +10,10 @@
 
 - Aircraft files use airframe coordinates: mm, nose at x = 0, y up, left wing on +z. The livery is projected from these, so moving parts keep them and turn around `userData.hinge`. The game world is in metres, nose toward -z.
 - Surface angles are in radians; positive lifts the trailing edge.
-- `src/flight/` stays free of Three.js, so it can be tested without a browser.
+- `src/flight/` and `src/world/terrain.ts` never draw: from Three.js they use only its math classes, so they run in tests without a browser.
+- `src/world/terrain.ts` is the only source of ground height. Drawing and touching the ground both read it.
+- The flight runs in fixed steps of 1/120 s. `index.html` is the game, `hangar.html` the aircraft on its stand.
+- Budget per frame, shadow pass included: laptop 250,000 triangles and 120 draw calls. Merge or instance new scenery.
 - Export only the outer skin of the aircraft: a published game can be downloaded by anyone.
 
 ## Before a commit

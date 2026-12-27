@@ -9,7 +9,7 @@
     "preview": "vite preview --host",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:page": "node tests/hangar-page.mjs",
+    "test:page": "node tests/hangar-page.mjs && node tests/game-page.mjs",
     "bake": "node scripts/bake-aircraft.mjs"
   },
   "dependencies": {

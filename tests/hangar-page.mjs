@@ -13,13 +13,13 @@ async function run(name, options, work) {
   page.setDefaultTimeout(10000);
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) errors.push(m.text()); }); page.on('pageerror', (e) => errors.push(String(e)));
   if (name === 'nowebgl') await page.addInitScript(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (type, ...rest) { return type.startsWith('webgl') ? null : get.call(this, type, ...rest); }; });
-  await page.goto('http://localhost:4317/');
+  await page.goto('http://localhost:4317/hangar.html');
   try { await work(page); } catch (e) { await page.screenshot({ path: `${OUT}/${name}-failed.png` }); throw new Error(`${name}: ${e.message}\n${errors.join('\n')}`); }
   if (name !== 'nowebgl') {
     ok(!errors.length, `${name}: console: ${errors.join(' | ')}`);
     const wide = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth, document.getElementById('panel').scrollWidth - document.getElementById('panel').clientWidth]);
     ok(wide[0] <= wide[1] && wide[2] <= 0, `${name}: content is wider than the screen ${wide}`);
-    const tiny = await page.evaluate(() => [...document.querySelectorAll('button, input, #pad')].filter((e) => e.getBoundingClientRect().height < 44).map((e) => e.id || e.textContent));
+    const tiny = await page.evaluate(() => [...document.querySelectorAll('button, input, a, #pad')].filter((e) => e.getBoundingClientRect().height < 44).map((e) => e.id || e.textContent));
     ok(!tiny.length, `${name}: touch target below 44 px: ${tiny}`);
   }
   await context.close(); console.log(`${name} ok`);

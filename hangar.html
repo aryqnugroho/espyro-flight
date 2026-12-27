@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a1e33">
+  <title>ESPYRO Flight: hangar PRIGATEIR</title>
+  <link rel="icon" href="/brand/nav-mark.png">
+</head>
+<body>
+  <main id="hangar">
+    <section id="stage" aria-label="Model 3D PRIGATEIR">
+      <canvas id="view" tabindex="0" aria-label="Pesawat PRIGATEIR. Seret untuk memutar, gulir atau cubit untuk memperbesar."></canvas>
+      <header>
+        <img src="/brand/nav-word-white.png" width="132" height="34" alt="ESPYRO">
+        <h1>Hangar PRIGATEIR</h1>
+        <a href="/">Terbangkan pesawat</a>
+      </header>
+      <figure id="fpv">
+        <canvas width="480" height="270" aria-label="Gambar dari kamera gimbal"></canvas>
+        <figcaption>Kamera gimbal <output id="tilt-now">0°</output></figcaption>
+      </figure>
+      <div id="views" role="group" aria-label="Sudut pandang"></div>
+      <p id="status" role="status">Memuat pesawat…</p>
+    </section>
+
+    <section id="panel" aria-label="Kendali" inert>
+      <h2>Kendali</h2>
+      <div class="stick">
+        <div id="pad" tabindex="0" role="application" aria-label="Stik roll dan pitch. Tahan tombol panah untuk menggerakkan."><i></i></div>
+        <p>Tarik stik ke bawah untuk menaikkan hidung, ke samping untuk memiringkan sayap.<span class="keys"> Keyboard: W, A, S, D untuk stik dan Q, E untuk yaw.</span></p>
+      </div>
+      <div class="actions">
+        <button id="drop" class="primary" type="button">Jatuhkan paket</button>
+        <button id="door" type="button" aria-pressed="false">Buka pintu</button>
+      </div>
+      <label>Yaw <output id="yaw-now">0%</output><input id="yaw" type="range" min="-100" max="100" value="0"></label>
+      <label>Gas <output id="throttle-now">0%</output><input id="throttle" type="range" min="0" max="100" value="0"></label>
+      <label>Tilt gimbal <output id="tilt-value">0°</output><input id="tilt" type="range" min="0" max="90" value="0"></label>
+      <h2>Sudut bidang</h2>
+      <dl id="angles"></dl>
+    </section>
+  </main>
+  <script type="module" src="/src/hangar/main.ts"></script>
+</body>
+</html>

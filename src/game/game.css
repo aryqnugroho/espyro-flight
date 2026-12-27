@@ -1,0 +1,72 @@
+#game { position: fixed; inset: 0; overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#game > section { position: absolute; inset: 0; pointer-events: none; }
+#game > section > * { pointer-events: auto; }
+
+/* Flight data: one solid bar, because the ground behind it changes all the time. */
+#hud { display: grid; justify-items: center; align-content: start; gap: 10px; padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+#bar { display: flex; background: var(--hangar); color: #fff; border-radius: var(--panel); padding: 10px 6px; }
+#bar div { width: 128px; padding: 0 16px; }
+#bar div + div { box-shadow: -1px 0 rgb(185 205 224 / 0.25); }
+#bar dt { color: var(--haze); font-size: 12px; line-height: 1.3; }
+#bar dd { margin: 0; font-size: 12px; white-space: nowrap; }
+#bar b { font: 600 24px/1.2 Sora, sans-serif; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+#bar #home { font-size: 18px; line-height: 29px; }
+#arrow { vertical-align: -3px; margin-right: 8px; color: var(--signal); }
+#hud #pause { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); width: 48px; height: 48px; padding: 0; display: grid; place-items: center; background: var(--hangar); color: #fff; }
+#hud #pause:hover { background: var(--navy); }
+#hud :focus-visible, #touch :focus-visible { outline-color: var(--signal); }
+#hint { max-width: min(460px, 100%); padding: 9px 16px; border-radius: var(--field); background: var(--surface); font-weight: 600; text-align: center; text-wrap: balance; }
+#hint:empty { display: none; }
+#launch { position: absolute; bottom: max(28px, env(safe-area-inset-bottom)); min-height: 56px; padding: 0 28px; font-size: 16px; box-shadow: var(--overlay); }
+kbd { margin-left: 8px; padding: 3px 8px; border-radius: 6px; background: rgb(10 30 51 / 0.12); font: 600 13px/1 Inter, sans-serif; }
+
+#zone { position: absolute; inset: 72px 52% 0 0; touch-action: none; }
+#stick { position: absolute; left: calc(28px + env(safe-area-inset-left)); bottom: calc(28px + env(safe-area-inset-bottom)); width: 132px; height: 132px; border-radius: 50%; border: 2px solid #fff; background: rgb(10 30 51 / 0.32); pointer-events: none; }
+#stick i { position: absolute; inset: 50% auto auto 50%; width: 56px; height: 56px; margin: -28px; border-radius: 50%; background: var(--surface); }
+#gas { position: absolute; right: calc(24px + env(safe-area-inset-right)); bottom: calc(28px + env(safe-area-inset-bottom)); width: 64px; height: min(200px, 48vh); border-radius: 32px; border: 2px solid #fff; background: rgb(10 30 51 / 0.32); touch-action: none; cursor: pointer; }
+#gas i { position: absolute; left: 4px; right: 4px; bottom: calc(4px + var(--gas, 0) * (100% - 44px)); height: 36px; border-radius: 18px; background: var(--signal); }
+#gas span { position: absolute; right: calc(100% + 10px); bottom: 8px; padding: 2px 8px; border-radius: 8px; background: var(--hangar); color: #fff; font-size: 12px; font-weight: 600; }
+#game:has(dialog[open]) #touch { display: none; }
+#touch:not([hidden]) ~ #hud kbd { display: none; }
+
+dialog { margin: auto; width: min(380px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; padding: 24px; border: 0; border-radius: var(--panel); background: var(--surface); color: var(--ink); box-shadow: var(--overlay); scrollbar-width: thin; scrollbar-color: var(--chart) transparent; }
+dialog[open] { display: grid; gap: 12px; }
+dialog::backdrop { background: rgb(10 30 51 / 0.5); }
+#menu::backdrop, #result::backdrop { background: none; }
+#menu, #result { margin: auto auto auto max(4vw, 12px); }
+dialog img { width: 132px; height: auto; margin-bottom: 4px; }
+h1 { font-size: 26px; }
+dialog h2 { font-size: 22px; }
+dialog p { color: var(--body); margin-bottom: 4px; text-wrap: pretty; }
+dialog a { display: flex; align-items: center; min-height: 44px; margin-bottom: -12px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pair button { padding: 0 8px; }
+fieldset { border: 0; padding: 0; min-width: 0; }
+legend { padding: 8px 0 2px; font-weight: 600; }
+label { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 4px 0; cursor: pointer; }
+label small { display: block; color: var(--muted); font-size: 12px; line-height: 1.4; }
+label input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--navy); cursor: pointer; }
+.controls { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; margin-top: 4px; padding: 14px 16px; border-radius: var(--field); background: var(--strip); font-size: 13px; }
+.controls dd { margin: 0; text-align: right; font-weight: 600; }
+#facts { display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; margin-bottom: 8px; }
+#facts:empty { display: none; }
+#facts dt { color: var(--body); }
+#facts dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Phone held upright: the panel sits at the bottom, the aircraft above it. */
+@media (max-width: 600px) and (orientation: portrait) {
+  #bar { width: 100%; margin-right: 60px; align-self: start; justify-self: start; padding: 8px 2px; width: calc(100% - 58px); }
+  #bar div { flex: 1; width: auto; padding: 0 8px; } #bar dt { font-size: 11px; } #bar dd { font-size: 10px; }
+  #bar b { font-size: 18px; } #bar #home { font-size: 14px; line-height: 22px; } #arrow { width: 14px; margin-right: 4px; vertical-align: -5px; }
+  #menu, #result { margin: auto auto 12px; }
+  #launch { bottom: 250px !important; }
+}
+/* Phone held sideways. */
+@media (max-height: 500px) and (orientation: landscape) {
+  #bar { padding: 6px 4px; } #bar div { width: 104px; padding: 0 12px; } #bar dt { font-size: 11px; } #bar b { font-size: 19px; } #bar #home { font-size: 15px; line-height: 23px; } #arrow { width: 15px; margin-right: 5px; vertical-align: -5px; }
+  dialog { padding: 18px 20px; } h1 { font-size: 21px; } dialog h2 { font-size: 19px; }
+  #menu .controls { display: none; }
+  #paused[open] { width: min(700px, calc(100vw - 24px)); grid-template-columns: 1fr 1fr; column-gap: 32px; grid-auto-rows: min-content; }
+  #paused fieldset { grid-column: 2; grid-row: 1 / span 3; } #paused fieldset + fieldset { grid-row: 4 / span 3; }
+}
