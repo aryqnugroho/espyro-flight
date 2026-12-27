@@ -348,6 +348,13 @@ async function gcs(page) {
   await page.waitForTimeout(150);
   await fitsGcs(page, 'gcs plan portrait');
   await shot(page, 'game-gcs-portrait');
+  await page.click('#gcs-tab-fly');
+  await page.waitForTimeout(300);
+  await fitsGcs(page, 'gcs fly portrait');
+  await shot(page, 'game-gcs-fly-portrait');
+  const tag = await page.evaluate(() => { const t = document.querySelector('#gcs-cam-frame .vf-tag').getBoundingClientRect(), f = document.getElementById('gcs-cam-frame').getBoundingClientRect(); return { height: t.height, left: t.left - f.left, bottom: f.bottom - t.bottom }; });
+  ok(tag.height < 24 && tag.left < 20 && tag.bottom < 20, `camera tag is not small in the bottom left corner: ${JSON.stringify(tag)}`);
+  await page.click('#gcs-tab-plan');
   await page.setViewportSize({ width: 844, height: 390 });
   await page.waitForTimeout(200);
   await fitsGcs(page, 'gcs plan landscape');

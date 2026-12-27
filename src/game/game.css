@@ -380,7 +380,7 @@ label { cursor: pointer; }
   #bench { left: 12px; right: 12px; bottom: 196px; width: auto; display: grid; grid-template-columns: 150px 1fr; }
   #eye { border-bottom: 0; border-right: 1px solid var(--hud-line); aspect-ratio: auto; }
   .vf-live { display: none; }
-  .vf-tag { top: 14px; left: 14px; font-size: 9px; padding: 3px 5px; }
+  .vf-tag { left: 14px; font-size: 9px; padding: 3px 5px; }
   .sheet { padding: 8px 12px 10px; gap: 2px; }
   .sheet input { height: 44px; margin-top: -8px; }
   .sheet .pair button { font-size: 12px; padding: 0 6px; }
