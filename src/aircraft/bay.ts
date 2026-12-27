@@ -10,6 +10,8 @@ export class Bay {
   wantOpen = false;
   private hold = 0;
 
+  /** Seconds from the command until the package leaves. */
+  get wait() { return (1 - this.door) * DOOR_TIME; }
   toggle() { if (!this.dropping) this.wantOpen = !this.wantOpen; }
 
   drop() {

@@ -2,7 +2,7 @@
 
 Game terbang UAV di browser dengan PRIGATEIR sebagai pesawat pemain. Proyek ini berdiri sendiri. Model, livery, dan tema berasal dari ESPYRO Base.
 
-**Status:** tahap 2 dari 4, dengan peta lapangan latihan tim di Raci, Pasuruan. Pesawat bisa dilontarkan ke utara, diterbangkan, dan didaratkan dari selatan dengan perut di landasan beton. Angin, batas peta, sinyal, RTL, dan tiga kamera sudah ada. Misi dan suara menyusul di tahap 3.
+**Status:** tahap 3 dari 4 (MVP), dengan peta lapangan latihan tim di Raci, Pasuruan. Pesawat dilontarkan ke utara, mengantar paket dan melapor di titik misi, lalu didaratkan dari selatan dengan perut di landasan beton. Angin, sinyal, RTL, empat kamera, suara, dan musik sudah ada. Tahap 4 berisi misi tambahan dan kemajuan tersimpan.
 
 ## Menjalankan
 
@@ -14,8 +14,8 @@ pnpm dev        # game di http://localhost:5173, hangar di /hangar.html, alamat 
 | Perintah | Kegunaan |
 | :--- | :--- |
 | `pnpm build` | Periksa tipe, lalu buat `dist/` yang siap diunggah sebagai situs statis |
-| `pnpm test` | Uji model terbang, angin, sinyal, RTL, pendaratan, petunjuk, campuran kendali, dan model pesawat |
-| `pnpm test:page` | Terbangkan game dan uji hangar di browser sungguhan, jalankan `pnpm build` dulu |
+| `pnpm test` | Uji model terbang, paket jatuh, aturan misi, angin, sinyal, RTL, pendaratan, petunjuk, campuran kendali, dan model pesawat |
+| `pnpm test:page` | Terbangkan game dan uji hangar di browser sungguhan, jalankan `pnpm build` dulu. `node tests/game-page.mjs mission` hanya menjalankan uji misi |
 | `pnpm bake` | Buat ulang model dan livery dari ESPYRO Base di `../ESPYRO-BASE` |
 | `python scripts/bake-map.py map-data` | Buat ulang peta. Bahannya ada di `map-data/`, tidak ikut Git, dan dijelaskan di awal skrip |
 
@@ -29,12 +29,35 @@ pnpm dev        # game di http://localhost:5173, hangar di /hangar.html, alamat 
 | Yaw | Q, E | Otomatis |
 | Gas naik, turun | Shift atau X, Z | Slider kanan |
 | Lihat sekitar sebelum dilontar | Seret, roda mouse | Seret sisi kanan layar |
-| Ganti kamera: Kejar, Bebas, Pilot | C | Tombol kamera |
+| Ganti kamera: Kejar, Gimbal, Bebas, Pilot | C, atau G untuk Gimbal | Tombol kamera |
+| Tilt gimbal | R, F, seret, atau roda mouse | Seret sisi kanan layar |
+| Lepas paket | Spasi | Tombol Lepas paket |
+| Lapor titik biru | T | Tombol Lapor |
+| Mode FBWA atau Manual | M | Tombol FBWA, Manual |
 | Putar dan zoom kamera Bebas | Seret, roda mouse | Seret sisi kanan layar |
 | Pulang sendiri (RTL) | H | Tombol RTL |
 | Jeda dan pengaturan | Esc | Tombol jeda |
 
-Mode Bantu meratakan sayap sendiri dan mencegah stall. Mode Manual, arah pitch terbalik, dan bingkai jalur turun ada di layar jeda. Lampu di kiri landasan adalah PAPI: dua putih dan dua merah berarti jalur turunnya pas, lebih banyak putih berarti terlalu tinggi.
+Mode yang aktif selalu terlihat di kanan atas (FBWA, Manual, atau RTL) dan bisa diganti di tempat yang sama. FBWA meratakan sayap sendiri dan mencegah stall. Saat stik di tengah, FBWA di game ini juga menjaga ketinggian, jadi lebih mirip FBWB di ArduPilot. Arah pitch terbalik, dan bingkai jalur turun ada di layar jeda. Lampu di kiri landasan adalah PAPI: dua putih dan dua merah berarti jalur turunnya pas, lebih banyak putih berarti terlalu tinggi.
+
+## Misi
+
+| Misi | Titik | Jarak terjauh dari landasan |
+| :--- | :--- | :--- |
+| Latihan dekat | 3 | 700 m |
+| Keliling Raci | 5 | 2,3 km |
+
+1. Pilih misi di menu atau layar jeda. Saat terbang bebas, misi juga dimulai dengan mendekati bintang kuningnya.
+2. Ikuti panah ke titik, buka Kamera Gimbal, lalu kenali warna terpal. Warna diacak setiap misi, dan tiap warna punya simbol sendiri.
+3. **Oranye (segitiga) atau merah (kotak):** lepas paket. **Biru (lingkaran):** lapor dari jarak paling jauh 450 m, dengan terpal terlihat di gambar.
+4. Paket yang jatuh di dalam lingkaran putih (10 m dari pusat) dinilai **TEPAT**, di luarnya **MELESET**. Paket yang jatuh lebih dari 80 m dari titik tidak dihitung dan boleh diulang.
+5. Paket terisi lagi otomatis. Hasil per titik tampil setelah mendarat. Misi yang belum selesai berlanjut setelah jatuh atau kembali ke launcher.
+
+Lingkaran kuning di Kamera Gimbal menunjukkan tempat paket akan jatuh bila dilepas saat itu, termasuk pengaruh angin dan waktu buka pintu. Tanda ini bisa dimatikan di layar jeda. Batas 10 m, 80 m, 450 m, dan hambatan udara paket dipilih untuk permainan, bukan aturan KRTI atau hasil pengukuran.
+
+## Suara
+
+Semua suara dan musik dibuat langsung oleh browser, tanpa rekaman atau lagu orang lain. Efek dan musik bisa dimatikan terpisah di layar jeda.
 
 ## Angin, sinyal, dan batas peta
 

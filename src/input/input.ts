@@ -39,6 +39,8 @@ export class Input {
     });
   }
 
+  /** Tilt of the gimbal asked for by the keys: 1 looks further down. */
+  get tilt() { return Number(this.keys.has('KeyF')) - Number(this.keys.has('KeyR')); }
   setThrottle(x: number) { this.throttle = Math.min(1, Math.max(0, x)); this.automatic = 0; }
   launch() { this.throttle = 1; this.automatic = 4.5; }
   release() { this.keys.clear(); this.thumb = { x: 0, y: 0 }; this.held = { roll: 0, pitch: 0, yaw: 0 }; this.automatic = 0; }

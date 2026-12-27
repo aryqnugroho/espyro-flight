@@ -36,7 +36,7 @@ function liftAt(alpha: number) {
 
 /**
  * The flight itself, without any drawing. World: metres, y up, -z north. Aircraft: nose -z, right wing +x.
- * Assisted, the stick asks for a bank and a climb angle and the aircraft keeps itself out of the stall, as in FBWB of ArduPilot.
+ * Assisted, the stick asks for a bank and a climb angle and the aircraft keeps itself out of the stall, as in FBWB of ArduPilot. The game calls this mode FBWA, the name the team uses.
  * Manual, it asks for turn rates.
  */
 export class Flight {

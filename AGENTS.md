@@ -14,6 +14,9 @@
 - `public/map/` comes from `scripts/bake-map.py` and open data only. Never copy Google Maps pictures into it, and keep the credits in the start menu. The field lies on an air force base: add nothing about the base itself.
 - `src/world/`: `world.ts` ground, sea and sky; `plants.ts` trees and grass; `built.ts` houses and roads; `airfield.ts` strip and pit; `shading.ts` what they share. Leaves, plots and clouds are painted while the game loads, so they cost no download.
 - `src/flight/wind.ts` and `link.ts` hold the edge of the map, the radio signal and the return to launch. The team launches to the north and lands from the south.
+- `src/missions/`: `missions.ts` holds the points and the rules (pure), `targets.ts` draws tarps and stars, `sortie.ts` joins them with the payload bay and the falling package. `src/flight/drop.ts` is the fall itself; the mark in the gimbal picture runs the same steps, so change both by changing `Fall`.
+- Assisted flight is called FBWA on the screen. With the stick centred it also holds the height, which is closer to FBWB of ArduPilot.
+- `src/audio/sound.ts` makes every sound with Web Audio: no samples, no songs. Effects and music are switched off separately.
 - `src/world/terrain.ts` is the only source of ground height. Drawing and touching the ground both read it.
 - The flight runs in fixed steps of 1/120 s. `index.html` is the game, `hangar.html` the aircraft on its stand.
 - Budget per frame, shadow pass included: 120 draw calls and 9 ms at 1920x1080 on the owner's MX230. The map takes up to 500,000 triangles on a laptop and 280,000 on a phone, more than planned, and is at the limit of draw calls; measure before adding scenery, and merge or instance it.
