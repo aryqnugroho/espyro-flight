@@ -157,39 +157,42 @@
       </div>
     </section>
 
-    <dialog id="title" aria-labelledby="title-name" data-escape="title">
-      <h1 id="title-name" class="unseen">ESPYRO Flight</h1>
-      <nav id="sign" class="big" aria-label="Main menu">
-        <button type="button" data-do="menu" class="on" autofocus>Play</button>
-        <button type="button" data-do="hangar">Hangar</button>
-        <button type="button" data-open="settings">Settings</button>
-        <p class="keys-only"><kbd>W</kbd> <kbd>S</kbd> Navigate <kbd>Enter</kbd> Select</p>
-      </nav>
-    </dialog>
-
-    <dialog id="menu" aria-labelledby="missions-title" data-escape="title">
-      <div class="brand"><img src="/brand/logo-full.png" width="935" height="980" alt="ESPYRO, Di Angkasa Kita Jaya"></div>
-      <nav class="places" aria-label="Places"><button type="button" data-do="title">Back <kbd>Esc</kbd></button><button id="open-gcs" type="button" data-do="gcs"><span class="gcs-long">Ground Station</span><span class="gcs-short">GCS</span></button><button type="button" data-open="settings">Settings</button></nav>
+    <dialog id="menu" aria-labelledby="missions-title">
+      <h1 id="missions-title" class="unseen">ESPYRO Flight</h1>
       <div id="dock">
-        <section id="missions" role="radiogroup" aria-labelledby="missions-title">
-          <h2 id="missions-title" class="unseen">Missions</h2>
-          <div class="list"></div>
-        </section>
-        <section id="brief" aria-label="Flight plan">
-          <div class="chart"><canvas id="plan" role="img" aria-label="Mission map"></canvas>
-          <small>Peta: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, Overture Maps, Copernicus Sentinel-2 2026, SRTM</small></div>
-          <div id="plan-words" aria-live="polite">
-            <h2 id="plan-name"></h2>
-            <p id="plan-text"></p>
-            <ul id="goals"></ul>
+        <header id="dock-head">
+          <div class="brand"><img src="/brand/logo-full.png" width="935" height="980" alt="ESPYRO, Di Angkasa Kita Jaya"></div>
+          <div id="dock-tally">
+            <span id="sum"></span>
+            <span id="plan-best"></span>
           </div>
-          <div class="go">
-            <p><span id="sum"></span><span id="plan-best"></span></p>
-            <button class="primary" type="button" data-do="launcher" autofocus>Launcher Start</button>
-            <button type="button" data-do="air">Air Start</button>
-          </div>
-        </section>
+        </header>
+        <div id="dock-scroll">
+          <section id="missions" role="radiogroup" aria-label="Missions">
+            <div class="list"></div>
+          </section>
+          <section id="brief" aria-label="Flight plan">
+            <div class="chart">
+              <canvas id="plan" role="img" aria-label="Mission map"></canvas>
+              <small>Peta: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, Overture Maps, Copernicus Sentinel-2 2026, SRTM</small>
+            </div>
+            <div id="plan-words" aria-live="polite">
+              <h2 id="plan-name"></h2>
+              <p id="plan-text"></p>
+              <ul id="goals"></ul>
+            </div>
+          </section>
+        </div>
+        <div class="go">
+          <button class="primary" type="button" data-do="launcher" autofocus>Launcher Start</button>
+          <button type="button" data-do="air">Air Start</button>
+        </div>
       </div>
+      <nav class="places" aria-label="Places">
+        <button id="open-hangar" type="button" data-do="hangar">Hangar</button>
+        <button id="open-gcs" type="button" data-do="gcs"><span class="gcs-long">Ground Station</span><span class="gcs-short">GCS</span></button>
+        <button type="button" data-open="settings">Settings</button>
+      </nav>
     </dialog>
 
     <dialog id="paused" aria-labelledby="paused-title" data-escape="resume">

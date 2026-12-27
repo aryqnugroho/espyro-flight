@@ -9,15 +9,13 @@ export const STAND = new THREE.Vector3(HANGAR.x, Y + FLOOR + 1.25, HANGAR.z);
 export const HANGAR_FLOOR = Y + FLOOR;
 /** Where a visitor can look from: between the walls, in front of the bench, and a few steps outside. */
 export const INSIDE = new THREE.Box3(new THREE.Vector3(HANGAR.x - 7.5, Y + 0.3, HANGAR.z - 3.2), new THREE.Vector3(HANGAR.x + 2.45, Y + 2.65, HANGAR.z + 3.2));
-/** On the outer side wall toward the launcher: the logo of the team, and right of it the place where the start menu writes. This is the upper left corner of that place. */
-export const LETTERED = new THREE.Vector3(HANGAR.x - 1.62, Y + 2.6, HANGAR.z + HANGAR.wide / 2 + 0.03);
 export const inHangar = (p: THREE.Vector3, room = 0) => p.y < Y + HANGAR.high + room && Math.abs(p.x - HANGAR.x) < HANGAR.deep / 2 + room && Math.abs(p.z - HANGAR.z) < HANGAR.wide / 2 + room;
 
 const paint = (color: string) => new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide });
 const CLOTH = paint('#f4f6f8'), NAVY = paint('#16497b'), STEEL = paint('#aeb8c2'), DARK = paint('#20262d'), YELLOW = paint('#f2c900'), WOOD = paint('#b89368'), LAMP = paint('#ffffff'); LAMP.color.setScalar(2.4);
 
-/** Steel frame, white cloth and a work bench. `sign` is the original typograph of the team and `logo` its full logo, 1 m high; the caller merges the rest into one mesh. */
-export function buildHangar(sign: THREE.Mesh, logo: THREE.Mesh) {
+/** Steel frame, white cloth and a work bench. `sign` is the original typograph of the team; the caller merges the rest into one mesh. */
+export function buildHangar(sign: THREE.Mesh) {
   const g = new THREE.Group(), { deep: d, wide: w, eaves, high } = HANGAR, x0 = -d / 2, x1 = d / 2, rise = high - eaves;
   const add = (geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
   const box = (sx: number, sy: number, sz: number, m: THREE.Material, x: number, y: number, z: number) => add(new THREE.BoxGeometry(sx, sy, sz), m, x, y, z);
@@ -36,7 +34,6 @@ export function buildHangar(sign: THREE.Mesh, logo: THREE.Mesh) {
     box(0.05, 0.05, w, STEEL, x, eaves - 0.03, 0);
   }
   box(0.06, 0.46, w + 0.1, CLOTH, x0 - 0.05, eaves - 0.05, 0); box(0.07, 0.07, w + 0.1, NAVY, x0 - 0.05, eaves - 0.31, 0); box(0.05, 0.94, 2.8, CLOTH, x0 - 0.1, eaves + 0.17, 0); sign.rotation.y = -Math.PI / 2; sign.position.set(x0 - 0.14, eaves + 0.17, 0); g.add(sign); // tall enough to read the line below the name
-  logo.scale.setScalar(1.6); logo.position.set(-2.55, 1.72, w / 2 + 0.03); g.add(logo);
   for (const z of [-1.5, 1.5]) box(2.4, 0.05, 0.16, LAMP, 0.2, eaves - 0.12, z);
 
   // Bench along the back wall, with what the team works on.

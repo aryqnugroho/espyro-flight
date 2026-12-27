@@ -27,8 +27,8 @@ const state = (page) => page.evaluate(() => { const f = window.espyro.flight; re
 const until = (page, test, timeout = 15000) => page.waitForFunction(`(() => { const f = window.espyro.flight, i = window.espyro.input; return ${test}; })()`, null, { timeout }).catch(async () => { throw new Error(`never: ${test}, but ${JSON.stringify(await state(page))}`); });
 const choose = (page, id) => page.locator(`#missions input[value=${id}]`).check({ force: true });
 const opened = (page, id) => page.waitForFunction((d) => document.getElementById(d).open, id, { timeout: 30000 });
-/** From the start screen to the missions, by a click or a tap. */
-const menu = async (page, press = (b) => b.click()) => { await opened(page, 'title'); await still(page); await press(page.getByRole('button', { name: 'Play' })); await opened(page, 'menu'); await still(page); };
+/** Waits for the main hub / mission menu to be open and settled. */
+const menu = async (page) => { await opened(page, 'menu'); await still(page); };
 /** The blade between two places has gone. */
 const still = (page) => page.waitForFunction(() => !document.getElementById('sweep').matches(':popover-open'));
 const closed = async (page) => { await page.waitForFunction(() => !document.querySelector('dialog[open]') && !document.getElementById('hud').hidden); await page.waitForTimeout(80); }; // the close event comes just after the dialog has gone
@@ -38,17 +38,30 @@ async function fits(page, where) {
   ok(wide[0] <= wide[1] && !(wide[2] > 0), `${where}: content is wider than the screen ${wide}`);
   const tiny = await page.evaluate(() => [...document.querySelectorAll('button, label, input[type=range], #gas, #stick')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && getComputedStyle(e).visibility !== 'hidden' && (r.height < 44 || r.width < 44); }).map((e) => e.id || e.textContent));
   ok(!tiny.length, `${where}: touch target below 44 px: ${tiny}`);
-  const covered = await page.evaluate(() => { const r = [...document.querySelectorAll('#gauges, #bar, #pause, #cam, #modes, #hint, #task, #strip, #tilt, #wind, #legend, #launch, #to-gimbal, #report, #drop, #verdict.on, #stick, #gas, #gas span, .wall h2, #views, #leave, #sign, #bench, #try, #menu .brand, .places, #dock')].map((e) => [e.id || 'label', e.getBoundingClientRect()]).filter(([, b]) => b.width); return r.flatMap(([a, p], i) => r.slice(i + 1).filter(([, q]) => p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom).map(([b]) => `${a} on ${b}`)); });
+  const covered = await page.evaluate(() => { const r = [...document.querySelectorAll('#gauges, #bar, #pause, #cam, #modes, #hint, #task, #strip, #tilt, #wind, #legend, #launch, #to-gimbal, #report, #drop, #verdict.on, #stick, #gas, #gas span, .wall h2, #views, #leave, #bench, #try, .places, #dock')].map((e) => [e.id || 'label', e.getBoundingClientRect()]).filter(([, b]) => b.width); return r.flatMap(([a, p], i) => r.slice(i + 1).filter(([, q]) => p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom).map(([b]) => `${a} on ${b}`)); });
   ok(!covered.length, `${where}: ${covered}`);
 }
 
 async function keyboard(page) {
-  // The words on the wall: chosen by keys like in any game, and exactly where the picture shows the wall.
-  await opened(page, 'title'); await still(page); await page.waitForTimeout(200); await shot(page, 'game-title'); await fits(page, 'title'); const chosen = () => page.evaluate(() => document.activeElement.textContent); ok((await chosen()) === 'Play', 'Play is not chosen at the start');
-  await page.keyboard.press('s'); ok((await chosen()) === 'Hangar', 'S does not move down'); await page.keyboard.press('ArrowUp'); await page.keyboard.press('w'); ok((await chosen()) === 'Settings', 'the choice does not go round'); await page.keyboard.press('Enter'); await opened(page, 'settings'); await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.getElementById('settings').open); ok(await page.evaluate(() => document.getElementById('title').open), 'the settings do not lead back to the start');
-  await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await opened(page, 'menu'); await still(page); await page.keyboard.press('Escape'); await menu(page); await page.waitForTimeout(200); await shot(page, 'game-menu'); await fits(page, 'menu');
-  // Every mission has its own flight plan, and none of them is cut off.
-  for (const id of ['keliling', 'gerbang', 'survei', 'suar', 'luncur', 'bebas', 'dekat']) { await choose(page, id); await page.waitForTimeout(40); await fits(page, `menu, ${id}`); ok(await page.evaluate(() => { const b = document.getElementById('brief'); return b.scrollHeight <= b.clientHeight + 1 && document.getElementById('menu').scrollHeight <= innerHeight && document.getElementById('plan').width > 0; }), `the plan of ${id} is cut off`); } await page.locator('#menu [data-do=launcher]').focus();
+  // Opens directly on the Flight Deck Split Rail hub beside the launcher.
+  await menu(page); await page.waitForTimeout(200); await shot(page, 'game-menu'); await fits(page, 'menu');
+  ok((await page.evaluate(() => document.activeElement.textContent)) === 'Launcher Start', 'Launcher Start is not focused at the start');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(80); ok(await page.evaluate(() => document.getElementById('menu').open), 'Escape closed the root hub');
+  await page.locator('#menu [data-open=settings]').click(); await opened(page, 'settings'); await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.getElementById('settings').open); ok(await page.evaluate(() => document.getElementById('menu').open), 'Settings did not return to the hub');
+  // Every mission has its own flight plan, and the primary start buttons stay visible inside the viewport.
+  const checkStartVisible = async (where) => {
+    const bad = await page.evaluate(() => {
+      const m = document.getElementById('menu');
+      const btns = [...m.querySelectorAll('.go button')].filter((b) => !b.hidden);
+      return { overflow: m.scrollHeight > innerHeight + 1, canvas: document.getElementById('plan').width, clipped: btns.filter((b) => b.getBoundingClientRect().bottom > innerHeight + 0.5).map((b) => b.textContent) };
+    });
+    ok(!bad.overflow && bad.canvas > 0 && !bad.clipped.length, `${where}: ${JSON.stringify(bad)}`);
+  };
+  for (const id of ['keliling', 'gerbang', 'survei', 'suar', 'luncur', 'bebas', 'dekat']) { await choose(page, id); await page.waitForTimeout(40); await fits(page, `menu, ${id}`); await checkStartVisible(`menu, ${id}`); }
+  // Short wide laptop viewport: start buttons stay pinned and reachable with no cut-off.
+  await page.setViewportSize({ width: 1366, height: 660 }); await page.waitForTimeout(200); await shot(page, 'game-menu-short'); await fits(page, 'menu short'); await checkStartVisible('menu short');
+  await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(150);
+  await page.locator('#menu [data-do=launcher]').focus();
   await page.keyboard.press('Enter'); await closed(page); ok((await state(page)).phase === 'rail', 'not on the launcher');
   // Look around before the launch, right in front of the nose; the launch brings the camera back behind the aircraft.
   const side = () => page.evaluate(() => { const { camera, flight } = window.espyro; return { z: camera.position.z - flight.position.z, away: camera.position.distanceTo(flight.position) }; });
@@ -126,7 +139,7 @@ async function mission(page) {
 }
 /** The hangar beside the pit: every part moves by the same keys and thumbs as in flight. `press` clicks or taps. */
 const surface = (page, i, text) => page.waitForFunction(([n, t]) => document.querySelectorAll('#tags b')[n].textContent === t, [i, text], { timeout: 4000 }).catch(async () => { throw new Error(`surface ${i} should be "${text}" but is "${await page.locator('#tags b').nth(i).textContent()}"`); });
-const stand = async (page, press) => { await opened(page, 'title'); await still(page); await press(page.getByRole('button', { name: 'Hangar' })); await page.waitForFunction(() => window.espyro.hangar.on && window.espyro.flight.phase === 'rail' && !document.getElementById('tags').hidden); await still(page); await page.waitForTimeout(200); };
+const stand = async (page, press) => { await opened(page, 'menu'); await still(page); await press(page.getByRole('button', { name: 'Hangar' })); await page.waitForFunction(() => window.espyro.hangar.on && window.espyro.flight.phase === 'rail' && !document.getElementById('tags').hidden); await still(page); await page.waitForTimeout(200); };
 async function hangar(page) {
   await stand(page, (b) => b.click()); await shot(page, 'game-hangar'); await fits(page, 'hangar'); ok((await page.evaluate(() => window.espyro.craft.root.position.distanceTo(window.espyro.flight.position))) > 20, 'the aircraft does not stand in the hangar');
   await page.keyboard.down('d'); await page.keyboard.down('s'); await surface(page, 1, '20° up'); await surface(page, 2, '23° up'); await surface(page, 3, '23° up'); await page.keyboard.up('d'); await page.keyboard.up('s'); await page.keyboard.down('e'); await surface(page, 2, '23° up'); await surface(page, 3, '23° down'); await page.keyboard.up('e');
@@ -168,8 +181,8 @@ async function trials(page) {
   await page.getByRole('button', { name: 'Missions' }).click(); await opened(page, 'menu'); await page.getByRole('button', { name: 'Settings' }).click(); await opened(page, 'settings'); await page.getByRole('button', { name: 'Reset Progress' }).click(); ok(await page.evaluate(() => window.espyro.progress.stars > 0), 'one press wipes everything'); await page.getByRole('button', { name: 'Ya, hapus' }).click(); ok((await page.locator('#sum').textContent()) === '0/18 stars' && !(await page.evaluate(() => localStorage.getItem('espyro-flight-progress'))), 'the progress stays');
 }
 async function thumbs(page, name) {
-  await opened(page, 'title'); await still(page); await page.waitForTimeout(200); await shot(page, `${name}-title`); await fits(page, `${name} title`);
-  await stand(page, (b) => b.tap()); await shot(page, `${name}-hangar`); await fits(page, `${name} hangar`); { const b = await page.locator('#stick').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2, t = await page.context().newCDPSession(page), send = (type, ...p) => t.send('Input.dispatchTouchEvent', { type, touchPoints: p }); await send('touchStart', { x, y }); await send('touchMove', { x: x + 60, y }); await surface(page, 1, '20° up'); await send('touchEnd'); await surface(page, 1, '0°'); } await page.getByRole('button', { name: 'Back to menu' }).tap(); await menu(page, (b) => b.tap()); await page.waitForTimeout(200); await shot(page, `${name}-menu`); await fits(page, `${name} menu`);
+  await menu(page); await page.waitForTimeout(200); await shot(page, `${name}-menu`); await fits(page, `${name} menu`);
+  await stand(page, (b) => b.tap()); await shot(page, `${name}-hangar`); await fits(page, `${name} hangar`); { const b = await page.locator('#stick').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2, t = await page.context().newCDPSession(page), send = (type, ...p) => t.send('Input.dispatchTouchEvent', { type, touchPoints: p }); await send('touchStart', { x, y }); await send('touchMove', { x: x + 60, y }); await surface(page, 1, '20° up'); await send('touchEnd'); await surface(page, 1, '0°'); } await page.getByRole('button', { name: 'Back to menu' }).tap(); await menu(page);
   await page.getByRole('button', { name: 'Launcher Start' }).tap(); await closed(page); await page.waitForTimeout(200); await shot(page, `${name}-rail`); await fits(page, name);
   { const b = await page.locator('#launch').boundingBox(); ok(Math.abs(b.x + b.width / 2 - page.viewportSize().width / 2) < 2, 'Launch is not in the middle'); }
   await page.getByRole('button', { name: 'Launch' }).tap(); await until(page, "f.phase === 'air' && f.position.y > 26");

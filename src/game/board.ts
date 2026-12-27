@@ -27,7 +27,7 @@ export class Board {
   /** Marks the chosen mission and tells what it is about, what it asks for, and how it went so far. */
   show(id: string) {
     const plan: Plan | null = PLANS.find((p) => p.id === id) ?? null, set = (name: string, text: string) => { document.getElementById(name)!.textContent = text; }, best = plan && this.progress.best[plan.id];
-    this.id = plan ? id : 'bebas'; const { input } = this.rows.get(this.id)!, list = input.closest('.list')!, row = input.parentElement!; input.checked = true; list.scrollLeft = row.offsetLeft - (list.clientWidth - row.offsetWidth) / 2; // on a phone the list runs past the edge
+    this.id = plan ? id : 'bebas'; const { input } = this.rows.get(this.id)!, list = input.closest('.list')!, row = input.parentElement!; input.checked = true; if (list.scrollWidth > list.clientWidth) list.scrollLeft = row.offsetLeft - (list.clientWidth - row.offsetWidth) / 2; // on a portrait phone the list scrolls sideways
     set('plan-name', plan?.name ?? 'Free Flight'); set('plan-text', plan?.text ?? 'Terbang sesuka hati. Dekati bintang kuning untuk memulai misi.'); set('plan-best', best ? `Best ${tell(plan, best.value)}` : '');
     document.getElementById('goals')!.replaceChildren(...goals(plan).map(([count, text]) => { const li = make('li'); li.append(stars(count), make('span', '', text)); return li; }));
   }

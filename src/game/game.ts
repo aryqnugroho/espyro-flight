@@ -25,7 +25,6 @@ import { advice, crashed, distance, hint, landed, whole } from './hints';
 import { drawPlan } from './plan-map';
 import { Progress } from './progress';
 import { loadSettings, saveSettings, type Switch } from './settings';
-import { Title } from './title';
 import { Views, type View } from './views';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -60,7 +59,7 @@ export async function startGame() {
   const settings = loadSettings(), ground: Ground = { height: groundHeight, water: isWater, blocked: (p) => blockedAtField(p) || world.blocked(p), wind: (p, above, time, out) => { windAt(p, above, time, settings.wind, out); } };
   const flight = new Flight(ground), autopilot = new Autopilot(ground), sortie = new Sortie(scene, craft, flight, ground, renderer), sound = new Sound(), input = new Input($('zone'), $('stick'), $('gas'));
   const still = matchMedia('(prefers-reduced-motion: reduce)'), views = new Views(camera, canvas, () => still.matches, craft.eye), quality = new Quality(), link = new Link(), rays = new Rays(), progress = new Progress(), breeze = new THREE.Vector3(), sight = new THREE.Vector3();
-  const title = new Title(scene, craft, $('sign'), () => still.matches), hangar = new Hangar(scene, canvas, craft, input, () => still.matches, (cue) => sound.cue(cue));
+  const hangar = new Hangar(scene, canvas, craft, input, () => still.matches, (cue) => sound.cue(cue));
   const floor = (x: number, z: number) => Math.max(0, groundHeight(x, z));
   let playing = false, launched = false, airborne = 0, over = 0, prop = Math.PI / 2, clock = 0, notice = '', noticed = 0, judged = 0, was = flight.phase, warned = false, from: 'launcher' | 'air' = 'launcher', ending = 0, record = false;
   let autoPlan: AutoCommand[] | null = null, usedAuto = false, gcsAssist = false, gcsFromMenu = false, trailTick = 0, gcsYaw = 0;
@@ -69,7 +68,8 @@ export async function startGame() {
   const judge = (v: Verdict) => { const e = $('verdict'); write(e.firstElementChild!, v.title); write(e.lastElementChild!, v.text); e.classList.toggle('good', v.good); e.classList.add('on'); judged = 3; };
 
   // ---- Screens ----
-  const menu = $<HTMLDialogElement>('menu'), paused = $<HTMLDialogElement>('paused'), result = $<HTMLDialogElement>('result'), dialogs = [$<HTMLDialogElement>('title'), menu, paused, result];
+  const menu = $<HTMLDialogElement>('menu'), paused = $<HTMLDialogElement>('paused'), result = $<HTMLDialogElement>('result'), dialogs = [menu, paused, result];
+  menu.addEventListener('cancel', (e) => e.preventDefault());
   const plan = () => PLANS.find((p) => p.id === settings.mission) ?? null, dead = () => sortie.mission instanceof Glide;
   /** Without a motor there is nothing to launch, so that mission has one way to begin. */
   const offer = () => { const airborneOnly = plan()?.kind === 'glide'; for (const b of document.querySelectorAll<HTMLElement>('[data-do=launcher]')) b.hidden = airborneOnly; menu.querySelector('[data-do=air]')!.classList.toggle('primary', airborneOnly); paused.querySelector<HTMLElement>('[data-do=again]')!.hidden = !sortie.mission; };
@@ -78,7 +78,7 @@ export async function startGame() {
   const draw = () => { if (menu.open) drawPlan($<HTMLCanvasElement>('plan'), picture, plan()); if (paused.open) drawPlan($<HTMLCanvasElement>('where'), picture, plan(), { x: flight.position.x, z: flight.position.z, heading: flight.heading }); };
   const pose = () => { craft.root.position.copy(flight.position); craft.root.quaternion.copy(flight.attitude); craft.setSurfaces(flight.surfaces); craft.setProp(prop, 0); };
   /** Where the camera stands while nobody flies. */
-  let place: 'title' | 'missions' | 'hangar' | null = null; const middle = { x: 0.5, y: 0.5 };
+  let place: 'missions' | 'hangar' | null = null, openShare = 1; const middle = { x: 0.5, y: 0.5 };
   /** Changes places behind a sweep over the whole screen. The popover lies above the dialogs, and is raised again above the one that opens behind it. */
   const sweep = (then: () => void) => {
     const e = $('sweep'); if (still.matches || e.matches(':popover-open')) { then(); return; }
@@ -88,15 +88,15 @@ export async function startGame() {
   /** Things that stand still have a painted shadow on the ground. Under its roof the hangar throws a real one, which must not darken the ground a second time. */
   const roofed = (on: boolean) => { field.solid.castShadow = on; for (const o of outside) o.receiveShadow = !on; const s = world.sun.shadow.camera, r = on ? 5.5 : 3; s.left = s.bottom = -r; s.right = s.top = r; s.updateProjectionMatrix(); world.shine(on); };
   /** The aircraft waits on the launcher, and the camera stands at `to`. */
-  function settle(to: 'title' | 'missions' | 'hangar') {
+  function settle(to: 'missions' | 'hangar') {
     if (hangar.on) hangar.leave(); flight.toLauncher(ON_RAIL); input.throttle = 0; prop = Math.PI / 2; pose(); craft.setDoors(0); usedAuto = false; trail.length = 0; trailTick = 0; sortie.reset(); board.refresh(); $('hud').hidden = $('lens').hidden = true; camera.layers.enable(HOUSING);
-    place = to; title.show(to === 'title'); $('hangar').hidden = to !== 'hangar'; $('touch').hidden = to !== 'hangar' && !touch; if (to === 'hangar') { hangar.enter(); (document.activeElement as HTMLElement | null)?.blur(); } else open(to === 'title' ? dialogs[0] : menu);
+    place = to; $('hangar').hidden = to !== 'hangar'; $('touch').hidden = to !== 'hangar' && !touch; if (to === 'hangar') { hangar.enter(); (document.activeElement as HTMLElement | null)?.blur(); } else open(menu);
     roofed(to === 'hangar'); frameUp();
   }
   function act(what: string) {
     if (what === 'gcs') { openGcs('plan', true); return; }
-    if (what === 'title' || what === 'hangar') { sweep(() => settle(what as 'title' | 'hangar')); return; } if (what === 'menu') { if (place) sweep(() => settle('missions')); else settle('missions'); return; }
-    place = null; title.show(false); camera.clearViewOffset(); roofed(false);
+    if (what === 'hangar') { sweep(() => settle('hangar')); return; } if (what === 'menu') { if (place) sweep(() => settle('missions')); else settle('missions'); return; }
+    place = null; camera.clearViewOffset(); roofed(false);
     if (what === 'again') { usedAuto = false; sortie.begin(plan()); what = from; }
     if (what === 'launcher' && plan()?.kind === 'glide') what = 'air';
     if (what === 'launcher') { flight.toLauncher(ON_RAIL); input.throttle = 0; from = what; }
@@ -111,7 +111,7 @@ export async function startGame() {
   }
   for (const b of document.querySelectorAll<HTMLElement>('[data-open]')) b.onclick = () => $<HTMLDialogElement>(b.dataset.open!).showModal();
   $('settings').addEventListener('click', (e) => { if ((e.target as Element).closest('[data-close]')) $<HTMLDialogElement>('settings').close(); });
-  $('leave').onclick = () => act('title'); addEventListener('keydown', (e) => { if (hangar.on && e.code === 'Escape') { e.preventDefault(); act('title'); } });
+  $('leave').onclick = () => act('menu'); addEventListener('keydown', (e) => { if (hangar.on && e.code === 'Escape') { e.preventDefault(); act('menu'); } });
   const pause = () => { if (!playing) return; const m = sortie.mission; write($('paused-text'), m ? `${m.plan.name}. ${m.label}.` : 'Free Flight.'); open(paused); };
   const launch = () => { if (playing && flight.phase === 'rail' && !launched) { launched = true; flight.launch(); input.launch(); sound.cue('launch'); } };
   const turnHome = () => { if (playing && dead()) { say('Motor mati, jadi RTL tidak bisa dipakai.'); return; } if (playing && flight.phase === 'air' && link.pilot !== 'failsafe') { if (link.pilot === 'auto') link.setAuto(false); link.toggle(); noticed = 0; sound.cue('click'); if (link.pilot === 'player') say('Kendali kembali ke Anda.'); } };
@@ -173,7 +173,7 @@ export async function startGame() {
       if (!autoPlan?.length || dead()) return;
       sweep(() => {
         gcsFromMenu = false; gcs.hide(); gcsAssist = false; input.muted = false;
-        place = null; title.show(false); camera.clearViewOffset(); roofed(false);
+        place = null; camera.clearViewOffset(); roofed(false);
         flight.toLauncher(ON_RAIL); input.throttle = 0; from = 'launcher';
         launched = warned = false; airborne = over = noticed = judged = ending = 0; trail.length = 0; trailTick = 0; was = flight.phase;
         sortie.reset(); link.reset(); views.snap(flight.attitude, flight.heading); views.show('chase', flight.heading);
@@ -239,21 +239,24 @@ export async function startGame() {
   /** Shares of the screen: where the middle of the picture belongs so that no panel lies over the aircraft. */
   const frameUp = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight, share = (id: string) => $(id).getBoundingClientRect();
-    title.shape(w / h); if (hangar.on) { const r = share('bench'), beside = r.left > w * 0.4; middle.x = beside ? r.left / w / 2 : 0.5; middle.y = beside ? 0.5 : (r.top + 64) / h / 2; hangar.shape(w / h, beside ? r.left / w : 1, beside ? 0.86 : (r.top - 110) / h); return; }
-    if (!menu.open) return; const dock = share('dock'); middle.x = 0.5; middle.y = (dock.top + 40) / h / 2; // the aircraft in the open picture above the dock
+    if (hangar.on) { const r = share('bench'), beside = r.left > w * 0.4; middle.x = beside ? r.left / w / 2 : 0.5; middle.y = beside ? 0.5 : (r.top + 64) / h / 2; hangar.shape(w / h, beside ? r.left / w : 1, beside ? 0.86 : (r.top - 110) / h); return; }
+    if (!menu.open) return;
+    const dock = share('dock'), side = dock.width < w * 0.65;
+    if (side) { openShare = Math.max(0.45, (w - dock.right) / w); middle.x = (dock.right + w) / 2 / w; middle.y = 0.52; }
+    else { openShare = 1; middle.x = 0.5; middle.y = (dock.top + 36) / h / 2; }
   };
   new ResizeObserver(() => { resize(); if (place) frameUp(); draw(); if (gcs.open && gcs.tab === 'plan') gcs.drawPlanMap(); }).observe(canvas.parentElement!); resize();
 
   /** Behind the start menu: the aircraft on its launcher, with the pit and its hangar behind. */
   function showLauncher() {
-    const a = 2.5 + (still.matches ? 0 : Math.sin(clock * 0.12) * 0.12), wide = camera.aspect > 1, r = wide ? 5 : 4.9;
+    const a = 2.5 + (still.matches ? 0 : Math.sin(clock * 0.12) * 0.12), wide = camera.aspect > 1, r = wide ? Math.max(5.1, 3.6 / openShare) : 4.9;
     camera.up.set(0, 1, 0); camera.fov = wide ? 42 : 58; camera.position.set(ON_RAIL.x + r * Math.cos(a), ON_RAIL.y + 1, ON_RAIL.z + r * Math.sin(a)); camera.lookAt(ON_RAIL.x, ON_RAIL.y + 0.35, ON_RAIL.z);
   }
   /** Camera and aircraft while nobody flies. */
   function ashore(dt: number) {
-    const own = place === 'hangar' ? hangar : place === 'title' ? title : null, { x, y } = middle, w = canvas.clientWidth, h = canvas.clientHeight; if (own) { own.update(dt); camera.up.set(0, 1, 0); camera.position.copy(own.view.position); camera.quaternion.copy(own.view.quaternion); camera.fov = own.view.fov; } else showLauncher();
-    if (place === 'title') camera.clearViewOffset(); else camera.setViewOffset(w, h, (0.5 - x) * w, (0.5 - y) * h, w, h);
-    camera.updateProjectionMatrix(); if (own) own.seat(); else pose(); if (place === 'title') title.write(camera, w, h);
+    const own = place === 'hangar' ? hangar : null, { x, y } = middle, w = canvas.clientWidth, h = canvas.clientHeight; if (own) { own.update(dt); camera.up.set(0, 1, 0); camera.position.copy(own.view.position); camera.quaternion.copy(own.view.quaternion); camera.fov = own.view.fov; } else showLauncher();
+    camera.setViewOffset(w, h, (0.5 - x) * w, (0.5 - y) * h, w, h);
+    camera.updateProjectionMatrix(); if (own) own.seat(); else pose();
   }
 
   function readouts() {
@@ -438,7 +441,7 @@ export async function startGame() {
   renderer.info.autoReset = false; world.shine(false); flight.toLauncher(ON_RAIL); pose();
   showLauncher(); world.update(0, camera.position, ON_RAIL);
   await renderer.compileAsync(scene, camera);
-  settle('title');
+  settle('missions');
   Object.assign(window, { espyro: { craft, hangar, flight, input, link, autopilot, gcs, sortie, views, sound, progress, rays, renderer, scene, camera, setAutoPlan: (p: AutoCommand[] | null) => { autoPlan = p; } } }); // for the page test and for measuring
   requestAnimationFrame((now) => { before = now; frame(now); });
 }
