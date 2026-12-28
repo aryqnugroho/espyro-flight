@@ -27,7 +27,15 @@ export class Hangar {
     this.orbit = new OrbitControls(this.view, canvas); Object.assign(this.orbit, { enableDamping: true, enablePan: false, minDistance: 0.45, maxDistance: 7, enabled: false }); this.orbit.addEventListener('start', () => { this.goal = null; this.mark(-1); });
     this.fallen = craft.payload.clone(); this.fallen.scale.setScalar(0.001); this.fallen.visible = false; scene.add(this.fallen);
     this.buttons = VIEWS.map(([name], i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.onclick = () => this.look(i); $('views').append(b); return b; });
-    this.tags = TAGS.map(([id, name]) => { const e = document.createElement('p'), now = document.createElement('b'); e.append(name, now); $('tags').append(e); return { id, e, now }; });
+    this.tags = TAGS.map(([id, name]) => {
+      const e = document.createElement('p'), now = document.createElement('b');
+      const label = document.createElement('span');
+      label.textContent = name;
+      e.dataset.short = id.startsWith('ail') ? 'AIL ' + id.at(-1) : 'RUDV ' + id.at(-1);
+      e.append(label, now);
+      $('tags').append(e);
+      return { id, e, now };
+    });
     this.yawInput.addEventListener('pointerup', () => { this.yawInput.value = '0'; }); // springs back like the stick; from the keyboard it stays
     this.door.onclick = () => { this.bay.toggle(); cue('doors'); }; this.release.onclick = () => { if (this.bay.drop()) cue('doors'); }; this.dropped = () => cue('release');
   }
@@ -63,11 +71,19 @@ export class Hangar {
 
   /** Names on the four surfaces, where `camera` shows them. */
   label(camera: THREE.PerspectiveCamera, w: number, h: number) {
-    camera.updateMatrixWorld(); const set: { x: number; y: number }[] = [], menu = $('leave').parentElement!.getBoundingClientRect();
+    camera.updateMatrixWorld();
+    const set: { x: number; y: number }[] = [], menu = $('leave').parentElement!.getBoundingClientRect();
+    const fixed = $('tags').offsetTop > 0;
     for (const { id, e, now } of this.tags) {
-      const p = this.craft.spot(id, this.spot).project(camera), x = ((p.x + 1) / 2) * w, root = ((1 - p.y) / 2) * h, a = Math.round(this.surfaces[id] / DEG);
-      let y = root; for (const s of [...set, ...set]) if (Math.abs(s.x - x) < 170 && Math.abs(s.y - y) < 32) y = s.y - 32; set.push({ x, y }); e.style.zIndex = String(9 - set.length); e.style.setProperty('--stem', `${12 + root - y}px`); // names never lie on each other
+      const a = Math.round(this.surfaces[id] / DEG);
       write(now, a ? `${Math.abs(a)}° ${a > 0 ? 'up' : 'down'}` : '0°'); e.classList.toggle('moved', a !== 0);
+      if (fixed) {
+        e.style.visibility = '';
+        e.style.translate = '';
+        continue;
+      }
+      const p = this.craft.spot(id, this.spot).project(camera), x = ((p.x + 1) / 2) * w, root = ((1 - p.y) / 2) * h;
+      let y = root; for (const s of [...set, ...set]) if (Math.abs(s.x - x) < 170 && Math.abs(s.y - y) < 32) y = s.y - 32; set.push({ x, y }); e.style.zIndex = String(9 - set.length); e.style.setProperty('--stem', `${12 + root - y}px`); // names never lie on each other
       e.style.visibility = p.z < 1 && x > 40 && x < w - 40 && y > 44 && y < h - 20 && (y > menu.bottom + 34 || x > menu.right + 90) ? '' : 'hidden'; e.style.translate = `calc(${x.toFixed(1)}px - 50%) calc(${y.toFixed(1)}px - 100% - 14px)`;
     }
   }

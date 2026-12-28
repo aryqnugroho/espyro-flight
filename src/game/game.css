@@ -96,7 +96,8 @@ button kbd { margin-left: 6px; }
 #stick i { position: absolute; inset: 50% auto auto 50%; width: 56px; height: 56px; margin: -28px; border-radius: 50%; background: #fff; }
 #gas { position: absolute; right: calc(24px + env(safe-area-inset-right)); bottom: calc(28px + env(safe-area-inset-bottom)); width: 64px; height: min(200px, 48vh); border-radius: 2px; border: 1px solid rgb(255 255 255 / 0.72); background: rgb(10 30 51 / 0.42); touch-action: none; cursor: pointer; }
 #gas i { position: absolute; left: 4px; right: 4px; bottom: calc(4px + var(--gas, 0) * (100% - 40px)); height: 32px; border-radius: 1px; background: var(--signal); }
-#gas span { position: absolute; left: 50%; translate: -50%; bottom: calc(100% + 8px); padding: 3px 7px; border: 1px solid var(--hud-line); border-radius: 0; background: var(--glass-dense); color: #fff; font: 500 11px/1 var(--mono); letter-spacing: 0.1em; }
+#gas span { position: absolute; left: 50%; translate: -50%; bottom: calc(100% + 8px); padding: 3px 7px; border: 1px solid var(--hud-line); border-radius: 0; background: var(--glass-dense); color: #fff; font: 500 11px/1 var(--mono); white-space: nowrap; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
+#gas i::after { content: ""; position: absolute; inset: 50% 25% auto; height: 2px; background: var(--ink); }
 #game:has(dialog[open]) :is(#touch, #hud, #lens) { display: none; }
 #touch:not([hidden]) ~ #hud :is(button kbd, .gas) { display: none; }
 #touch:not([hidden]) ~ #hud #actions { right: calc(100px + env(safe-area-inset-right)); bottom: calc(28px + env(safe-area-inset-bottom)); flex-direction: column; }
@@ -164,10 +165,11 @@ label { cursor: pointer; }
 #menu .launch-btn:hover svg { translate: 4px 0; }
 
 /* Numbered Flight Menu rows from espyro.vercel.app #flight-menu */
-.home-nav { display: grid; }
+.home-nav { display: grid; background: var(--glass); border-inline: 1px solid var(--hud-line); }
 .home-nav button { display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 0 4px; border: 0; border-top: 1px solid rgb(255 255 255 / 0.24); border-radius: 0; background: transparent; color: #fff; font: 600 14px/1 Inter, sans-serif; text-align: left; text-shadow: 0 1px 8px rgb(7 22 38 / 0.6); transition: border-color 150ms var(--ease), color 150ms var(--ease); }
 .home-nav button:last-child { border-bottom: 1px solid rgb(255 255 255 / 0.24); }
-.home-nav .nav-idx { font: 500 12px/1 var(--mono); color: var(--haze); }
+.home-nav .nav-idx { font: 500 12px/1 var(--mono); color: var(--dim); }
+.home-nav button { padding-inline: 14px; }
 .home-nav .nav-star { color: var(--signal); opacity: 0; transition: opacity 150ms var(--ease); }
 .home-nav button:hover, .home-nav button:focus-visible { background: rgb(10 30 51 / 0.42); border-top-color: var(--signal); color: var(--signal); }
 .home-nav button:hover .nav-idx, .home-nav button:focus-visible .nav-idx { color: var(--signal); }
@@ -314,6 +316,13 @@ label { cursor: pointer; }
 #gcs-fly-actions button[aria-pressed="true"]:hover { background: var(--signal-hover); border-color: var(--signal-hover); color: var(--ink); }
 #gcs-fly-actions .primary { grid-column: 1 / -1; min-height: 46px; }
 
+#gcs-side { container-type: inline-size; }
+@container (max-width: 325px) {
+  .gcs-row-head select { grid-column: 2 / -1; }
+  .gcs-row-head button:first-of-type { grid-column: 3; }
+  .gcs-row-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 /* ---- Small windows ---- */
 @media (max-width: 1100px) {
   #home-stage { grid-template-columns: 244px minmax(0, 1fr) 236px; padding: 18px 20px; }
@@ -346,12 +355,13 @@ label { cursor: pointer; }
   .home-brief { grid-row: 2; grid-column: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
   .home-brief-head, #home-mission-text, #home-mission-best { display: none; }
   .home-brief-body { padding: 0 0 0 12px; min-width: 0; }
-  #home-mission-name { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #home-mission-name { font-size: 13px; white-space: normal; line-height: 1.2; text-wrap: balance; }
   #menu .home-change { width: auto; flex: none; gap: 6px; border-top: 0; border-left: 1px solid var(--hud-divider); padding: 0 12px; font-size: 12px; }
   .home-launch { grid-row: 4; pointer-events: auto; }
   #menu .launch-btn { min-height: 48px; }
-  .home-nav { grid-row: 5; grid-template-columns: 1fr 1fr; gap: 0 14px; margin-top: 8px; pointer-events: auto; }
-  .home-nav button { min-height: 44px; font-size: 13px; border-top: 1px solid rgb(255 255 255 / 0.22); border-bottom: 0; }
+  .home-nav { grid-row: 5; grid-template-columns: 1fr 1fr; margin-top: 10px; pointer-events: auto; }
+  .home-nav button { min-height: 44px; grid-template-columns: 20px 1fr auto; padding-inline: 10px; font-size: 13px; border-top: 1px solid var(--hud-line); border-bottom: 0; }
+  .home-nav button:nth-child(odd) { border-right: 1px solid var(--hud-line); }
   .home-nav button:nth-child(n+3) { border-bottom: 1px solid rgb(255 255 255 / 0.22); }
   .home-foot { display: none; }
 
@@ -360,16 +370,23 @@ label { cursor: pointer; }
   #dock-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   #missions { border-right: 0; border-bottom: 1px solid var(--hud-divider); overflow-y: hidden; }
   #missions .list { display: flex; gap: 4px; padding: 6px 26px 6px 10px; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 26px), transparent 100%); }
-  .list label { display: flex; flex: 0 0 auto; white-space: nowrap; min-height: 44px; padding: 4px 12px; border: 1px solid var(--hud-divider); }
+  #missions .list { scroll-snap-type: x proximity; scroll-padding-inline: 10px 26px; }
+  .list label { display: flex; flex: 0 0 auto; scroll-snap-align: start; white-space: nowrap; min-height: 44px; padding: 4px 12px; border: 1px solid var(--hud-divider); }
   .list label:has(:checked) { border-color: var(--signal); border-left-width: 1px; }
   #brief { padding: 12px; gap: 10px; } #brief canvas { height: 128px; } #plan-name { font-size: 17px; }
 
   #hud { justify-items: start; } #launch, #actions { justify-self: center; } #bar { width: calc(100% - 52px); gap: 6px; } #bar p { flex: 1 1 0; width: auto; font-size: 10px; } #bar p span { display: block; margin: 0; } #bar p b { font-size: 17px; } #compass { flex: none; width: 176px; }
   #tools { flex-direction: column; } #tools #cam, #tools #gcs-btn { padding: 0; } #cam-name, #gcs-btn span { display: none; }
   #modes { position: static; } #modes button { min-width: 44px; padding: 0 9px; font-size: 11px; }
-  #gauges { top: calc(var(--top) + 68px); left: calc(var(--left) + 218px); height: 40px; padding: 0 8px; gap: 8px; } #gauges dt { display: none; }
+  #gauges { top: calc(var(--top) + 68px); left: auto; right: calc(var(--right) + 52px); height: 40px; padding: 0; }
+  #gauges dt { display: none; }
+  #hud { grid-template-columns: minmax(0, 1fr); }
+  #chips { max-width: calc(100% - 50px); }
   #chips { justify-content: start; } #hint, #verdict { justify-self: center; } #task:not([hidden]) ~ #strip { display: none; }
-  #launch { bottom: 262px; } #touch:not([hidden]) ~ #hud #actions { right: calc(96px + env(safe-area-inset-right)); } #touch:not([hidden]) ~ #hud #actions button { min-width: 116px; padding: 0 8px; }
+  #launch { bottom: calc(262px + env(safe-area-inset-bottom)); }
+  #touch:not([hidden]) ~ #hud #actions { right: calc(102px + env(safe-area-inset-right)); bottom: calc(186px + env(safe-area-inset-bottom)); }
+  #touch:not([hidden]) ~ #hud #actions button { min-width: 116px; padding: 0 8px; }
+  #gas { height: min(200px, 30dvh); }
 
   .wall { right: var(--right); grid-template-columns: 1fr auto; gap: 8px; }
   .wall-id { padding: 4px 10px 6px; }
@@ -377,11 +394,12 @@ label { cursor: pointer; }
   .wall-id h2 { font-size: 22px; }
   #views { width: 100%; display: grid; grid-template-columns: repeat(4, 1fr); }
   #views button { padding: 0 6px; font-size: 11.5px; }
-  #bench { left: 12px; right: 12px; bottom: 196px; width: auto; display: grid; grid-template-columns: 150px 1fr; }
+  #bench { left: 12px; right: 12px; bottom: calc(196px + env(safe-area-inset-bottom)); width: auto; display: grid; grid-template-columns: minmax(0, 1fr) max(194px, 56%); }
+  #game:has(#hangar:not([hidden])) #gas { left: auto; right: calc(24px + env(safe-area-inset-right)); }
   #eye { border-bottom: 0; border-right: 1px solid var(--hud-line); aspect-ratio: auto; }
   .vf-live { display: none; }
   .vf-tag { left: 14px; font-size: 9px; padding: 3px 5px; }
-  .sheet { padding: 8px 12px 10px; gap: 2px; }
+  .sheet { padding: 8px 8px 10px; gap: 2px; }
   .sheet input { height: 44px; margin-top: -8px; }
   .sheet .pair button { font-size: 12px; padding: 0 6px; }
 
@@ -396,6 +414,31 @@ label { cursor: pointer; }
   #paused[open] { grid-template-columns: 1fr; } .paused-chart { order: -1; } #paused canvas { min-height: 0; height: 190px; }
   .columns { grid-template-columns: 1fr; padding-inline: 18px; } .columns > section { grid-area: auto; } #settings header { padding-left: 18px; }
   #result { margin: auto auto 12px; }
+}
+
+/* Leave room for the camera and pause column on narrow phones. */
+@media (max-width: 400px) and (orientation: portrait) {
+  #bar { gap: 3px; }
+  #compass { width: 40vw; }
+  #bar p b { font-size: 15px; }
+  #modes button { padding-inline: 5px; }
+  #gauges dd { width: 44px; flex-wrap: wrap; justify-content: center; row-gap: 4px; }
+  #gauges b { min-width: 0; }
+  #bars { flex-basis: 100%; justify-content: center; }
+  #chips p { padding: 5px; gap: 4px; font-size: 12px; }
+  #hint { font-size: 13px; }
+  #eye .vf-tag { left: 4px; font-size: 8px; padding: 3px; }
+}
+
+@media (orientation: portrait) and (max-height: 680px) {
+  .wall-id .eyebrow { display: none; }
+  .wall-id { min-height: 44px; align-content: center; }
+  #touch:not([hidden]) ~ #hud #actions { right: auto; left: calc(var(--left) + 10px); }
+  #launch { bottom: calc(220px + env(safe-area-inset-bottom)); }
+  #bench { bottom: calc(168px + env(safe-area-inset-bottom)); }
+  #game:has(#hangar:not([hidden])) :is(#stick, #gas) { bottom: calc(12px + env(safe-area-inset-bottom)); }
+  #game:has(#hangar:not([hidden])) #gas { height: 118px; }
+  #game:has(#hangar:not([hidden])) #zone { height: 160px; }
 }
 
 /* Phone held sideways. */
@@ -415,13 +458,16 @@ label { cursor: pointer; }
   #plan-name { font-size: 16px; } #plan-text { font-size: 11.5px; line-height: 1.3; } #goals { gap: 2px 12px; } #goals li { font-size: 11px; } .go { padding-top: 4px; }
 
   #gcs { padding: 8px 12px; gap: 6px; }
-  #gcs-plan, #gcs-fly { grid-template-columns: minmax(0, 1fr) 360px; grid-template-rows: minmax(0, 1fr); gap: 8px; }
+  #gcs-plan, #gcs-fly { grid-template-columns: minmax(0, 1fr) min(360px, 50vw); grid-template-rows: minmax(0, 1fr); gap: 8px; }
   #gcs-title { font-size: 17px; }
   #gcs-tabs button { font-size: 11.5px; padding: 0 12px; }
   #gcs-side, #gcs-fly-side { padding: 10px; }
   #gcs-plan-map { min-height: 140px; }
   #gcs-cam-frame { min-height: 140px; }
   #gcs-fly-map { height: 120px; }
+  #gcs-cam-bar button { padding-inline: 12px; }
+  #gcs-cam-frame { min-width: 0; }
+  #gcs-cam-tilt { padding-right: 8px; }
   #tools #gcs-btn span { display: none; }
   #tools #gcs-btn { padding: 0; }
 
@@ -435,6 +481,56 @@ label { cursor: pointer; }
   #views { grid-column: auto; } #views button { padding: 0 11px; font-size: 11.5px; }
   #game:has(#hangar:not([hidden])) #gas { left: calc(176px + env(safe-area-inset-left)); bottom: calc(16px + env(safe-area-inset-bottom)); height: 108px; }
   #bench { width: 266px; } .sheet { gap: 0; padding: 6px 12px 10px; } .sheet input { margin-top: -8px; } .sheet .pair button { font-size: 12px; padding: 0 6px; }
+  #eye { aspect-ratio: auto; height: clamp(72px, 100dvh - 222px, 148px); }
 
   dialog { padding: 16px 18px; gap: 8px; } dialog h2 { font-size: 19px; } #paused[open] { padding: 14px; grid-template-columns: 330px 1fr; } #paused > div:first-child { gap: 8px; } #paused-text { margin: 0; } #paused .primary, #choices .primary { min-height: 46px; } #paused canvas { min-height: 0; } #won svg { width: 28px; height: 28px; } .columns { gap: 16px 28px; } .columns > section { grid-area: 2 / 1; } .columns > fieldset + fieldset { grid-area: 1 / 2 / span 2; }
+}
+
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 800px) {
+  #cam-name, #gauges dt, .wall-id { display: none; }
+  #tools #cam, #gauges { padding: 0; }
+  #hud { justify-items: start; grid-template-columns: minmax(0, 1fr); }
+  #bar { margin-left: 76px; gap: 4px; }
+  #bar p { width: 64px; font-size: 10px; }
+  #bar p span { display: block; }
+  #bar p b { font-size: 15px; }
+  #compass { width: clamp(140px, 29vw, 220px); }
+  #chips { max-width: calc(100% - 206px); }
+  #chips p { padding: 4px 6px; gap: 5px; font-size: 12px; }
+  #hint, #verdict, #launch { justify-self: center; }
+  #hint { font-size: 12px; padding: 4px 8px; margin-top: 12px; }
+  #modes { top: calc(var(--top) + 58px); }
+  #modes button { padding-inline: 5px; }
+  #bench { width: min(42vw, 266px); }
+  #views button { padding-inline: 8px; }
+  #leave { grid-column: 1; grid-row: 1; }
+  #views { grid-column: 2; grid-row: 1; }
+  #tags p { padding: 3px 5px; font-size: 10px; }
+  #gas { height: min(42dvh, 180px); }
+  #paused[open] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+
+/* Use a fixed surface monitor when four floating labels would obscure the airframe. */
+@media (orientation: portrait) and (max-height: 740px) and (max-width: 600px),
+       (orientation: landscape) and (max-height: 500px) and (max-width: 800px) {
+  #hangar #tags {
+    inset: calc(var(--top) + 112px) 12px auto;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2px;
+  }
+  #tags p {
+    position: static;
+    padding: 3px 0;
+    text-align: center;
+    font-size: 10px;
+  }
+  #tags p::before { content: attr(data-short); color: var(--dim); }
+  #tags p::after { display: none; }
+  #tags p span { position: absolute; width: 1px; overflow: hidden; clip-path: inset(50%); }
+  #tags b { display: block; margin: 2px 0 0; color: white; }
+  #tags .moved b { color: var(--signal); }
+}
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 800px) {
+  #hangar #tags { inset: calc(var(--top) + 52px) calc(min(42vw, 266px) + var(--right) + 10px) auto var(--left); }
 }

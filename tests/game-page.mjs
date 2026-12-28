@@ -205,6 +205,38 @@ async function trials(page) {
   // Wiping asks first.
   await page.getByRole('button', { name: 'Missions' }).click(); await opened(page, 'menu'); await page.getByRole('button', { name: 'Settings' }).click(); await opened(page, 'settings'); await page.getByRole('button', { name: 'Reset Progress' }).click(); ok(await page.evaluate(() => window.espyro.progress.stars > 0), 'one press wipes everything'); await page.getByRole('button', { name: 'Ya, hapus' }).click(); ok((await page.locator('#sum').textContent()) === '0/18 stars' && !(await page.evaluate(() => localStorage.getItem('espyro-flight-progress'))), 'the progress stays');
 }
+async function compactPhone(page) {
+  await stand(page, (button) => button.tap());
+  const gas = page.locator('#gas');
+  const track = await gas.boundingBox();
+  for (const percent of [50, 100, 0]) {
+    await page.touchscreen.tap(track.x + track.width / 2, track.y + track.height - 22 - (track.height - 44) * percent / 100);
+    await page.waitForFunction((value) => document.getElementById('gas').getAttribute('aria-valuenow') === String(value), percent);
+    const handle = await gas.locator('i').boundingBox();
+    const center = handle.y + handle.height / 2 - track.y;
+    const expected = track.height - 21 - (track.height - 42) * percent / 100;
+    ok(Math.abs(center - expected) < 2, `Hangar throttle stuck at ${center} for ${percent}%`);
+  }
+  await fits(page, 'compact hangar');
+  await gas.press('End');
+  await page.waitForFunction(() => document.getElementById('gas-value').textContent === '100');
+  await shot(page, 'game-compact-hangar');
+  await gas.press('Home');
+  await page.waitForFunction(() => document.getElementById('gas-value').textContent === '0');
+  await page.getByRole('button', { name: 'Back to menu' }).tap();
+  await menu(page);
+  await page.locator('#home-stage [data-do=launcher]').tap();
+  await closed(page);
+  await fits(page, 'compact launcher');
+  await page.locator('#launch').tap();
+  await page.locator('#to-gimbal').waitFor();
+  for (const [width, height] of [[320, 568], [360, 640], [568, 320], [640, 360]]) {
+    await page.setViewportSize({ width, height });
+    await fits(page, `flight at ${width}`);
+    await shot(page, `game-compact-${width}`);
+  }
+}
+
 async function thumbs(page, name) {
   await menu(page); await page.waitForTimeout(200); await shot(page, `${name}-menu`); await fits(page, `${name} menu`);
   if (name === 'game-portrait') {
@@ -348,6 +380,11 @@ async function gcs(page) {
   await page.waitForTimeout(150);
   await fitsGcs(page, 'gcs plan portrait');
   await shot(page, 'game-gcs-portrait');
+  await page.setViewportSize({ width: 320, height: 568 });
+  await fitsGcs(page, 'compact GCS plan');
+  const command = await page.locator('.gcs-row-head select').first().boundingBox();
+  ok(command.width >= 150, 'compact GCS command label is clipped');
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.click('#gcs-tab-fly');
   await page.waitForTimeout(300);
   await fitsGcs(page, 'gcs fly portrait');
@@ -366,6 +403,7 @@ async function gcs(page) {
 
 const wide = { viewport: { width: 1440, height: 900 } }, phone = (width, height) => ({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
 try {
+  await run('game-compact', phone(320, 568), compactPhone);
   await Promise.all([run('game-keyboard', wide, keyboard), run('game-landing', wide, landing), run('game-mission', wide, mission)]);
   await Promise.all([run('game-fpv', { viewport: { width: 1000, height: 700 } }, fpv), run('game-trials', { viewport: { width: 1000, height: 700 } }, trials), run('game-gcs', wide, gcs)]);
   await Promise.all([

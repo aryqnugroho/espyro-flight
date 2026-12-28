@@ -262,7 +262,15 @@ export async function startGame() {
   /** Shares of the screen: where the middle of the picture belongs so that no panel lies over the aircraft. */
   const frameUp = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight, share = (id: string) => $(id).getBoundingClientRect();
-    if (hangar.on) { const r = share('bench'), beside = r.left > w * 0.4; middle.x = beside ? r.left / w / 2 : 0.5; middle.y = beside ? 0.5 : (r.top + 64) / h / 2; hangar.shape(w / h, beside ? r.left / w : 1, beside ? 0.86 : (r.top - 110) / h); return; }
+    if (hangar.on) {
+      const r = share('bench'), beside = r.left > w * 0.4;
+      const tags = share('tags');
+      const header = tags.top > 0 ? tags.bottom : share('views').bottom;
+      middle.x = beside ? r.left / w / 2 : 0.5;
+      middle.y = beside ? 0.5 : (r.top + header) / (2 * h);
+      hangar.shape(w / h, beside ? r.left / w : 1, beside ? 0.86 : Math.max(0.1, (r.top - header) / h));
+      return;
+    }
     if (!menu.open) return;
     if (w > h) { middle.x = 0.56; middle.y = 0.54; }
     else { middle.x = 0.5; middle.y = 0.45; }
@@ -281,11 +289,21 @@ export async function startGame() {
     camera.updateProjectionMatrix(); if (own) own.seat(); else pose();
   }
 
+  function updateThrottle() {
+    const gas = Math.round(input.throttle * 100);
+    const slider = $('gas');
+    if (slider.getAttribute('aria-valuenow') !== String(gas)) {
+      slider.style.setProperty('--gas', String(gas / 100));
+      slider.setAttribute('aria-valuenow', String(gas));
+      write($('gas-value'), String(gas));
+    }
+    return gas;
+  }
+
   function readouts() {
-    const p = flight.position, dx = FIELD.x - p.x, dz = FIELD.z - p.z, gas = Math.round(input.throttle * 100);
+    const p = flight.position, dx = FIELD.x - p.x, dz = FIELD.z - p.z, gas = updateThrottle();
     write($('speed'), whole(flight.speed * 3.6)); write($('height'), whole(Math.round(p.y - FIELD.height) || 0)); write($('power'), String(gas)); write($('home'), distance(Math.hypot(dx, dz)));
     write($('cam-name'), views.name); $('legend').hidden = touch || flight.phase !== 'rail' || launched; $('power-bar').style.setProperty('--full', String(gas / 100)); [...$('bars').children].forEach((e, i) => e.classList.toggle('on', link.strength > Math.max(LOST, i / 5)));
-    $('gas').style.setProperty('--gas', String(gas / 100)); $('gas').setAttribute('aria-valuenow', String(gas));
     // Before the launch: where the wind blows to, as seen by the camera. Its mean comes from 19 degrees east of north (see windAt, and the map is turned by 11).
     $('wind').hidden = flight.phase !== 'rail'; const view = camera.getWorldDirection(sight), blows = flight.wind.lengthSq() > 0;
     $('wind').firstElementChild!.toggleAttribute('hidden', !blows); $('wind').querySelector('svg')!.style.rotate = `${Math.round((Math.atan2(-Math.sin(FROM), -Math.cos(FROM)) - Math.atan2(view.x, -view.z)) * 57.3)}deg`;
@@ -362,7 +380,11 @@ export async function startGame() {
       if (flight.phase !== was) { was = flight.phase; if (was === 'slide') sound.cue('belly'); if (was === 'crashed') sound.cue('crash'); }
       const lost = link.countdown > 0 || link.pilot === 'failsafe'; if (lost && !warned) sound.cue('alarm'); warned = lost;
       if ((flight.phase === 'stopped' || flight.phase === 'crashed') && (over += dt) > 0.8) { if (gcs.open) { gcs.hide(); gcsAssist = false; input.muted = false; gcsFromMenu = false; } showResult(true); } else if (ending > 0 && (ending -= dt) <= 0) { if (gcs.open) { gcs.hide(); gcsAssist = false; input.muted = false; gcsFromMenu = false; } showResult(false); }
-    } else if (place) { flight.time += dt; ashore(dt); }
+    } else if (place) {
+      flight.time += dt;
+      ashore(dt);
+      if (hangar.on) updateThrottle();
+    }
     sound.update(playing ? { power: flight.power, speed: flight.speed, away: craft.root.position.distanceTo(camera.position), sliding: flight.phase === 'slide' } : hangar.on ? { power: hangar.power * 0.7, speed: 0, away: STAND.distanceTo(camera.position), sliding: false } : null);
     const moving = playing || !!place, eye = camera.position; field.sock.update(windAt(field.sock.at, 4, flight.time, settings.wind, breeze), flight.time);
     world.update(moving ? dt : 0, eye, craft.root.position, breeze.length(), edge(eye.x, eye.z), playing ? views.zoom : 1); field.updatePapi(craft.root.position, camera.position);
