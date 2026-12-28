@@ -425,7 +425,7 @@ export async function startGame() {
     }
     sound.update(playing ? { power: flight.power, speed: flight.speed, away: craft.root.position.distanceTo(camera.position), sliding: flight.phase === 'slide' } : hangar.on ? { power: hangar.power * 0.7, speed: 0, away: STAND.distanceTo(camera.position), sliding: false } : null);
     const moving = playing || !!place, eye = camera.position; field.sock.update(windAt(field.sock.at, 4, flight.time, settings.wind, breeze), flight.time);
-    world.update(moving ? dt : 0, eye, craft.root.position, breeze.length(), edge(eye.x, eye.z), playing ? views.zoom : 1); field.updatePapi(craft.root.position, camera.position);
+    world.update(moving ? dt : 0, eye, craft.root.position, breeze, edge(eye.x, eye.z), playing ? views.zoom : 1); field.updatePapi(craft.root.position, camera.position);
     if (gcs.open) {
       gcs.setLocked(link.pilot === 'auto');
       if (gcs.tab === 'plan') {

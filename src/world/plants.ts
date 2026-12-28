@@ -23,11 +23,12 @@ export function foliage() {
   if (shared) return shared;
   const map = plants();
   const material = patch(new THREE.MeshLambertMaterial({ map, vertexColors: true, alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide }), {
-    colour: 'diffuseColor.rgb /= max(sampledDiffuseColor.a, 0.1);', uniforms: { seconds: air.time, breeze: air.breeze }, vertexHead: 'uniform float seconds, breeze;', // the clear parts of the picture are black: take that share out again
+    colour: 'diffuseColor.rgb /= max(sampledDiffuseColor.a, 0.1);', uniforms: { seconds: air.time, windXZ: air.wind }, vertexHead: 'uniform float seconds; uniform vec2 windXZ;', // the clear parts of the picture are black: take that share out again
     vertex: `
       #ifdef USE_INSTANCING
         vec2 stand = instanceMatrix[3].xz; float swing = sin(seconds * 1.6 + stand.x * 0.21 + stand.y * 0.13) + 0.5 * sin(seconds * 3.7 + stand.x * 0.4 + position.x * 0.7);
-        transformed.xz += vec2(0.8, 0.6) * swing * breeze * 0.0004 * position.y * position.y;
+        vec2 localWind = windXZ * mat2(instanceMatrix[0].xz, instanceMatrix[2].xz);
+        transformed.xz += localWind * (0.6 + swing) * 0.00065 * position.y * position.y;
       #endif`,
   });
   const cut = material.onBeforeCompile;
@@ -57,9 +58,10 @@ export function broadleaf(clumps: number) {
   const s: Shape = { p: [], n: [], uv: [], c: [] }, rnd = random(5), out = new THREE.Vector3(), mid = new THREE.Vector3(), u = new THREE.Vector3(), v = new THREE.Vector3(), colour = new THREE.Color(), near = clumps > 20, size = near ? 1.5 : 2.5, tall = near ? 3 : 1.9;
   for (let i = 0; i < clumps; i++) {
     const y = 1 - ((i + 0.5) / clumps) * 1.5, r = Math.sqrt(1 - y * y), a = i * GOLD; out.set(Math.cos(a) * r, y, Math.sin(a) * r);
-    mid.set(out.x * (4.2 - size * 0.55), 6.3 + out.y * tall, out.z * (4.2 - size * 0.55));
+    const spread = (4.2 - size * 0.55) * (1 + 0.13 * Math.sin(3 * a) + 0.08 * Math.cos(7 * a));
+    mid.set(out.x * spread, 6.3 + out.y * tall + 0.35 * Math.cos(5 * a), out.z * spread);
     u.set(-out.z, rnd() * 0.5 - 0.25, out.x).normalize(); v.crossVectors(out, u).normalize(); const spin = rnd() * 6.283, w = u.clone(); u.multiplyScalar(Math.cos(spin)).addScaledVector(v, Math.sin(spin)); v.multiplyScalar(Math.cos(spin)).addScaledVector(w, -Math.sin(spin));
-    card(s, CLUMP, mid, u.multiplyScalar(size), v.multiplyScalar(size * 0.85), out.setY(out.y + 0.5).normalize(), colour.set(['#6d8a47', '#7d9a52', '#62803f'][i % 3]).multiplyScalar(0.78 + 0.3 * Math.max(0, y)));
+    card(s, CLUMP, mid, u.multiplyScalar(size), v.multiplyScalar(size * 0.85), out.setY(out.y + 0.5).normalize(), colour.set(['#6d8a47', '#7d9a52', '#62803f'][i % 3]).multiplyScalar(0.67 + 0.42 * Math.max(0, y) + 0.1 * Math.sin(a * 5)));
   }
   const parts = [build(s), solid(new THREE.CylinderGeometry(near ? 0.12 : 0.2, near ? 0.24 : 0.42, 5.4, near ? 7 : 3, 1, true).translate(0, 2.4, 0), '#6b5a45'), solid(new THREE.OctahedronGeometry(2.7, near ? 1 : 0).scale(1, near ? 0.9 : 0.62, 1).translate(0, 6.2, 0), '#34472a')];
   if (near) for (let i = 0; i < 4; i++) parts.push(solid(new THREE.CylinderGeometry(0.05, 0.1, 3.4, 5, 1, true).translate(0, 1.7, 0).rotateZ(0.75).rotateY(i * 1.6).translate(0, 3.6, 0), '#6b5a45'));
@@ -125,10 +127,11 @@ export function buildGrass(ground: THREE.Texture, count: number, reach: number, 
   for (const a of [0, 1.9]) card(s, TUFT, new THREE.Vector3(0, 0.13, 0), new THREE.Vector3(Math.cos(a) * 0.42, 0, Math.sin(a) * 0.42), new THREE.Vector3(0, 0.15, 0), up, white);
   const base = foliage().material as THREE.MeshLambertMaterial, material = patch(new THREE.MeshLambertMaterial({ map: base.map, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide }), {
     colour: 'diffuseColor.rgb = vSoil * (0.3 + 0.8 * diffuseColor.r / max(sampledDiffuseColor.a, 0.1));', head: 'varying vec3 vSoil;',
-    uniforms: { soil: { value: ground }, seconds: air.time, breeze: air.breeze }, vertexHead: 'uniform sampler2D soil; uniform float seconds, breeze; varying vec3 vSoil;',
+    uniforms: { soil: { value: ground }, seconds: air.time, windXZ: air.wind }, vertexHead: 'uniform sampler2D soil; uniform float seconds; uniform vec2 windXZ; varying vec3 vSoil;',
     vertex: `vec4 foot = instanceMatrix[3]; vSoil = texture2D(soil, vec2(foot.x, -foot.z) / ${(2 * HALF).toFixed(1)} + 0.5).rgb;
       transformed *= 1.0 - smoothstep(0.55, 1.0, distance(foot.xz, cameraPosition.xz) / ${reach.toFixed(1)});
-      transformed.x += (sin(seconds * 2.3 + foot.x * 0.6 + foot.z * 0.4) + 0.6) * breeze * 0.05 * position.y;`,
+      vec2 localWind = windXZ * mat2(instanceMatrix[0].xz, instanceMatrix[2].xz);
+      transformed.xz += localWind * (sin(seconds * 2.3 + foot.x * 0.6 + foot.z * 0.4) + 0.8) * 0.055 * position.y;`,
   });
   const cut = material.onBeforeCompile; material.onBeforeCompile = (sh, r) => { cut(sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'); };
   const mesh = new THREE.InstancedMesh(build(s), material, count), rnd = random(9), spots = Array.from({ length: count }, () => ({ x: rnd() * 2 * reach, z: rnd() * 2 * reach, i: NaN, j: NaN, size: 0.6 + rnd() * 0.9, turn: rnd() * 6.283 })), o = new THREE.Object3D();

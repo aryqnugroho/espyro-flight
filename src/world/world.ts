@@ -28,7 +28,7 @@ const plotPicture = (small: boolean) => painted(small ? 1024 : 2048, small ? 102
   const split = (x: number, y: number, w: number, h: number) => {
     const long = Math.max(w, h), short = Math.min(w, h);
     if (long > 95 || (long > 42 && rnd() < 0.78) || short > 46) { const t = 0.36 + rnd() * 0.28; if (w > h * (0.75 + rnd() * 0.5)) { split(x, y, w * t, h); split(x + w * t, y, w * (1 - t), h); } else { split(x, y, w, h * t); split(x, y + h * t, w, h * (1 - t)); } return; }
-    const tone = 96 + rnd() * 64, ripe = rnd() < 0.24 ? 130 + rnd() * 110 : rnd() * 70; g.fillStyle = `rgb(${tone},${ripe},0)`; g.fillRect(x, y, w, h);
+    const tone = 88 + rnd() * 82, ripe = rnd() < 0.24 ? 130 + rnd() * 110 : rnd() * 70; g.fillStyle = `rgb(${tone},${ripe},0)`; g.fillRect(x, y, w, h);
     if (rnd() < 0.66) { const across = rnd() < 0.5, gap = 1.3 + rnd() * 0.9; g.strokeStyle = `rgba(${rnd() < 0.5 ? 60 : 185},${ripe},0,0.4)`; g.lineWidth = gap * 0.42; g.beginPath(); for (let d = gap; d < (across ? h : w) - 1; d += gap) { if (across) { g.moveTo(x + 1, y + d); g.lineTo(x + w - 1, y + d); } else { g.moveTo(x + d, y + 1); g.lineTo(x + d, y + h - 1); } } g.stroke(); }
     g.strokeStyle = 'rgb(112,60,255)'; g.lineWidth = 0.7 + rnd() * 1.1; g.strokeRect(x, y, w, h);
   };
@@ -40,7 +40,7 @@ function buildTerrain(ground: THREE.Texture, small: boolean, noise: THREE.Textur
   cover.minFilter = cover.magFilter = THREE.LinearFilter; cover.needsUpdate = true; plots.wrapS = plots.wrapT = THREE.RepeatWrapping; plots.anisotropy = 8;
   // One pixel of the satellite picture is 10 m. Plots, banks and tufts add what it cannot show; near the ground they also show the speed.
   const material = patch(new THREE.MeshLambertMaterial({ map: ground }), {
-    uniforms: { coverMap: { value: cover }, plotMap: { value: plots }, noiseMap: { value: noise }, seconds: air.time, ...SKY.uniforms }, head: `uniform sampler2D coverMap, plotMap, noiseMap; uniform float seconds; ${SKY.glsl}`, colour: `
+    uniforms: { coverMap: { value: cover }, plotMap: { value: plots }, noiseMap: { value: noise }, drift: air.drift, ...SKY.uniforms }, head: `uniform sampler2D coverMap, plotMap, noiseMap; uniform vec2 drift; ${SKY.glsl}`, colour: `
     vec2 at = vWorld.xz; float broad = texture2D(noiseMap, at / 410.0).r, middle = texture2D(noiseMap, at / 67.0).r, fine = texture2D(noiseMap, mat2(0.8, 0.6, -0.6, 0.8) * at / 11.0).r * 0.6 + texture2D(noiseMap, mat2(0.28, 0.96, -0.96, 0.28) * at / 29.0).r * 0.4;
     vec2 bend = vec2(textureLod(noiseMap, at / 4100.0, 5.0).r, textureLod(noiseMap, at.yx / 4700.0 + 0.3, 5.0).r) - 0.5; // so smooth that plots stay plots
     vec2 cover = texture2D(coverMap, (at + (vec2(broad, middle) - 0.5) * 16.0) / ${(2 * HALF).toFixed(1)} + 0.5).rg; float wet = smoothstep(0.42, 0.58, cover.r);
@@ -49,14 +49,26 @@ function buildTerrain(ground: THREE.Texture, small: boolean, noise: THREE.Textur
     vec3 plot = texture2D(plotMap, (at + bend * 420.0) / ${PLOTS}.0).rgb; float grey = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
     float tuft = texture2D(noiseMap, mat2(0.6, 0.8, -0.8, 0.6) * at / 2.3).r;
     vec3 soil = mix(vec3(grey), diffuseColor.rgb, 0.86), land = soil * (0.42 + 0.42 * middle + 0.36 * fine + 0.4 * tuft);
-    vec3 crop = land * (0.32 + 1.36 * plot.r); crop = mix(crop, crop.g * vec3(1.32, 1.12, 0.52), 0.62 * plot.g); crop = mix(crop, land * vec3(0.98, 0.9, 0.72), 0.72 * plot.b);
-    // Fish ponds: larger basins with earth banks, brown-green water and the sky in it.
-    vec3 way = normalize(vWorld - cameraPosition); float bank = texture2D(plotMap, (at + bend * 420.0) / ${(PLOTS * 2.6).toFixed(1)} + 0.37).b, ripple = texture2D(noiseMap, at / 14.0 + seconds * vec2(0.012, 0.02)).r + texture2D(noiseMap, at / 5.3 - seconds * vec2(0.03, 0.015)).r - 1.0;
-    float mirror = 0.05 + 0.95 * pow(1.0 - min(1.0, abs(way.y) + 0.05 * abs(ripple)), 4.0); vec3 pond = mix(vec3(0.115, 0.13, 0.085) * (0.8 + 0.5 * broad), min(skyAt(normalize(reflect(way, vec3(0.0, 1.0, 0.0)) + vec3(ripple * 0.05, 0.0, ripple * 0.04))), 1.4) / 0.55, mirror); // the light on the pond is taken out again
-    vec3 up = normalize(vec3(ripple * 0.09, 1.0, ripple * 0.07)); pond += vec3(1.0, 0.88, 0.62) * 1.35 * pow(max(0.0001, dot(reflect(way, up), sunWay)), 420.0);
-    pond = mix(pond, land * vec3(1.0, 0.92, 0.75), smoothstep(0.25, 0.7, bank));
+    // Variation at the scale of a field, then individual strips of cut grass on final.
+    land *= mix(vec3(0.78, 0.86, 0.79), vec3(1.24, 1.12, 0.94), broad);
+    float verge = (1.0 - smoothstep(6.0, 27.0, abs(at.x))) * (1.0 - smoothstep(74.0, 120.0, abs(at.y)));
+    land *= 1.0 + verge * (0.09 * sin(3.1 * at.x + middle) + 0.32 * (fine - 0.5));
+    vec3 crop = land * (0.23 + 1.54 * plot.r); crop = mix(crop, crop.g * vec3(1.32, 1.12, 0.52), 0.74 * plot.g); crop = mix(crop, land * vec3(0.98, 0.9, 0.72), 0.90 * plot.b);
+    vec3 way = normalize(vWorld - cameraPosition);
     vec3 meadow = mix(land, crop, farm) + vec3(1.0, 0.92, 0.72) * 0.08 * pow(max(0.0001, dot(reflect(way, vec3(0.0, 1.0, 0.0)), sunWay)), 48.0);
-    diffuseColor.rgb = mix(meadow, pond, wet);`.replaceAll('sunWay', `vec3(${SUN.toArray().map((v) => v.toFixed(4)).join()})`) });
+    diffuseColor.rgb = meadow;
+    // Skip reflection, bank and ripple shading on dry ground.
+    if (wet > 0.0) {
+      // Fish ponds: larger basins with earth banks, brown-green water and the sky in it.
+      float bank = texture2D(plotMap, (at + bend * 420.0) / ${(PLOTS * 2.6).toFixed(1)} + 0.37).b, ripple = texture2D(noiseMap, (at - drift * 0.22) / vec2(14.0, 7.0)).r + texture2D(noiseMap, (at - drift * 0.09) / vec2(5.3, 2.7)).r - 1.0;
+      float mirror = 0.05 + 0.95 * pow(1.0 - min(1.0, abs(way.y) + 0.05 * abs(ripple)), 4.0); vec3 pond = mix(vec3(0.115, 0.13, 0.085) * (0.8 + 0.5 * broad), min(skyAt(normalize(reflect(way, vec3(0.0, 1.0, 0.0)) + vec3(ripple * 0.05, 0.0, ripple * 0.04))), 1.4) / 0.55, mirror); // the light on the pond is taken out again
+      vec3 up = normalize(vec3(ripple * 0.09, 1.0, ripple * 0.07)); pond += vec3(1.0, 0.88, 0.62) * 1.35 * pow(max(0.0001, dot(reflect(way, up), sunWay)), 420.0);
+      // Shallow margins, damp bank toes and a dry earthen crest.
+      pond *= 1.0 - 0.34 * smoothstep(0.08, 0.38, bank);
+      vec3 levee = land * mix(vec3(0.64, 0.57, 0.39), vec3(1.36, 1.08, 0.76), smoothstep(0.44, 0.86, bank));
+      pond = mix(pond, levee, smoothstep(0.28, 0.53, bank));
+      diffuseColor.rgb = mix(meadow, pond, wet);
+    }`.replaceAll('sunWay', `vec3(${SUN.toArray().map((v) => v.toFixed(4)).join()})`) });
   for (let cj = 0; cj < CELLS; cj += CHUNK) for (let ci = 0; ci < CELLS; ci += CHUNK) {
     const n = CHUNK + 1, position = new Float32Array(n * n * 3), uv = new Float32Array(n * n * 2), index: number[] = [];
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -149,8 +161,10 @@ export function buildWorld(renderer: THREE.WebGLRenderer, small: boolean, files:
   return {
     scene, sun, /** Daylight in the open, or through the cloth of the hangar. */ shine(indoors: boolean) { scene.environment = indoors ? roofed : open; scene.environmentIntensity = indoors ? 1.85 : 1.05; }, blocked: (p: THREE.Vector3) => trees.hits(p) || houses.hits(p),
     /** `mist` from 0 to 1 closes the view at the edge of the map; `zoom` is above 1 for a long lens. */
-    update(dt: number, eye: THREE.Vector3, craft: THREE.Vector3, breeze = 0, mist = 0, zoom = 1) {
-      air.time.value += dt; air.breeze.value = breeze; air.mist.value = mist; fog.density = mist; skyline.material.opacity = Math.max(0, 1 - 1.4 * mist);
+    update(dt: number, eye: THREE.Vector3, craft: THREE.Vector3, wind?: THREE.Vector3, mist = 0, zoom = 1) {
+      air.time.value += dt; air.wind.value.set(wind?.x ?? 0, wind?.z ?? 0);
+      air.drift.value.addScaledVector(air.wind.value, dt);
+      air.mist.value = mist; fog.density = mist; skyline.material.opacity = Math.max(0, 1 - 1.4 * mist);
       trees.show(eye, zoom); grass.update(eye);
       sky.position.copy(eye); skyline.group.position.set(eye.x, eye.y * 0.7, eye.z); sea.position.set(eye.x, 0, eye.z);
       sun.target.position.copy(craft); sun.position.copy(craft).addScaledVector(SUN, 20);

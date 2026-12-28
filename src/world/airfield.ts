@@ -53,6 +53,16 @@ function buildStrip(anisotropy: number) {
   const { width: w, length: l } = FIELD, strip = patch(w, l, 13.8, anisotropy, (g) => {
     for (const x of [0, w / 2]) for (let z = 0; z < l; z += 4.93) { const v = between(168, 200); g.fillStyle = `rgb(${v},${v - 5},${v - 20})`; g.fillRect(x, z, w / 2, 5); }
     for (let i = 0; i < 520; i++) { const r = between(0.1, 1.1); g.fillStyle = `rgba(${Math.random() < 0.6 ? '92,88,76' : '214,208,190'},${between(0.04, 0.2)})`; g.beginPath(); g.ellipse(between(0, w), between(0, l), r, r * between(1, 3.4), between(-0.3, 0.3), 0, 7); g.fill(); }
+    // Fine exposed aggregate and darker drainage along the slab edges.
+    const edge = g.createLinearGradient(0, 0, w, 0);
+    for (const stop of [0, 0.5, 1]) edge.addColorStop(stop, 'rgba(64,54,37,0.28)');
+    for (const stop of [0.09, 0.47, 0.53, 0.91]) edge.addColorStop(stop, 'rgba(64,54,37,0)');
+    g.fillStyle = edge;
+    g.fillRect(0, 0, w, l);
+    for (let i = 0; i < 27000; i++) {
+      g.fillStyle = i % 2 ? 'rgba(77,71,58,0.21)' : 'rgba(255,245,220,0.25)';
+      g.fillRect(between(0, w), between(0, l), between(0.04, 0.14), 0.08);
+    }
     g.strokeStyle = 'rgba(84,92,60,0.75)'; g.lineWidth = 0.1;
     for (let z = 4.93; z < l; z += 4.93) { g.beginPath(); g.moveTo(0, z); g.lineTo(w, z); g.stroke(); }
     g.lineWidth = 0.2; g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, l); g.stroke();

@@ -7,7 +7,7 @@ const pass = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>, 
 
 /**
  * Crepuscular rays: the bright sky around the sun is drawn out away from it, and trees, clouds, roofs and the aircraft cut dark lanes into it.
- * It works on a copy of the finished picture at a quarter of its size, and only while the sun is near the picture.
+ * It works on a copy of the finished picture at one sixth of its size, and only while the sun is near the picture.
  */
 export class Rays {
   private copy = new THREE.FramebufferTexture(4, 4); private small = [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false }));
@@ -19,7 +19,7 @@ export class Rays {
   draw(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera) {
     const { at, size, small, shared } = this, ahead = camera.getWorldDirection(at).dot(SUN), wide = Math.cos(Math.atan(Math.tan((camera.fov * Math.PI) / 360) * Math.hypot(1, camera.aspect))); // cosine from the middle to a corner
     shared.strength.value = 0.65 * THREE.MathUtils.smoothstep(ahead, wide - 0.16, wide + 0.06); if (shared.strength.value < 0.01 || ahead < 0.05) return false;
-    renderer.getDrawingBufferSize(size); if (this.copy.image.width !== size.x || this.copy.image.height !== size.y) { this.copy.dispose(); this.copy = new THREE.FramebufferTexture(size.x, size.y); this.copy.minFilter = this.copy.magFilter = THREE.LinearFilter; for (const t of small) t.setSize(Math.ceil(size.x / 4), Math.ceil(size.y / 4)); }
+    renderer.getDrawingBufferSize(size); if (this.copy.image.width !== size.x || this.copy.image.height !== size.y) { this.copy.dispose(); this.copy = new THREE.FramebufferTexture(size.x, size.y); this.copy.minFilter = this.copy.magFilter = THREE.LinearFilter; for (const t of small) t.setSize(Math.ceil(size.x / 6), Math.ceil(size.y / 6)); }
     renderer.copyFramebufferToTexture(this.copy); at.copy(SUN).multiplyScalar(5000).add(camera.position).project(camera); shared.sun.value.set(at.x / 2 + 0.5, at.y / 2 + 0.5); shared.aspect.value = camera.aspect;
     const run = (quad: FullScreenQuad, from: THREE.Texture, to: THREE.WebGLRenderTarget | null) => { (quad.material as THREE.ShaderMaterial).uniforms.map.value = from; renderer.setRenderTarget(to); quad.render(renderer); }, clear = renderer.autoClear; renderer.autoClear = false;
     run(this.bright, this.copy, small[0]); run(this.drawn[0], small[0].texture, small[1]); run(this.drawn[1], small[1].texture, small[0]); run(this.add, small[0].texture, null); renderer.autoClear = clear;

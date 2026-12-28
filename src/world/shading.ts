@@ -4,7 +4,7 @@ import * as THREE from 'three';
 export const SUN = new THREE.Vector3(0.76, 0.285, 0.34).normalize();
 export const GOLD = 2.399963; // golden angle
 /** Shared by everything that moves with the air: seconds, wind speed near the ground in m/s, and 0 to 1 for the mist at the edge of the map. */
-export const air = { time: { value: 0 }, breeze: { value: 0 }, mist: { value: 0 } };
+export const air = { time: { value: 0 }, wind: { value: new THREE.Vector2() }, drift: { value: new THREE.Vector2() }, mist: { value: 0 } };
 
 export const GLSL_NOISE = `
   float hash2(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
