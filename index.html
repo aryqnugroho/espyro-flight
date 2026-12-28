@@ -25,7 +25,7 @@
 
     <section id="hud" aria-label="Flight data" hidden>
       <div id="bar">
-        <p><span>AS</span><b id="speed">0</b> km/h</p>
+        <p><span>AS</span><b id="speed">0</b> m/s</p>
         <div id="compass" role="img" aria-label="Compass: bintang menandai target, garis putih menandai runway">
           <b id="hdg">000°</b>
           <div class="tape"></div>
@@ -37,6 +37,7 @@
       <dl id="gauges">
         <div class="gas"><dt>THR</dt><dd><i id="power-bar"></i><b id="power">0</b>%</dd></div>
         <div class="link"><dt id="link">LINK</dt><dd><span id="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><b id="signal">100</b>%</dd></div>
+        <div class="battery" id="battery-gauge"><dt>BAT</dt><dd><b id="battery">100</b>%</dd></div>
       </dl>
       <div id="tools">
         <button id="pause" type="button" aria-label="Pause" title="Pause (Esc)"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 2h3.5v14H4zM10.5 2H14v14h-3.5z" fill="currentColor"/></svg></button>
@@ -146,6 +147,7 @@
             <p id="gcs-nolink" hidden>NO LINK</p>
           </div>
           <div id="gcs-cam-bar">
+            <span id="gcs-battery-alert" role="status"></span>
             <button id="gcs-cam-fpv" type="button" aria-pressed="false">FPV</button>
             <button id="gcs-cam-gimbal" type="button" aria-pressed="true">Gimbal</button>
             <span id="gcs-cam-tilt">−34°</span>

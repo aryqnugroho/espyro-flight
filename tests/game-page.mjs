@@ -205,6 +205,35 @@ async function trials(page) {
   // Wiping asks first.
   await page.getByRole('button', { name: 'Missions' }).click(); await opened(page, 'menu'); await page.getByRole('button', { name: 'Settings' }).click(); await opened(page, 'settings'); await page.getByRole('button', { name: 'Reset Progress' }).click(); ok(await page.evaluate(() => window.espyro.progress.stars > 0), 'one press wipes everything'); await page.getByRole('button', { name: 'Ya, hapus' }).click(); ok((await page.locator('#sum').textContent()) === '0/18 stars' && !(await page.evaluate(() => localStorage.getItem('espyro-flight-progress'))), 'the progress stays');
 }
+async function batteryReturn(page) {
+  await menu(page);
+  await airborne(page);
+  await page.evaluate(() => { window.espyro.flight.battery.remaining = 299; });
+  await page.getByText('Baterai rendah. Segera mendarat.').waitFor();
+  await page.locator('#pause').click();
+  await opened(page, 'paused');
+  const remaining = () => page.evaluate(() => window.espyro.flight.battery.remaining);
+  const paused = await remaining();
+  await page.waitForTimeout(200);
+  ok(await remaining() === paused, 'battery drained during pause');
+  await page.getByRole('button', { name: 'Resume' }).click();
+  await closed(page);
+  await page.evaluate(() => { window.espyro.flight.battery.remaining = 179; });
+  await until(page, 'window.espyro.link.landing');
+  await shot(page, 'game-battery-rtl');
+  await page.locator('#gcs-btn').click();
+  await page.locator('#gcs-tab-fly').click();
+  await page.locator('#gcs-battery-alert').waitFor();
+  await page.waitForTimeout(450);
+  await shot(page, 'game-battery-gcs');
+  ok((await page.locator('#gcs-telemetry').innerText()).includes('15%'), 'GCS battery mismatch');
+  await page.locator('#gcs-close').click();
+  await page.locator('#fbwa').click();
+  await until(page, 'window.espyro.link.pilot === "player"');
+  await page.evaluate(() => { window.espyro.flight.battery.remaining = 0; });
+  await until(page, 'f.power === 0 && i.throttle === 0');
+}
+
 async function compactPhone(page) {
   await stand(page, (button) => button.tap());
   const gas = page.locator('#gas');
@@ -404,6 +433,7 @@ async function gcs(page) {
 const wide = { viewport: { width: 1440, height: 900 } }, phone = (width, height) => ({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
 try {
   await run('game-compact', phone(320, 568), compactPhone);
+  await run('game-battery', phone(360, 640), batteryReturn);
   await Promise.all([run('game-keyboard', wide, keyboard), run('game-landing', wide, landing), run('game-mission', wide, mission)]);
   await Promise.all([run('game-fpv', { viewport: { width: 1000, height: 700 } }, fpv), run('game-trials', { viewport: { width: 1000, height: 700 } }, trials), run('game-gcs', wide, gcs)]);
   await Promise.all([

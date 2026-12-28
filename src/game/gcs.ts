@@ -29,14 +29,16 @@ export type GcsCam = 'fpv' | 'gimbal';
 export interface GcsTelemetry {
   phase: 'rail' | 'air' | 'slide' | 'stopped' | 'crashed';
   mode: string;
-  asKmh: number;
-  gsKmh: number;
+  asMs: number;
+  gsMs: number;
   altM: number;
   vsMs: number;
   hdgDeg: number;
   pitchRad: number;
   rollRad: number;
   thrPct: number;
+  batteryPct: number;
+  batteryAlert: string;
   linkPct: number;
   linkWeak: boolean;
   noLink: boolean;
@@ -653,7 +655,8 @@ export class Gcs {
     const rows: [string, string][] = [
       ['Command', d.cmdLabel],
       ['To Cmd', d.cmdDist === null ? '-' : distance(d.cmdDist)],
-      ['GS', `${Math.round(d.gsKmh)} km/h`],
+      ['BAT', `${d.batteryPct}%`],
+      ['GS', `${Math.round(d.gsMs)} m/s`],
       ['VS', `${d.vsMs >= 0 ? '+' : ''}${d.vsMs.toFixed(1).replace('.', ',')} m/s`],
       ['THR', `${Math.round(d.thrPct)}%`],
       ['LINK', d.noLink ? 'NO LINK' : `${Math.round(d.linkPct)}%`],
@@ -666,6 +669,7 @@ export class Gcs {
       dt.textContent = k; dd.textContent = val; box.append(dt, dd); return [box];
     }));
 
+    write($('gcs-battery-alert'), d.noLink ? '' : d.batteryAlert);
     this.drawHud(d);
     this.drawFlyMap(d.craft, d.trail, d.activeIndex);
   }
@@ -724,9 +728,10 @@ export class Gcs {
       g.strokeStyle = MAP_NAVY; g.lineWidth = 3.5; g.strokeText(txt, x, y);
       g.fillStyle = '#ffffff'; g.fillText(txt, x, y);
     };
-    label(`AS ${Math.round(d.asKmh)} km/h`, 14, my, 'left');
+    label(`AS ${Math.round(d.asMs)} m/s`, 14, my, 'left');
     label(`ALT ${Math.round(d.altM)} m`, w - 14, my, 'right');
     label(`HDG ${String(hdg).padStart(3, '0')}°`, mx, 18, 'center');
+    label(`BAT ${d.batteryPct}%`, w - 14, h - 18, 'right');
     label(d.mode, 14, 18, 'left');
     label(d.noLink ? 'NO LINK' : `LINK ${Math.round(d.linkPct)}%`, w - 14, 18, 'right');
   }

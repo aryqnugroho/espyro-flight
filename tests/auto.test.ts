@@ -5,6 +5,7 @@ import { Bay } from '../src/aircraft/bay';
 import { Autopilot, LOITER_RADIUS, MAX_COMMANDS, buildSurveyGrid, parseAutoPlan, validatePlan, type AutoCommand } from '../src/flight/auto';
 import { Fall } from '../src/flight/drop';
 import { Flight, STEP } from '../src/flight/flight';
+import { Battery, CRUISE_POWER } from '../src/flight/battery';
 import { Link } from '../src/flight/link';
 import { windAt } from '../src/flight/wind';
 import { RING } from '../src/missions/missions';
@@ -19,6 +20,68 @@ const windy = {
   wind: (p: Vector3, above: number, t: number, out: Vector3) => { windAt(p, above, t, true, out); },
 };
 const ON_RAIL = new Vector3(11, FIELD.height + 1.07, 15.1);
+
+describe('battery return', () => {
+  it('matches the cruise target in level flight and drains faster at high throttle', () => {
+    const flight = new Flight({ height: () => 0 });
+    flight.toAir(new Vector3(0, 100, 0), 0, 26, CRUISE_POWER);
+    const stick = { roll: 0, pitch: 0, yaw: 0, throttle: CRUISE_POWER };
+    for (let i = 0; i < 100 / STEP; i++) flight.step(stick);
+    expect(Math.abs(flight.speed - 26)).toBeLessThan(0.1);
+    expect(flight.battery.remaining).toBeCloseTo(1100);
+    const high = new Battery();
+    high.drain(100, 1);
+    expect(high.remaining).toBeLessThan(flight.battery.remaining);
+  });
+
+  it('uses the 20 minute cruise budget and cuts power at zero', () => {
+    const battery = new Battery();
+    battery.drain(900, CRUISE_POWER);
+    expect(battery.low).toBe(true);
+    expect(battery.percent).toBe(25);
+    battery.drain(120, CRUISE_POWER);
+    expect(battery.percent).toBe(15);
+    battery.drain(180, CRUISE_POWER);
+    expect(battery.empty).toBe(true);
+    const f = new Flight(windy);
+    f.toAir(new Vector3(0, 100, 800), 0);
+    f.battery.remaining = STEP;
+    f.step({ throttle: 1, pitch: 0, roll: 0, yaw: 0 });
+    expect(f.power).toBe(0);
+    expect(f.phase).toBe('air');
+    f.toLauncher(ON_RAIL);
+    expect(f.battery.percent).toBe(100);
+  });
+
+  it('reserves more energy upwind and lands from a distant return', () => {
+    const f = new Flight(windy);
+    f.toAir(new Vector3(0, 110, -3500), 0, 26);
+    f.battery.remaining = 280;
+    f.wind.set(0, 0, 3);
+    expect(f.battery.needsReturn(f)).toBe(false);
+    f.wind.z = -3;
+    expect(f.battery.needsReturn(f)).toBe(true);
+    const ap = new Autopilot(windy);
+    ap.start([{ kind: 'land' }], f, true);
+    for (let i = 0; i < 360 / STEP && !f.landing && !f.crash; i++) f.step(ap.step(f, 0, true).controls);
+    expect(f.landing).toBeTruthy();
+    expect(f.battery.remaining).toBeGreaterThan(0);
+  });
+
+  it('keeps battery RTL through link recovery and respects manual takeover', () => {
+    const link = new Link();
+    const stick = { throttle: 0, pitch: 0, yaw: 0, roll: 0 };
+    link.setAuto(true);
+    for (let i = 0; i < 120; i++) link.update(0.1, 0, stick);
+    expect(link.pilot).toBe('failsafe');
+    link.returnForBattery();
+    link.update(1, 1, stick);
+    expect(link.pilot).toBe('rtl');
+    link.update(1, 1, { ...stick, roll: 1 });
+    expect(link.pilot).toBe('player');
+    expect(link.returnForBattery()).toBe(false);
+  });
+});
 
 describe('autopilot flight', () => {
   it('completes auto takeoff, waypoint and belly landing in wind at four start times', () => {

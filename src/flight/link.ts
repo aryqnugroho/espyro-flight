@@ -22,13 +22,45 @@ export class Link {
   /** Seconds left until the return takes over, or 0. */
   countdown = 0;
   private resume: 'player' | 'auto' = 'player';
-  reset() { this.strength = 1; this.pilot = 'player'; this.countdown = 0; this.resume = 'player'; }
-  toggle() { if (this.pilot === 'failsafe') return; this.pilot = this.pilot === 'rtl' ? 'player' : 'rtl'; this.countdown = 0; }
+  batteryTriggered = false;
+  private centered = false;
+  landing = false;
+  reset() {
+    this.strength = 1; this.pilot = 'player'; this.countdown = 0; this.resume = 'player';
+    this.batteryTriggered = this.landing = this.centered = false;
+  }
+  returnForBattery() {
+    if (this.batteryTriggered) return false;
+    this.batteryTriggered = this.landing = true;
+    this.countdown = 0;
+    this.pilot = 'rtl';
+    this.resume = 'player';
+    return true;
+  }
+  releaseLanding() {
+    this.landing = false;
+    this.pilot = 'player';
+  }
+  toggle() {
+    if (this.pilot === 'failsafe') return;
+    this.landing = false;
+    this.pilot = this.pilot === 'rtl' ? 'player' : 'rtl';
+    this.countdown = 0;
+  }
   setAuto(on: boolean) { if (this.pilot === 'failsafe') return; if (on) { this.pilot = 'auto'; this.countdown = 0; } else if (this.pilot === 'auto') this.pilot = 'player'; }
 
   /** Returns what has just changed, for the message on the screen. */
   update(dt: number, signal: number, stick: Controls): 'taken' | 'returned' | null {
     this.strength += (signal - this.strength) * (1 - Math.exp(-2.5 * dt));
+    if (this.landing) {
+      const movement = Math.max(Math.abs(stick.roll), Math.abs(stick.pitch), Math.abs(stick.yaw));
+      if (movement < 0.1) this.centered = true;
+      if (this.strength > LOST && this.centered && movement > 0.3) {
+        this.releaseLanding();
+        return 'returned';
+      }
+      return null;
+    }
     if (this.pilot === 'rtl' && Math.max(Math.abs(stick.roll), Math.abs(stick.pitch), Math.abs(stick.yaw)) > 0.3) { this.pilot = 'player'; return 'returned'; }
     if (this.pilot === 'failsafe') { if (this.strength > BACK) { this.pilot = this.resume; return 'returned'; } return null; }
     if (this.pilot === 'rtl') return null;

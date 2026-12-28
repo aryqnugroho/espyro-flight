@@ -1,4 +1,5 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Battery } from './battery';
 import { AILERON_MAX, RUDDERVATOR_MAX, approach, mix, servos, type Stick, type Surfaces } from './mixer';
 
 export const STEP = 1 / 120;
@@ -41,6 +42,7 @@ function liftAt(alpha: number) {
  */
 export class Flight {
   phase: Phase = 'rail';
+  readonly battery = new Battery();
   readonly position = new Vector3(); readonly velocity = new Vector3(); readonly attitude = new Quaternion();
   readonly lastPosition = new Vector3(); readonly lastAttitude = new Quaternion();
   surfaces: Surfaces = mix({ roll: 0, pitch: 0, yaw: 0 });
@@ -63,6 +65,7 @@ export class Flight {
   get stallSpeed() { return Math.sqrt((2 * this.mass * G) / (RHO * WING * LIFT_MAX)); }
 
   private reset(phase: Phase) {
+    this.battery.reset();
     this.phase = phase; this.crash = this.landing = null; this.rates.set(0, 0, 0); this.surfaces = mix({ roll: 0, pitch: 0, yaw: 0 });
     this.launched = false; this.climbOut = this.debt = this.room = this.bank = this.climb = this.alpha = 0;
     this.lastPosition.copy(this.position); this.lastAttitude.copy(this.attitude); this.speed = this.velocity.length();
@@ -93,6 +96,8 @@ export class Flight {
     this.ground.wind?.(this.position, this.above, this.time, this.wind);
     const running = this.phase === 'air' || (this.phase === 'rail' && this.launched);
     this.power = approach(this.power, running ? controls.throttle : 0, (running ? 1.6 : 4) * STEP);
+    if (running) this.battery.drain(STEP, this.power);
+    if (this.battery.empty) this.power = 0;
     if (this.phase === 'rail') this.slideOnRail(controls);
     else if (this.phase === 'air') this.fly(controls);
     else {

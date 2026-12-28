@@ -81,7 +81,12 @@ export async function startGame() {
     if (pick) { setPicker(pick.dataset.pick === 'open'); return; }
     if (e.target === $('mission-picker')) setPicker(false);
   });
-  const plan = () => PLANS.find((p) => p.id === settings.mission) ?? null, dead = () => sortie.mission instanceof Glide;
+  const plan = () => PLANS.find((p) => p.id === settings.mission) ?? null, dead = () => sortie.mission instanceof Glide || flight.battery.empty;
+  function batteryAlert() {
+    if (flight.battery.empty) return 'Baterai habis. Mendarat tanpa motor.';
+    if (link.landing) return 'Baterai kritis. RTL dan Land aktif.';
+    return flight.battery.low || link.batteryTriggered ? 'Baterai rendah. Segera mendarat.' : '';
+  }
   /** Without a motor there is nothing to launch, so only Engine-Out Landing uses Air Start. */
   const offer = () => {
     const airborneOnly = plan()?.kind === 'glide';
@@ -112,6 +117,7 @@ export async function startGame() {
   const roofed = (on: boolean) => { field.solid.castShadow = on; for (const o of outside) o.receiveShadow = !on; const s = world.sun.shadow.camera, r = on ? 5.5 : 3; s.left = s.bottom = -r; s.right = s.top = r; s.updateProjectionMatrix(); world.shine(on); };
   /** The aircraft waits on the launcher, and the camera stands at `to`. */
   function settle(to: 'missions' | 'hangar') {
+    link.reset();
     if (hangar.on) hangar.leave(); flight.toLauncher(ON_RAIL); input.throttle = 0; prop = Math.PI / 2; pose(); craft.setDoors(0); usedAuto = false; trail.length = 0; trailTick = 0; sortie.reset(); board.refresh(); $('hud').hidden = $('lens').hidden = true; camera.layers.enable(HOUSING);
     place = to; $('hangar').hidden = to !== 'hangar'; $('touch').hidden = to !== 'hangar' && !touch; if (to === 'hangar') { hangar.enter(); (document.activeElement as HTMLElement | null)?.blur(); } else open(menu);
     roofed(to === 'hangar'); frameUp();
@@ -137,9 +143,18 @@ export async function startGame() {
   $('leave').onclick = () => act('menu'); addEventListener('keydown', (e) => { if (hangar.on && e.code === 'Escape') { e.preventDefault(); act('menu'); } });
   const pause = () => { if (!playing) return; const m = sortie.mission; write($('paused-text'), m ? `${m.plan.name}. ${m.label}.` : 'Free Flight.'); open(paused); };
   const launch = () => { if (playing && flight.phase === 'rail' && !launched) { launched = true; flight.launch(); input.launch(); sound.cue('launch'); } };
-  const turnHome = () => { if (playing && dead()) { say('Motor mati, jadi RTL tidak bisa dipakai.'); return; } if (playing && flight.phase === 'air' && link.pilot !== 'failsafe') { if (link.pilot === 'auto') link.setAuto(false); link.toggle(); noticed = 0; sound.cue('click'); if (link.pilot === 'player') say('Kendali kembali ke Anda.'); } };
+  const turnHome = () => {
+    if (!playing || (link.landing && link.strength < LOST)) return;
+    if (dead()) { say('Motor mati, jadi RTL tidak bisa dipakai.'); return; }
+    if (flight.phase !== 'air' || link.pilot === 'failsafe') return;
+    link.toggle();
+    noticed = 0;
+    sound.cue('click');
+    if (link.pilot === 'player') say('Kendali kembali ke Anda.');
+  };
   const setAuto = (on = true) => {
     if (!playing) return;
+    if (link.landing) { say('RTL baterai aktif. Pilih FBWA atau Manual untuk mengambil alih.'); return; }
     if (dead()) { say('Motor mati, jadi AUTO tidak tersedia.'); return; }
     if (link.pilot === 'failsafe') { say('Sinyal hilang. RTL selesai begitu sinyal pulih.'); return; }
     if (!on) { link.setAuto(false); sound.cue('click'); say('Kendali kembali ke Anda.'); return; }
@@ -149,7 +164,7 @@ export async function startGame() {
     link.setAuto(true); usedAuto = true; noticed = 0; sound.cue('click'); say('AUTO aktif mengikuti rencana misi.');
   };
   const setMode = (assisted: boolean) => {
-    if (!playing) return; if (link.pilot === 'failsafe') { say('Sinyal hilang. RTL selesai begitu sinyal pulih.'); return; }
+    if (!playing || (link.landing && link.strength < LOST)) return; if (link.pilot === 'failsafe') { say('Sinyal hilang. RTL selesai begitu sinyal pulih.'); return; }
     if (link.pilot === 'rtl') link.toggle(); if (link.pilot === 'auto') link.setAuto(false); settings.assisted = assisted; apply(); saveSettings(settings); sound.cue('click'); say(assisted ? 'FBWA: sayap rata sendiri dan stall dicegah.' : 'Manual: stik mengatur laju putar, awas stall.');
   };
   const look = (to?: View) => { if (playing) { say(to ? views.show(to, flight.heading) : views.next(flight.heading)); apply(); } };
@@ -302,18 +317,20 @@ export async function startGame() {
 
   function readouts() {
     const p = flight.position, dx = FIELD.x - p.x, dz = FIELD.z - p.z, gas = updateThrottle();
-    write($('speed'), whole(flight.speed * 3.6)); write($('height'), whole(Math.round(p.y - FIELD.height) || 0)); write($('power'), String(gas)); write($('home'), distance(Math.hypot(dx, dz)));
+    write($('speed'), whole(flight.speed)); write($('height'), whole(Math.round(p.y - FIELD.height) || 0)); write($('power'), String(gas)); write($('home'), distance(Math.hypot(dx, dz)));
     write($('cam-name'), views.name); $('legend').hidden = touch || flight.phase !== 'rail' || launched; $('power-bar').style.setProperty('--full', String(gas / 100)); [...$('bars').children].forEach((e, i) => e.classList.toggle('on', link.strength > Math.max(LOST, i / 5)));
     // Before the launch: where the wind blows to, as seen by the camera. Its mean comes from 19 degrees east of north (see windAt, and the map is turned by 11).
     $('wind').hidden = flight.phase !== 'rail'; const view = camera.getWorldDirection(sight), blows = flight.wind.lengthSq() > 0;
     $('wind').firstElementChild!.toggleAttribute('hidden', !blows); $('wind').querySelector('svg')!.style.rotate = `${Math.round((Math.atan2(-Math.sin(FROM), -Math.cos(FROM)) - Math.atan2(view.x, -view.z)) * 57.3)}deg`;
     write($('wind').lastElementChild!, blows ? 'Wind N, 3 m/s' : 'No Wind');
     $('launch').hidden = flight.phase !== 'rail' || launched;
+    write($('battery'), String(flight.battery.percent));
+    $('battery-gauge').classList.toggle('low', flight.battery.low || link.batteryTriggered);
     const signal = Math.round(link.strength * 100); write($('signal'), String(signal)); $('gauges').classList.toggle('weak', link.strength < WEAK); write($('link'), link.strength < LOST ? 'NO LINK' : link.strength < WEAK ? 'LOW LINK' : 'LINK');
     const home = link.pilot === 'rtl' || link.pilot === 'failsafe', autoOn = link.pilot === 'auto';
     for (const [id, on] of [['rtl', home], ['auto', autoOn], ['fbwa', !home && !autoOn && settings.assisted], ['manual', !home && !autoOn && !settings.assisted]] as const) $(id).setAttribute('aria-pressed', String(on));
     $<HTMLButtonElement>('rtl').disabled = flight.phase !== 'air' || dead();
-    $<HTMLButtonElement>('auto').disabled = !autoPlan?.length || dead() || link.pilot === 'failsafe';
+    $<HTMLButtonElement>('auto').disabled = !autoPlan?.length || dead() || link.landing || link.pilot === 'failsafe';
 
     const { mission } = sortie, target = mission?.target, gimbal = views.id === 'gimbal', busy = !!mission && !mission.done && !(mission instanceof Delivery) && !dead(), flying = flight.phase === 'air', away = target ? Math.hypot(target.x - p.x, target.z - p.z) : 0, task = $('task'), way = (x: number, z: number) => (Math.atan2(x - p.x, p.z - z) - flight.heading) * 57.296;
     compass.update(flight.heading * 57.296 + NORTH, way(FIELD.x, FIELD.z), target ? way(target.x, target.z) : null);
@@ -323,7 +340,7 @@ export async function startGame() {
     if (mission) { task.firstElementChild!.toggleAttribute('hidden', !target); write(task.children[1], mission.label); write(task.children[2], mission.aside(target ? distance(away) : '')); }
     const box = $<HTMLButtonElement>('drop'); box.disabled = !sortie.ready; write(box.firstElementChild!, sortie.ready ? 'Drop Payload' : sortie.bay.loaded && !sortie.bay.dropping ? 'Payload Falling' : 'Reloading');
     $('verdict').classList.toggle('on', judged > 0);
-    const line = noticed > 0 ? notice : hint(flight, airborne, launched, touch, whiteLamps(p), link, judged > 0 ? '' : advice(mission, away, gimbal, touch, views.tilt, flight.above), mission); if ($('hint').dataset.line !== line) { $('hint').dataset.line = line; $('hint').replaceChildren(...keyed(line)); }
+    const line = noticed > 0 ? notice : batteryAlert() || hint(flight, airborne, launched, touch, whiteLamps(p), link, judged > 0 ? '' : advice(mission, away, gimbal, touch, views.tilt, flight.above), mission); if ($('hint').dataset.line !== line) { $('hint').dataset.line = line; $('hint').replaceChildren(...keyed(line)); }
   }
 
   // Grain for the picture of the gimbal when the signal gets weak.
@@ -346,19 +363,35 @@ export async function startGame() {
       if (flight.phase === 'air') {
         const changed = link.update(dt, signalAt(flight.position, FIELD, groundHeight), controls);
         if (changed === 'returned') say(link.pilot === 'auto' ? 'Sinyal pulih. AUTO dilanjutkan.' : 'Kendali kembali ke Anda.');
-        if (link.pilot === 'auto') {
+        const onApproach = link.pilot === 'auto' && autopilot.active?.kind === 'land';
+        if (!dead() && flight.battery.needsReturn(flight) && link.returnForBattery()) {
+          if (!onApproach) autopilot.start([{ kind: 'land' }], flight, true);
+          noticed = 0;
+          sound.cue('alarm');
+        }
+        if (link.pilot === 'auto' || link.landing) {
           const step = autopilot.step(flight, sortie.bay.wait, sortie.ready);
           controls = step.controls; input.setThrottle(input.throttle + (controls.throttle - input.throttle) * Math.min(1, 3 * dt)); controls.throttle = input.throttle;
           if (step.drop && sortie.ready && sortie.drop()) sound.cue('doors');
-          if (step.status === 'done-rtl' || step.status === 'aborted-rtl') { link.setAuto(false); link.toggle(); if (step.notice) say(step.notice); }
-          else if (step.notice) say(step.notice);
+          if (step.status === 'done-rtl' || step.status === 'aborted-rtl') {
+            if (link.landing) link.releaseLanding();
+            link.toggle();
+          }
+          if (step.notice) say(step.notice);
         } else if (link.pilot === 'rtl' || link.pilot === 'failsafe') {
           controls = homeward(flight, FIELD); input.setThrottle(input.throttle + (controls.throttle - input.throttle) * Math.min(1, 3 * dt)); controls.throttle = input.throttle;
         }
       }
       if (dead()) { input.setThrottle(0); controls.throttle = 0; }
       flight.assisted = settings.assisted || link.pilot !== 'player' || gcsAssist;
+      const wasLow = flight.battery.low;
       const part = flight.advance(dt, controls);
+      if (!wasLow && flight.battery.low) sound.cue('alarm');
+      if (flight.battery.empty) {
+        if (link.landing) link.releaseLanding();
+        input.setThrottle(0);
+        noticed = 0;
+      }
       craft.root.position.lerpVectors(flight.lastPosition, flight.position, part); craft.root.quaternion.slerpQuaternions(flight.lastAttitude, flight.attitude, part);
       craft.setSurfaces(flight.surfaces);
       if (flight.phase === 'air') airborne += dt;
@@ -442,14 +475,16 @@ export async function startGame() {
       gcs.updateFly({
         phase: flight.phase,
         mode: modeLabel,
-        asKmh: flight.speed * 3.6,
-        gsKmh: Math.hypot(flight.velocity.x, flight.velocity.z) * 3.6,
+        asMs: flight.speed,
+        gsMs: Math.hypot(flight.velocity.x, flight.velocity.z),
         altM: Math.round(flight.position.y - FIELD.height),
         vsMs: flight.velocity.y,
         hdgDeg: flight.heading * 57.296 + NORTH,
         pitchRad: Math.asin(THREE.MathUtils.clamp(nose.y, -1, 1)),
         rollRad: flight.bank,
         thrPct: input.throttle * 100,
+        batteryPct: flight.battery.percent,
+        batteryAlert: batteryAlert(),
         linkPct: link.strength * 100,
         linkWeak: link.strength < WEAK,
         noLink,
@@ -458,7 +493,7 @@ export async function startGame() {
         cmdLabel: link.pilot === 'auto' ? (activeCmd ? `${activeIdx + 1}/${autopilot.commands.length} ${activeCmd.kind.toUpperCase()}` : 'RTL') : modeLabel,
         cmdDist,
         payloadState,
-        hasPlan: !!autoPlan?.length,
+        hasPlan: !!autoPlan?.length && !link.landing,
         dead: dead(),
         subjectAvailable: !!sortie.mission?.subject,
         canDrop: sortie.drops,
