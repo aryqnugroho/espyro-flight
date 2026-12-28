@@ -58,7 +58,7 @@ export async function loadAircraft(small: boolean) {
   const payload = buildPackage(); payload.position.set(455, 0, 0); frame.add(payload);
 
   return {
-    root, payload,
+    root, payload, frame, parts,
     setSurfaces(s: Surfaces) { hinges.ailL.turn(s.ailL); hinges.ailR.turn(s.ailR); hinges.rudL.turn(s.rudL); hinges.rudR.turn(s.rudR); },
     setDoors(open: number) { hinges.doorL.turn(-open * DOOR_OPEN); hinges.doorR.turn(open * DOOR_OPEN); },
     /** Tilt of the camera ball against the airframe, in radians. */

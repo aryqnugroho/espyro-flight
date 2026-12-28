@@ -113,9 +113,32 @@ async function crash(page) {
   await page.getByRole('button', { name: 'Pause' }).click(); await opened(page, 'paused'); await set(page, (s) => s.getByLabel('Manual').check()); await page.keyboard.press('Escape'); await closed(page);
   await page.reload(); await menu(page); ok(!(await state(page)).assisted, 'the mode is forgotten after a reload');
   await airborne(page); await place(page, 4300, 40, -3300, 24, 0.3); await page.keyboard.down('w'); await page.waitForTimeout(900); await page.keyboard.up('w');
+  await until(page, 'f.phase === "crashed"');
+  await page.waitForTimeout(260);
+  await shot(page, 'game-splash');
   await opened(page, 'result'); await shot(page, 'game-crash'); ok((await page.locator('#result-title').textContent()) === 'Water Impact', 'wrong reason for the crash');
   ok((await page.locator('#result').getByRole('button', { name: 'Air Start' }).count()) === 0, 'Result dialog should not show Air Start');
   await page.getByRole('button', { name: 'Launcher Start' }).click(); await closed(page); await page.waitForTimeout(400); const s = await state(page); ok(s.phase === 'rail' && !s.crash, 'does not reset to launcher after a crash');
+  await place(page, 0, 16.65, 25, 24, 0);
+  await page.evaluate(() => {
+    const f = window.espyro.flight;
+    f.attitude.setFromAxisAngle(f.velocity.clone().normalize(), 0.9);
+    f.velocity.y = -4;
+  });
+  await until(page, 'f.phase === "crashed"');
+  await page.waitForTimeout(350);
+  await shot(page, 'game-wing-impact');
+  ok(await page.evaluate(() => {
+    const { craft, flight } = window.espyro;
+    return flight.impact.part === 'wingR' && craft.parts.wingR.parent !== craft.frame && craft.parts.wingL.parent === craft.frame;
+  }), 'wrong wing detached');
+  await opened(page, 'result');
+  await page.locator('#result').getByRole('button', { name: 'Launcher Start' }).click();
+  await closed(page);
+  ok(await page.evaluate(() => {
+    const { craft, flight } = window.espyro;
+    return !flight.impact && craft.parts.wingR.parent === craft.frame;
+  }), 'damaged wing after retry');
 }
 async function link(page) {
   await menu(page); await airborne(page);

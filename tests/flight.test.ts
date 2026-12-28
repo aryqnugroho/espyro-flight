@@ -14,6 +14,20 @@ function flying(o: { assisted?: boolean; speed?: number; height?: number } = {})
 const run = (f: Flight, seconds: number, c: Partial<Controls> = {}, each?: () => void) => { for (let i = 0; i < seconds * 120; i++) { f.step({ ...neutral, ...c }); each?.(); } return f; };
 
 describe('assisted flight', () => {
+  it('records the struck wing and impact velocity before stopping, then resets', () => {
+    for (const side of [-1, 1]) {
+      const f = new Flight(land);
+      f.toAir(new Vector3(0, 5.6, 0), 0, 23, 0);
+      f.attitude.setFromAxisAngle(new Vector3(0, 0, -1), side * 0.9);
+      f.velocity.y = -4;
+      f.step(neutral);
+      expect(f.impact?.part).toBe(side > 0 ? 'wingR' : 'wingL');
+      expect(f.impact!.velocity.length()).toBeGreaterThan(22);
+      expect(f.velocity.length()).toBe(0);
+      f.toLauncher(new Vector3(0, 6, 0));
+      expect(f.impact).toBeNull();
+    }
+  });
   it('holds height and heading with free controls', () => {
     const f = run(flying(), 30);
     expect(Math.abs(f.position.y - 300)).toBeLessThan(6); expect(Math.abs(f.heading)).toBeLessThan(0.01); expect(Math.abs(f.bank)).toBeLessThan(0.01);

@@ -20,6 +20,13 @@ const ROLL = 31, ROLL_DAMP = 9, DIHEDRAL = 4, PITCH = 11, PITCH_DAMP = 6, STABIL
 export const RAIL = { angle: Math.atan(0.6213 / 4.3817), travel: 3.3, speed: 16 };
 /** Parts that touch first, in metres from the centre of gravity (right, up, aft). */
 const FEET = [[0.025, -0.073, -0.393], [-0.025, -0.073, -0.393], [0, -0.161, 0.552], [1.0, 0.045, 0.05], [-1.0, 0.045, 0.05], [0, -0.02, -0.458]].map((p) => new Vector3(...(p as [number, number, number])));
+const CONTACT = ['belly', 'belly', 'tail', 'wingR', 'wingL', 'nose'] as const;
+export interface Impact {
+  part: typeof CONTACT[number];
+  point: Vector3;
+  velocity: Vector3;
+  normalSpeed: number;
+}
 /** At rest the aircraft lies on its skids and lower fin: nose down by this angle, centre of gravity this high. */
 const REST_PITCH = -0.093, REST_HEIGHT = 0.11, FRICTION = 0.36;
 
@@ -54,6 +61,7 @@ export class Flight {
   /** Movement of the air around the aircraft, m/s. */
   readonly wind = new Vector3();
   crash: Crash | null = null; landing: Landing | null = null;
+  impact: Impact | null = null;
   get stalled() { return this.phase === 'air' && (this.alpha > STALL || this.alpha < -0.19); }
   /** Through the air while flying, over the ground otherwise. */
   speed = 0; bank = 0; climb = 0; alpha = 0;
@@ -71,6 +79,7 @@ export class Flight {
 
   private reset(phase: Phase) {
     this.battery.reset();
+    this.impact = null;
     this.phase = phase; this.crash = this.landing = null; this.rates.set(0, 0, 0); this.surfaces = mix({ roll: 0, pitch: 0, yaw: 0 });
     this.launched = false; this.climbOut = this.debt = this.room = this.bank = this.climb = this.alpha = 0;
     this.lastPosition.copy(this.position); this.lastAttitude.copy(this.attitude); this.speed = this.velocity.length();
@@ -181,17 +190,31 @@ export class Flight {
     if (this.ground.blocked?.(this.position)) { this.fail('obstacle'); return; }
     if (this.above > 1.2) return;
     const foot = this.v;
-    if (!FEET.some((f) => { foot.copy(f).applyQuaternion(this.attitude).add(this.position); return foot.y < Math.max(0, this.ground.height(foot.x, foot.z)); })) return;
+    let depth = 0, contact = -1;
+    for (const [i, offset] of FEET.entries()) {
+      foot.copy(offset).applyQuaternion(this.attitude).add(this.position);
+      const penetration = Math.max(0, this.ground.height(foot.x, foot.z)) - foot.y;
+      if (penetration > depth) { depth = penetration; contact = i; }
+    }
+    if (contact < 0) return;
     const { x, z } = this.position, sink = -this.velocity.dot(this.normal(x, z)), flat = Math.hypot(this.velocity.x, this.velocity.z), pitch = Math.asin(unit(this.nose.set(0, 0, -1).applyQuaternion(this.attitude).y));
-    if (this.wet(x, z)) this.fail('water');
-    else if (Math.abs(this.bank) > 0.6) this.fail('bank');
-    else if (pitch < -0.35) this.fail('nose');
-    else if (sink > 3.2) this.fail('hard');
-    else if (flat > 32) this.fail('fast');
+    if (this.wet(x, z)) this.fail('water', contact);
+    else if (Math.abs(this.bank) > 0.6) this.fail('bank', contact);
+    else if (pitch < -0.35) this.fail('nose', contact);
+    else if (sink > 3.2) this.fail('hard', contact);
+    else if (flat > 32) this.fail('fast', contact);
     else { this.landing = { sink: Math.max(0, sink), bank: this.bank, speed: flat, x, z, slide: 0 }; this.phase = 'slide'; }
   }
   private wet(x: number, z: number) { return this.ground.height(x, z) < 0.1 || !!this.ground.water?.(x, z); }
-  private fail(why: Crash) { this.crash = why; this.phase = 'crashed'; this.velocity.set(0, 0, 0); this.position.y = Math.max(this.position.y, Math.max(0, this.ground.height(this.position.x, this.position.z)) + REST_HEIGHT); }
+  private fail(why: Crash, contact = why === 'obstacle' ? 5 : 0) {
+    const point = FEET[contact].clone().applyQuaternion(this.attitude).add(this.position);
+    const normalSpeed = Math.max(0, -this.velocity.dot(this.normal(point.x, point.z)));
+    this.impact = { part: why === 'nose' ? 'nose' : CONTACT[contact], point, velocity: this.velocity.clone(), normalSpeed };
+    this.crash = why;
+    this.phase = 'crashed';
+    this.velocity.set(0, 0, 0);
+    this.position.y = Math.max(this.position.y, Math.max(0, this.ground.height(this.position.x, this.position.z)) + REST_HEIGHT);
+  }
 
   private normal(x: number, z: number) {
     const h = (a: number, b: number) => this.ground.height(a, b), e = 0.5;

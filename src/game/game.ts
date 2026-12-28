@@ -1,3 +1,4 @@
+import { ImpactView } from './impact';
 import * as THREE from 'three';
 import { loadAircraft } from '../aircraft/aircraft';
 import { HOUSING, TILT_MAX } from '../aircraft/gimbal';
@@ -54,6 +55,7 @@ export async function startGame() {
   gcsCamera.layers.disable(HOUSING); // onboard live cam never sees its own housing
   const [craft, field] = await Promise.all([loadAircraft(small), buildAirfield(renderer)]), compass = new Compass($('compass'));
   craft.root.traverse((o) => { if (o.layers.isEnabled(HOUSING)) o.castShadow = false; }); // a few centimetres, but a dozen draw calls
+  const impact = new ImpactView(scene, craft);
   scene.add(craft.root, field.group);
 
   const settings = loadSettings(), ground: Ground = { height: groundHeight, water: isWater, blocked: (p) => blockedAtField(p) || world.blocked(p), wind: (p, above, time, out) => { windAt(p, above, time, settings.wind, out); } };
@@ -117,6 +119,7 @@ export async function startGame() {
   const roofed = (on: boolean) => { field.solid.castShadow = on; for (const o of outside) o.receiveShadow = !on; const s = world.sun.shadow.camera, r = on ? 5.5 : 3; s.left = s.bottom = -r; s.right = s.top = r; s.updateProjectionMatrix(); world.shine(on); };
   /** The aircraft waits on the launcher, and the camera stands at `to`. */
   function settle(to: 'missions' | 'hangar') {
+    impact.reset();
     link.reset();
     if (hangar.on) hangar.leave(); flight.toLauncher(ON_RAIL); input.throttle = 0; prop = Math.PI / 2; pose(); craft.setDoors(0); usedAuto = false; trail.length = 0; trailTick = 0; sortie.reset(); board.refresh(); $('hud').hidden = $('lens').hidden = true; camera.layers.enable(HOUSING);
     place = to; $('hangar').hidden = to !== 'hangar'; $('touch').hidden = to !== 'hangar' && !touch; if (to === 'hangar') { hangar.enter(); (document.activeElement as HTMLElement | null)?.blur(); } else open(menu);
@@ -130,7 +133,7 @@ export async function startGame() {
     if (what === 'launcher' && plan()?.kind === 'glide') what = 'air';
     if (what === 'launcher') { flight.toLauncher(ON_RAIL); input.throttle = 0; from = what; }
     if (what === 'air') { const s = plan()?.start ?? IN_AIR; flight.toAir(sight.set(s.x, s.y, s.z), s.heading, 27, s.power); input.throttle = s.power; from = what; }
-    if (what !== 'resume') { launched = warned = false; airborne = over = noticed = judged = ending = 0; trail.length = 0; trailTick = 0; was = flight.phase; sortie.reset(); link.reset(); views.snap(flight.attitude, flight.heading); views.show(views.id, flight.heading); }
+    if (what !== 'resume') { impact.reset(); launched = warned = false; airborne = over = noticed = judged = ending = 0; trail.length = 0; trailTick = 0; was = flight.phase; sortie.reset(); link.reset(); views.snap(flight.attitude, flight.heading); views.show(views.id, flight.heading); }
     (document.activeElement as HTMLElement | null)?.blur(); // or Space would press the last button again
     $('hud').hidden = false; playing = true;
   }
@@ -408,11 +411,13 @@ export async function startGame() {
       else { const rest = Math.round((prop - Math.PI / 2) / Math.PI) * Math.PI + Math.PI / 2; prop += (rest - prop) * (1 - Math.exp(-9 * dt)); }
       craft.setProp(prop, flight.power);
       craft.setTilt(THREE.MathUtils.clamp(views.tilt + Math.asin(sight.set(0, 0, -1).applyQuaternion(craft.root.quaternion).y), 0, TILT_MAX));
+      impact.update(flight, over, still.matches, camera);
+      if (flight.impact && was !== 'crashed' && views.onboard) views.show('chase', flight.heading);
       views.update(dt, craft.root.position, craft.root.quaternion, flight.heading, flight.speed, flight.phase === 'rail' && !launched, floor);
       sortie.update(dt, camera, views.onboard, views.tilt, link.pilot === 'auto'); readouts(); showLens();
       if (flight.phase !== was) { was = flight.phase; if (was === 'slide') sound.cue('belly'); if (was === 'crashed') sound.cue('crash'); }
       const lost = link.countdown > 0 || link.pilot === 'failsafe'; if (lost && !warned) sound.cue('alarm'); warned = lost;
-      if ((flight.phase === 'stopped' || flight.phase === 'crashed') && (over += dt) > 0.8) { if (gcs.open) { gcs.hide(); gcsAssist = false; input.muted = false; gcsFromMenu = false; } showResult(true); } else if (ending > 0 && (ending -= dt) <= 0) { if (gcs.open) { gcs.hide(); gcsAssist = false; input.muted = false; gcsFromMenu = false; } showResult(false); }
+      if ((flight.phase === 'stopped' || flight.phase === 'crashed') && (over += dt) > (flight.impact && !still.matches ? 1.65 : 0.8)) { if (gcs.open) { gcs.hide(); gcsAssist = false; input.muted = false; gcsFromMenu = false; } showResult(true); } else if (ending > 0 && (ending -= dt) <= 0) { if (gcs.open) { gcs.hide(); gcsAssist = false; input.muted = false; gcsFromMenu = false; } showResult(false); }
     } else if (place) {
       flight.time += dt;
       ashore(dt);
