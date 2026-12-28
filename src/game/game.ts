@@ -340,7 +340,7 @@ export async function startGame() {
     if (mission) { task.firstElementChild!.toggleAttribute('hidden', !target); write(task.children[1], mission.label); write(task.children[2], mission.aside(target ? distance(away) : '')); }
     const box = $<HTMLButtonElement>('drop'); box.disabled = !sortie.ready; write(box.firstElementChild!, sortie.ready ? 'Drop Payload' : sortie.bay.loaded && !sortie.bay.dropping ? 'Payload Falling' : 'Reloading');
     $('verdict').classList.toggle('on', judged > 0);
-    const line = noticed > 0 ? notice : batteryAlert() || hint(flight, airborne, launched, touch, whiteLamps(p), link, judged > 0 ? '' : advice(mission, away, gimbal, touch, views.tilt, flight.above), mission); if ($('hint').dataset.line !== line) { $('hint').dataset.line = line; $('hint').replaceChildren(...keyed(line)); }
+    const line = flight.stalled ? 'STALL. Turunkan hidung untuk memulihkan kecepatan.' : noticed > 0 ? notice : batteryAlert() || hint(flight, airborne, launched, touch, whiteLamps(p), link, judged > 0 ? '' : advice(mission, away, gimbal, touch, views.tilt, flight.above), mission); if ($('hint').dataset.line !== line) { $('hint').dataset.line = line; $('hint').replaceChildren(...keyed(line)); }
   }
 
   // Grain for the picture of the gimbal when the signal gets weak.

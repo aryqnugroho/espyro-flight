@@ -5,9 +5,12 @@ import { AILERON_MAX, RUDDERVATOR_MAX, approach, mix, servos, type Stick, type S
 export const STEP = 1 / 120;
 const G = 9.81, RHO = 1.2;
 
-// Figures of the team: 4.3 kg with a 500 g payload, 39 dm2 of wing, a stall near 48 km/h, 108 km/h cruise, 149 km/h at most.
+// Full mass includes the 500 g payload. Calibrate maximum lift at 11 m/s in level flight.
 export const MASS = 4.3;
-const WING = 0.39, LIFT_0 = 0.2, LIFT_SLOPE = 4.8, STALL = 0.167, LIFT_MAX = LIFT_0 + LIFT_SLOPE * STALL;
+const WING = 0.39, LIFT_0 = 0.2, LIFT_SLOPE = 4.8, STALL = 0.167;
+const LIFT_MAX = 2 * MASS * G / (RHO * WING * 11 ** 2);
+const KNEE = 0.085, KNEE_LIFT = LIFT_0 + LIFT_SLOPE * KNEE;
+const HIGH_SLOPE = (LIFT_MAX - KNEE_LIFT) / (STALL - KNEE);
 const DRAG_0 = 0.035, DRAG_LIFT = 0.039, DRAG_IDLE = 0.016, SIDE = 0.7;
 const THRUST = 36, THRUST_ZERO = 68; // N standing still, and the speed (m/s) at which it would reach zero
 /** Angular accelerations (rad/s2) at 22 m/s for full travel, and dampings (1/s). Chosen for feel. */
@@ -30,7 +33,8 @@ const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 const unit = (x: number) => clamp(x, -1, 1);
 
 function liftAt(alpha: number) {
-  if (alpha > STALL) return Math.max(0.55, LIFT_MAX - 2.4 * (alpha - STALL)) * Math.cos(Math.min(1.5, alpha));
+  if (alpha > STALL) return (0.55 + (LIFT_MAX - 0.55) * Math.exp(-7 * (alpha - STALL))) * Math.cos(Math.min(1.5, alpha - STALL));
+  if (alpha > KNEE) return KNEE_LIFT + HIGH_SLOPE * (alpha - KNEE);
   if (alpha < -0.19) return Math.min(-0.45, -0.71 - 1.8 * (alpha + 0.19)) * Math.cos(Math.max(-1.5, alpha));
   return LIFT_0 + LIFT_SLOPE * alpha;
 }
@@ -50,6 +54,7 @@ export class Flight {
   /** Movement of the air around the aircraft, m/s. */
   readonly wind = new Vector3();
   crash: Crash | null = null; landing: Landing | null = null;
+  get stalled() { return this.phase === 'air' && (this.alpha > STALL || this.alpha < -0.19); }
   /** Through the air while flying, over the ground otherwise. */
   speed = 0; bank = 0; climb = 0; alpha = 0;
   private rates = new Vector3(); // body axes, rad/s
@@ -129,14 +134,17 @@ export class Flight {
     // ---- What the pilot or the assistant asks of the surfaces ----
     let wantP: number, wantQ: number, wantR = (G * Math.sin(bank) * Math.cos(climb)) / V + 3 * beta;
     if (this.assisted) {
-      const slowest = (1.2 * this.stallSpeed) / Math.sqrt(Math.max(0.4, Math.cos(bank)));
+      // Keep the established glide path and enough energy for the flare.
+      const slowest = (16.1 * this.stallSpeed / 11) / Math.sqrt(Math.max(0.4, Math.cos(bank)));
       if (this.climbOut > 0) this.climbOut = Math.abs(c.pitch) > 0.25 ? 0 : this.climbOut - STEP;
       let path = c.pitch * (c.pitch > 0 ? 0.42 : 0.38);
       if (this.climbOut > 0) path = Math.max(path, 0.2);
       path = Math.min(path, this.room + (V - slowest) * 0.06); // never climbs its speed away
       path = Math.max(path, -Math.asin(Math.min(1, (0.8 + Math.max(0, this.above - 0.4) * 0.5) / V))); // rounds out over the ground
       const pull = clamp(G * Math.cos(climb) + 1.7 * V * (path - climb), -0.3 * G, 3.2 * G) / Math.max(0.45, Math.cos(bank));
-      const wantAlpha = clamp(((this.mass * pull) / (pressure * WING) - LIFT_0) / LIFT_SLOPE, -0.13, STALL - 0.02);
+      const desiredLift = this.mass * pull / (pressure * WING);
+      const targetAlpha = desiredLift > KNEE_LIFT ? KNEE + (desiredLift - KNEE_LIFT) / HIGH_SLOPE : (desiredLift - LIFT_0) / LIFT_SLOPE;
+      const wantAlpha = clamp(targetAlpha, -0.13, STALL - 0.02);
       wantP = clamp(3.4 * (unit(c.roll) * 0.96 - bank), -2.6, 2.6);
       wantQ = 5 * (wantAlpha - alpha) + (lift / this.mass - G * Math.cos(climb) * Math.cos(bank)) / V;
       wantR += 0.42 * c.yaw;
@@ -153,7 +161,9 @@ export class Flight {
     const { ailL, ailR, rudL, rudR } = this.surfaces, aileron = (ailR - ailL) / (2 * AILERON_MAX), elevator = (rudL + rudR) / (2 * RUDDERVATOR_MAX), rudder = (rudL - rudR) / (2 * RUDDERVATOR_MAX);
     rates.x += (k * (PITCH * elevator - STABILITY * (alpha - TRIM)) - PITCH_DAMP * kv * q) * STEP;
     rates.y -= (k * (YAW * rudder + VANE * beta) - YAW_DAMP * kv * r) * STEP;
-    rates.z -= (k * (ROLL * aileron - DIHEDRAL * beta) - ROLL_DAMP * kv * p) * STEP;
+    const separation = clamp((alpha - STALL) / 0.16, 0, 1);
+    rates.z -= (k * (ROLL * aileron * (1 - 0.65 * separation) - DIHEDRAL * beta) - ROLL_DAMP * kv * p) * STEP;
+    rates.x -= k * separation * 0.7 * STEP;
     const cl = lift / (pressure * WING), drag = pressure * WING * (DRAG_0 + DRAG_LIFT * cl * cl + DRAG_IDLE * Math.max(0, 1 - 5 * this.power) + 1.1 * Math.max(0, Math.abs(Math.sin(alpha)) - STALL) ** 1.5 + 0.6 * beta * beta);
     const thrust = this.power ** 1.3 * THRUST * Math.max(0, 1 - V / THRUST_ZERO);
     this.room = (thrust - drag) / (this.mass * G);

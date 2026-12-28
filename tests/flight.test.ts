@@ -43,6 +43,7 @@ describe('assisted flight', () => {
 
 describe('manual flight', () => {
   it('stalls with the nose held up and recovers when released', () => {
+    expect(new Flight(land).stallSpeed).toBeCloseTo(11);
     const f = flying({ assisted: false, height: 900 }); let alpha = 0;
     run(f, 12, { pitch: 0.35, throttle: 0 }, () => { alpha = Math.max(alpha, f.alpha); });
     expect(alpha).toBeGreaterThan(0.17);

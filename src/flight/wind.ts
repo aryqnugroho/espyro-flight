@@ -19,6 +19,10 @@ export function windAt(p: Vector3, above: number, t: number, on: boolean, out: V
   if (on) {
     const v = (STEADY + 1.1 * wave(along, 0.23, 0.41, 0.09)) * near;
     out.set(-Math.sin(FROM) * v + rough * wave(along, 0.9, 1.7, 2.9), rough * 0.55 * smooth(above / 25) * wave(along + 9, 1.1, 2.1, 3.3), Math.cos(FROM) * v + rough * 0.8 * wave(along + 30, 0.8, 1.9, 2.7));
+    const eddy = (p.x * 0.8 - p.z * 0.45) / 26 + t * 0.72;
+    const shear = smooth(above / 12) * rough;
+    out.x += 0.23 * shear * Math.sin(eddy);
+    out.y += 0.18 * shear * Math.cos(eddy + p.y / 18);
   }
   if (far) { const d = Math.hypot(p.x, p.z); out.x -= (p.x / d) * PUSH * far; out.z -= (p.z / d) * PUSH * far; }
   return out;
