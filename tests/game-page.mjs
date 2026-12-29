@@ -55,7 +55,7 @@ async function fits(page, where) {
   ok(wide[0] <= wide[1] && !(wide[2] > 0), `${where}: content is wider than the screen ${wide}`);
   const tiny = await page.evaluate(() => [...document.querySelectorAll('button, label, input[type=range], #gas, #stick')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && getComputedStyle(e).visibility !== 'hidden' && (r.height < 44 || r.width < 44); }).map((e) => e.id || e.textContent));
   ok(!tiny.length, `${where}: touch target below 44 px: ${tiny}`);
-  const covered = await page.evaluate(() => { const r = [...document.querySelectorAll('#gauges, #bar, #pause, #cam, #modes, #hint, #task, #strip, #tilt, #wind, #legend, #launch, #to-gimbal, #report, #drop, #verdict.on, #stick, #gas, #gas span, .wall h2, #views, #leave, #bench, #try, .home-rail, .home-brief, #dock-head, #missions, #brief')].map((e) => [e.id || e.className || 'label', e.getBoundingClientRect()]).filter(([, b]) => b.width); return r.flatMap(([a, p], i) => r.slice(i + 1).filter(([, q]) => p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom).map(([b]) => `${a} on ${b}`)); });
+  const covered = await page.evaluate(() => { const r = [...document.querySelectorAll('#gauges, #bar, #pause, #cam, #modes, #hint, #task, #strip, #tilt, #wind, #legend, #launch, #to-gimbal, #report, #drop, #verdict.on, #stick, #gas, #gas span, .wall h2, #views, #leave, #panel-toggle, #bench, #try, .home-rail, .home-brief, #dock-head, #missions, #brief')].map((e) => [e.id || e.className || 'label', e.getBoundingClientRect()]).filter(([, b]) => b.width); return r.flatMap(([a, p], i) => r.slice(i + 1).filter(([, q]) => p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom).map(([b]) => `${a} on ${b}`)); });
   ok(!covered.length, `${where}: ${covered}`);
 }
 
@@ -259,6 +259,7 @@ async function batteryReturn(page) {
 
 async function compactPhone(page) {
   await stand(page, (button) => button.tap());
+  await page.getByRole('button', { name: 'Show Controls' }).tap();
   const gas = page.locator('#gas');
   const track = await gas.boundingBox();
   for (const percent of [50, 100, 0]) {
@@ -297,7 +298,12 @@ async function thumbs(page, name) {
   }
   await page.locator('#open-missions').tap(); await page.waitForFunction(() => !document.getElementById('mission-picker').hidden); await page.waitForTimeout(150); await shot(page, `${name}-missions`); await fits(page, `${name} missions`);
   await page.locator('#close-missions').tap(); await page.waitForFunction(() => document.getElementById('mission-picker').hidden);
-  await stand(page, (b) => b.tap()); await shot(page, `${name}-hangar`); await fits(page, `${name} hangar`); { const b = await page.locator('#stick').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2, t = await page.context().newCDPSession(page), send = (type, ...p) => t.send('Input.dispatchTouchEvent', { type, touchPoints: p }); await send('touchStart', { x, y }); await send('touchMove', { x: x + 60, y }); await surface(page, 1, '20° up'); await send('touchEnd'); await surface(page, 1, '0°'); } await page.getByRole('button', { name: 'Back to menu' }).tap(); await menu(page);
+  await stand(page, (b) => b.tap()); ok(await page.locator('#bench').isHidden() && await page.locator('#touch').isHidden(), 'initial clean view');
+  await shot(page, `${name}-clean`);
+  await page.getByRole('button', { name: 'Show Controls' }).tap();
+  await page.getByRole('button', { name: 'Hide Controls' }).tap();
+  await page.getByRole('button', { name: 'Show Controls' }).tap();
+  await shot(page, `${name}-hangar`); await fits(page, `${name} hangar`); { const b = await page.locator('#stick').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2, t = await page.context().newCDPSession(page), send = (type, ...p) => t.send('Input.dispatchTouchEvent', { type, touchPoints: p }); await send('touchStart', { x, y }); await send('touchMove', { x: x + 60, y }); await surface(page, 1, '20° up'); await send('touchEnd'); await surface(page, 1, '0°'); } await page.getByRole('button', { name: 'Back to menu' }).tap(); await menu(page);
   await page.getByRole('button', { name: 'Launcher Start' }).tap(); await closed(page); await page.waitForTimeout(200); await shot(page, `${name}-rail`); await fits(page, name);
   { const b = await page.locator('#launch').boundingBox(); ok(Math.abs(b.x + b.width / 2 - page.viewportSize().width / 2) < 2, 'Launch is not in the middle'); }
   await page.getByRole('button', { name: 'Launch' }).tap(); await until(page, "f.phase === 'air' && f.position.y > 26");
@@ -455,6 +461,31 @@ async function gcs(page) {
 
 const wide = { viewport: { width: 1440, height: 900 } }, phone = (width, height) => ({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
 try {
+  await run('game-cinema', phone(844, 390), async (page) => {
+    await menu(page);
+    await page.keyboard.press('4');
+    await opened(page, 'settings');
+    const cinema = page.locator('[name=cinema]');
+    if (await cinema.isHidden()) return;
+    await cinema.check();
+    await page.locator('[name=blur]').check();
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.keyboard.press('2');
+    await page.waitForSelector('#panel-toggle');
+    await still(page);
+    await shot(page, 'game-cinema-clean');
+    await page.locator('#panel-toggle').tap();
+    await page.waitForSelector('#bench');
+    await shot(page, 'game-cinema-controls');
+    await page.keyboard.press('Escape');
+    await menu(page);
+    await page.keyboard.press('1');
+    await page.waitForSelector('#mission-picker');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#home-stage');
+    await page.keyboard.press('3');
+    await page.waitForSelector('#gcs');
+  });
   await run('game-compact', phone(320, 568), compactPhone);
   await run('game-battery', phone(360, 640), batteryReturn);
   await Promise.all([run('game-keyboard', wide, keyboard), run('game-landing', wide, landing), run('game-mission', wide, mission)]);

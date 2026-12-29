@@ -572,3 +572,43 @@ label { cursor: pointer; }
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 800px) {
   #hangar #tags { inset: calc(var(--top) + 52px) calc(min(42vw, 266px) + var(--right) + 10px) auto var(--left); }
 }
+
+/* Hangar inspection */
+#hangar.clean :is(#tags, #try, #bench) { display: none; }
+#hangar #panel-toggle {
+  position: absolute; bottom: var(--bottom); left: 50%; translate: -50% 0;
+  z-index: 12; min-height: 44px; white-space: nowrap;
+  background: var(--glass-dense); border: 1px solid var(--hud-line);
+}
+#hangar #panel-toggle::before { content: '⌃'; margin-right: 8px; }
+#hangar #panel-toggle[aria-expanded=true]::before { content: '⌄'; }
+#hangar #panel-toggle:hover { background: white; color: var(--hangar); }
+#hangar:not(.clean) #panel-toggle { top: var(--top); bottom: auto; right: var(--right); left: auto; translate: none; }
+@media (orientation: portrait) and (max-width: 600px) {
+  #hangar:not(.clean) #panel-toggle { left: var(--left); right: auto; }
+  #hangar:not(.clean) .wall-id { display: none; }
+  #hangar:not(.clean) #leave { grid-column: 2; grid-row: 1; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  #hangar:not(.clean) #panel-toggle { top: calc(var(--top) + 54px); left: var(--left); right: auto; }
+  #hangar:not(.clean) .wall-id { display: none; }
+}
+
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 800px) {
+  #hangar:not(.clean) #tags { left: calc(var(--left) + 52px); }
+  #hangar:not(.clean) #panel-toggle { top: calc(var(--top) + 50px); width: 44px; padding: 0; font-size: 0; }
+  #hangar:not(.clean) #panel-toggle::before { content: '⌄'; font-size: 22px; margin: 0; }
+}
+
+.home-nav small { display: none; }
+@media (min-width: 1024px) and (min-height: 640px) {
+  .home-nav button { min-height: 68px; gap: 12px; }
+  .home-nav small { display: block; color: var(--dim); font: 400 12px Inter, sans-serif; margin-top: 5px; }
+  .home-nav .nav-idx { align-self: start; margin-top: 18px; }
+  .home-brief-body { padding: 20px 16px; gap: 10px; }
+  #home-mission-name { font-size: 21px; }
+  .home-mast h1 { font-size: min(2.95vw, 38px); }
+  .home-nav button:hover { background: var(--glass-dense); }
+  .home-rail { gap: 20px; }
+}
+#settings #blur-option:has(:disabled) { color: var(--dim); }

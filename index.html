@@ -77,6 +77,7 @@
         <button id="leave" type="button" aria-label="Back to menu">Back <kbd>Esc</kbd></button>
         <div id="views" role="group" aria-label="Views"></div>
       </div>
+      <button id="panel-toggle" type="button" aria-controls="bench tags touch" aria-expanded="true">Hide Controls</button>
       <div id="bench">
         <div id="eye" role="img" aria-label="Gambar dari gimbal di hidung pesawat">
           <i class="vf tl" aria-hidden="true"></i><i class="vf tr" aria-hidden="true"></i><i class="vf bl" aria-hidden="true"></i><i class="vf br" aria-hidden="true"></i>
@@ -183,10 +184,10 @@
             <button class="primary launch-btn" type="button" data-do="launcher" autofocus><span>Launcher Start</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
           </div>
           <nav class="home-nav" aria-label="Main navigation">
-            <button id="open-missions" type="button" data-pick="open"><span class="nav-idx">01</span><span class="nav-lbl">Missions</span><svg class="nav-star" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0 15 9 24 12 15 15 12 24 9 15 0 12 9 9Z" fill="currentColor"/></svg></button>
-            <button id="open-hangar" type="button" data-do="hangar"><span class="nav-idx">02</span><span class="nav-lbl">Hangar</span><svg class="nav-star" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0 15 9 24 12 15 15 12 24 9 15 0 12 9 9Z" fill="currentColor"/></svg></button>
-            <button id="open-gcs" type="button" data-do="gcs"><span class="nav-idx">03</span><span class="nav-lbl"><span class="gcs-long">Ground Station</span><span class="gcs-short">GCS</span></span><svg class="nav-star" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0 15 9 24 12 15 15 12 24 9 15 0 12 9 9Z" fill="currentColor"/></svg></button>
-            <button type="button" data-open="settings"><span class="nav-idx">04</span><span class="nav-lbl">Settings</span><svg class="nav-star" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0 15 9 24 12 15 15 12 24 9 15 0 12 9 9Z" fill="currentColor"/></svg></button>
+            <button aria-keyshortcuts="1" id="open-missions" type="button" data-pick="open"><span class="nav-idx">01</span><span class="nav-lbl">Missions<small aria-hidden="true">Pilih rute dan target</small></span><svg class="nav-star" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0 15 9 24 12 15 15 12 24 9 15 0 12 9 9Z" fill="currentColor"/></svg></button>
+            <button aria-keyshortcuts="2" id="open-hangar" type="button" data-do="hangar"><span class="nav-idx">02</span><span class="nav-lbl">Hangar<small aria-hidden="true">Periksa wahana dan muatan</small></span><svg class="nav-star" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0 15 9 24 12 15 15 12 24 9 15 0 12 9 9Z" fill="currentColor"/></svg></button>
+            <button aria-keyshortcuts="3" id="open-gcs" type="button" data-do="gcs"><span class="nav-idx">03</span><span class="nav-lbl"><span class="gcs-long">Ground Station</span><span class="gcs-short">GCS</span><small aria-hidden="true">Susun jalur AUTO</small></span><svg class="nav-star" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0 15 9 24 12 15 15 12 24 9 15 0 12 9 9Z" fill="currentColor"/></svg></button>
+            <button aria-keyshortcuts="4" type="button" data-open="settings"><span class="nav-idx">04</span><span class="nav-lbl">Settings<small aria-hidden="true">Atur kontrol, grafis, dan audio</small></span><svg class="nav-star" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0 15 9 24 12 15 15 12 24 9 15 0 12 9 9Z" fill="currentColor"/></svg></button>
           </nav>
           <p class="home-foot">PRIGATEIR · ESP-FW · RACI</p>
         </div>
@@ -279,7 +280,9 @@
           <label><input type="radio" name="mode" value="manual"><span>Manual<small>Stik mengatur laju putar, pesawat bisa stall</small></span></label>
         </fieldset>
         <fieldset>
-          <legend>Assists and Audio</legend>
+          <legend>Assists, Graphics and Audio</legend>
+          <label id="cinema-option"><input type="checkbox" name="cinema"><span>Cinematic View<small>Refleksi, bayangan kontak, dan pijar cahaya. Membutuhkan GPU lebih kuat.</small></span></label>
+          <label id="blur-option"><input type="checkbox" name="blur"><span>Motion Blur<small>Efek gerak kamera saat terbang di Cinematic View.</small></span></label>
           <label><input type="checkbox" name="guide"><span>Approach Guide<small>Bingkai kuning di jalur turun ke runway</small></span></label>
           <label><input type="checkbox" name="aim"><span>Impact Point<small>Perkiraan titik jatuh paket, tampil di kamera Gimbal dan FPV</small></span></label>
           <label><input type="checkbox" name="wind"><span>Wind<small>Angin laut ringan dengan hembusan</small></span></label>

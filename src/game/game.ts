@@ -1,3 +1,4 @@
+import { Cinema } from '../world/cinema';
 import { ImpactView } from './impact';
 import * as THREE from 'three';
 import { loadAircraft } from '../aircraft/aircraft';
@@ -21,7 +22,7 @@ import { buildWorld, type MapFiles } from '../world/world';
 import { Board, stars } from './board';
 import { Compass } from './compass';
 import { Gcs } from './gcs';
-import { Hangar } from './hangar';
+import { BENCH_CAMERA, Hangar } from './hangar';
 import { advice, crashed, distance, hint, landed, whole } from './hints';
 import { drawPlan } from './plan-map';
 import { Progress } from './progress';
@@ -57,7 +58,11 @@ export async function startGame() {
   craft.root.traverse((o) => { if (o.layers.isEnabled(HOUSING)) o.castShadow = false; }); // a few centimetres, but a dozen draw calls
   const impact = new ImpactView(scene, craft);
   scene.add(craft.root, field.group);
+  for (const object of [...world.monitor, field.group]) object.traverse(o => o.layers.enable(BENCH_CAMERA));
 
+  let cinema: Cinema | undefined;
+  const hdr = renderer.extensions.has('EXT_color_buffer_float');
+  $('cinema-option').hidden = $('blur-option').hidden = !hdr;
   const settings = loadSettings(), ground: Ground = { height: groundHeight, water: isWater, blocked: (p) => blockedAtField(p) || world.blocked(p), wind: (p, above, time, out) => { windAt(p, above, time, settings.wind, out); } };
   const flight = new Flight(ground), autopilot = new Autopilot(ground), sortie = new Sortie(scene, craft, flight, ground, renderer), sound = new Sound(), input = new Input($('zone'), $('stick'), $('gas'));
   const still = matchMedia('(prefers-reduced-motion: reduce)'), views = new Views(camera, canvas, () => still.matches, craft.eye), quality = new Quality(), link = new Link(), rays = new Rays(), progress = new Progress(), breeze = new THREE.Vector3(), sight = new THREE.Vector3();
@@ -77,6 +82,12 @@ export async function startGame() {
     if (openPicker) { draw(); (menu.querySelector<HTMLInputElement>('#missions input:checked') ?? $('close-missions')).focus(); }
     else $('open-missions').focus();
   };
+  menu.addEventListener('keydown', (event) => {
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey ||
+        $('home-stage').hidden || $('sweep').matches(':popover-open') || !/^[1-4]$/.test(event.key)) return;
+    event.preventDefault();
+    menu.querySelector<HTMLButtonElement>(`.home-nav [aria-keyshortcuts="${event.key}"]`)?.click();
+  });
   menu.addEventListener('cancel', (e) => { e.preventDefault(); if (!$('mission-picker').hidden) setPicker(false); });
   menu.addEventListener('click', (e) => {
     const pick = (e.target as Element).closest<HTMLElement>('[data-pick]');
@@ -122,7 +133,7 @@ export async function startGame() {
     impact.reset();
     link.reset();
     if (hangar.on) hangar.leave(); flight.toLauncher(ON_RAIL); input.throttle = 0; prop = Math.PI / 2; pose(); craft.setDoors(0); usedAuto = false; trail.length = 0; trailTick = 0; sortie.reset(); board.refresh(); $('hud').hidden = $('lens').hidden = true; camera.layers.enable(HOUSING);
-    place = to; $('hangar').hidden = to !== 'hangar'; $('touch').hidden = to !== 'hangar' && !touch; if (to === 'hangar') { hangar.enter(); (document.activeElement as HTMLElement | null)?.blur(); } else open(menu);
+    place = to; $('hangar').hidden = to !== 'hangar'; $('touch').hidden = to !== 'hangar' && !touch; if (to === 'hangar') { hangar.enter(); panel(!touch && !small); (document.activeElement as HTMLElement | null)?.blur(); } else open(menu);
     roofed(to === 'hangar'); frameUp();
   }
   function act(what: string) {
@@ -258,6 +269,8 @@ export async function startGame() {
 
   // ---- Settings and touch ----
   const apply = () => {
+    $('settings').querySelector<HTMLInputElement>('[name=blur]')!.disabled = !settings.cinema || still.matches;
+    if (!settings.cinema && cinema) { cinema.dispose(); cinema = undefined; }
     flight.assisted = settings.assisted; input.invert = settings.invert; Object.assign(sound, { effects: settings.effects, music: settings.music });
     for (const e of $('settings').querySelectorAll<HTMLInputElement>('input')) e.checked = e.name === 'mode' ? settings.assisted === (e.value === 'assisted') : settings[e.name as Switch];
   };
@@ -278,9 +291,25 @@ export async function startGame() {
     renderer.setPixelRatio(Math.min(devicePixelRatio, small ? 1.6 : 2) * quality.scale); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
   };
   /** Shares of the screen: where the middle of the picture belongs so that no panel lies over the aircraft. */
+  const toggle = $('panel-toggle');
+  function panel(open: boolean) {
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.textContent = open ? 'Hide Controls' : 'Show Controls';
+    toggle.setAttribute('aria-label', toggle.textContent);
+    $('hangar').classList.toggle('clean', !open);
+    $('touch').hidden = !open;
+  }
+  toggle.onclick = () => { panel($('hangar').classList.contains('clean')); frameUp(); };
   const frameUp = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight, share = (id: string) => $(id).getBoundingClientRect();
     if (hangar.on) {
+      if ($('hangar').classList.contains('clean')) {
+        const top = share('views').bottom, bottom = share('panel-toggle').top;
+        middle.x = 0.5;
+        middle.y = (top + bottom) / (2 * h);
+        hangar.shape(w / h, 1, Math.max(0.2, (bottom - top) / h));
+        return;
+      }
       const r = share('bench'), beside = r.left > w * 0.4;
       const tags = share('tags');
       const header = tags.top > 0 ? tags.bottom : share('views').bottom;
@@ -515,8 +544,11 @@ export async function startGame() {
       requestAnimationFrame(frame);
       return;
     }
-    renderer.info.reset(); renderer.render(scene, camera); if (!small && quality.scale === 1) rays.draw(renderer, camera); // the first thing to go when frames take too long
-    if (hangar.on) { hangar.label(camera, canvas.clientWidth, canvas.clientHeight); hangar.inset(renderer, scene); }
+    renderer.info.reset();
+    if (hdr && settings.cinema) (cinema ??= new Cinema()).draw(renderer, scene, camera, settings.blur && playing && !still.matches);
+    else renderer.render(scene, camera);
+    if (!small && quality.scale === 1) rays.draw(renderer, camera); // the first thing to go when frames take too long
+    if (hangar.on && !$('hangar').classList.contains('clean')) { hangar.label(camera, canvas.clientWidth, canvas.clientHeight); hangar.inset(renderer, scene); }
     if (playing && airborne > 1 && quality.feed(ms)) resize();
     if (!shown) { shown = true; $('loading').hidden = true; }
     requestAnimationFrame(frame);

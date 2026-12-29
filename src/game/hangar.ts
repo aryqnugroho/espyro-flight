@@ -15,6 +15,7 @@ const TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0),
 const write = (e: Element, text: string) => { if (e.textContent !== text) e.textContent = text; };
 
 /** The aircraft on its stand beside the pit. Stick, throttle and keys work as in flight, but nothing takes off. */
+export const BENCH_CAMERA = 2;
 export class Hangar {
   /** The player is here. */ on = false; power = 0;
   /** Where the camera of the game should be. */ readonly view = new THREE.PerspectiveCamera(45, 1, 0.05, 100);
@@ -25,7 +26,8 @@ export class Hangar {
 
   constructor(scene: THREE.Scene, canvas: HTMLElement, private craft: Aircraft, private input: Input, private still: () => boolean, cue: (name: 'doors' | 'release' | 'click') => void) {
     this.orbit = new OrbitControls(this.view, canvas); Object.assign(this.orbit, { enableDamping: true, enablePan: false, minDistance: 0.45, maxDistance: 7, enabled: false }); this.orbit.addEventListener('start', () => { this.goal = null; this.mark(-1); });
-    this.fallen = craft.payload.clone(); this.fallen.scale.setScalar(0.001); this.fallen.visible = false; scene.add(this.fallen);
+    this.lens.layers.set(BENCH_CAMERA);
+    this.fallen = craft.payload.clone(); this.fallen.traverse(o => o.layers.enable(BENCH_CAMERA)); this.fallen.scale.setScalar(0.001); this.fallen.visible = false; scene.add(this.fallen);
     this.buttons = VIEWS.map(([name], i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.onclick = () => this.look(i); $('views').append(b); return b; });
     this.tags = TAGS.map(([id, name]) => {
       const e = document.createElement('p'), now = document.createElement('b');

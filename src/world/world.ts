@@ -154,11 +154,14 @@ export function buildWorld(renderer: THREE.WebGLRenderer, small: boolean, files:
 
   // The shadow box follows the aircraft along the light, so its shadow shows on the ground from any height.
   const sun = new THREE.DirectionalLight(SUNLIGHT, 5.2);
-  sun.castShadow = true; sun.shadow.mapSize.setScalar(small ? 512 : 1024); sun.shadow.normalBias = 0.01; sun.shadow.bias = -0.0006;
+  sun.castShadow = true; sun.shadow.mapSize.setScalar(small ? 512 : 1024); sun.shadow.radius = small ? 1.4 : 2.2; sun.shadow.normalBias = 0.01; sun.shadow.bias = -0.0006;
   Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 1 });
-  scene.add(sky, skyline.group, buildTerrain(files.ground, small, noise), roads.mesh, houses.group, sea, trees.group, grass.mesh, sun, sun.target);
+  const terrain = buildTerrain(files.ground, small, noise);
+  scene.add(sky, skyline.group, terrain, roads.mesh, houses.group, sea, trees.group, grass.mesh, sun, sun.target);
 
   return {
+    // Only near-field detail is legible in the small hangar monitor.
+    monitor: [sky, terrain, roads.mesh, sea, grass.mesh, sun],
     scene, sun, /** Daylight in the open, or through the cloth of the hangar. */ shine(indoors: boolean) { scene.environment = indoors ? roofed : open; scene.environmentIntensity = indoors ? 1.85 : 1.05; }, blocked: (p: THREE.Vector3) => trees.hits(p) || houses.hits(p),
     /** `mist` from 0 to 1 closes the view at the edge of the map; `zoom` is above 1 for a long lens. */
     update(dt: number, eye: THREE.Vector3, craft: THREE.Vector3, wind?: THREE.Vector3, mist = 0, zoom = 1) {

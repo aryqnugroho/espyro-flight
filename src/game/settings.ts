@@ -1,4 +1,4 @@
-const STORE = 'espyro-flight', DEFAULTS = { assisted: true, guide: true, invert: false, wind: true, aim: true, effects: true, music: true, mission: 'dekat' };
+const STORE = 'espyro-flight', DEFAULTS = { assisted: true, cinema: false, blur: false, guide: true, invert: false, wind: true, aim: true, effects: true, music: true, mission: 'dekat' };
 export type Settings = typeof DEFAULTS;
 export type Switch = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings];
 

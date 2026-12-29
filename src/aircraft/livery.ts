@@ -18,15 +18,29 @@ export async function loadSkins(small: boolean): Promise<Record<Skin, THREE.Mate
     t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 8;
     return t;
   }));
+  // Pack two tangent slopes and finish variation in one tile, in airframe millimetres.
+  const size = 128, pixels = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const u = Math.PI * x / 4, v = Math.PI * y / 4;
+    const grain = Math.sin(u) * Math.sin(v);
+    pixels.set([128 + 48 * Math.cos(u) * Math.sin(v), 128 + 48 * Math.sin(u) * Math.cos(v),
+      128 + 70 * grain + 32 * Math.sin(u / 8 + Math.sin(v / 4)), 255], 4 * (y * size + x));
+  }
+  const finish = new THREE.DataTexture(pixels, size, size);
+  finish.wrapS = finish.wrapT = THREE.RepeatWrapping;
+  finish.generateMipmaps = true;
+  finish.minFilter = THREE.LinearMipmapLinearFilter;
+  finish.magFilter = THREE.LinearFilter;
+  finish.needsUpdate = true;
   const paint = (kind: 'WING' | 'TAIL' | 'BODY', a: THREE.Texture) => {
     const m = new THREE.MeshPhysicalMaterial({ color: '#f4f6f9', roughness: 0.34, metalness: 0.04, clearcoat: 0.65, clearcoatRoughness: 0.18, envMapIntensity: 1.15 });
     m.defines = { ...m.defines, [kind]: '' };
     m.customProgramCacheKey = () => kind;
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { artA: { value: a }, artB: { value: rear }, artC: { value: tail } });
+      Object.assign(s.uniforms, { finish: { value: finish }, artA: { value: a }, artB: { value: rear }, artC: { value: tail } });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt, vOut;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position; vOut = normal;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt, vOut; uniform sampler2D artA, artB, artC;')
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt, vOut; uniform mat3 normalMatrix; uniform sampler2D finish, artA, artB, artC;')
         .replace('#include <map_fragment>', `
         vec3 ink = vec3(1.0);
         #ifdef WING
@@ -43,7 +57,15 @@ export async function loadSkins(small: boolean): Promise<Record<Skin, THREE.Mate
           #endif
           if (outer) ink = body;
         #endif
-        diffuseColor.rgb *= ink;`);
+        diffuseColor.rgb *= ink;
+        vec2 weave = vec2(vAt.x, vAt.z + .65 * vAt.y) / 96.;
+        vec3 surface = texture2D(finish, weave).rgb - .5;`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+          roughnessFactor += .18 * surface.b + .055 * (1. - ink.r);`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          vec3 axis = normalize(normalMatrix * vec3(1.,0.,0.));
+          vec3 across = cross(normal, axis);
+          normal = normalize(normal + .075 * (surface.x * cross(across, normal) + surface.y * across));`);
     };
     return m;
   };

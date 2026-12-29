@@ -32,7 +32,12 @@ export function foliage() {
       #endif`,
   });
   const cut = material.onBeforeCompile;
-  material.onBeforeCompile = (s, r) => { cut(s, r); s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'); };
+  material.onBeforeCompile = (s, r) => { cut(s, r); s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;').replace('#include <lights_fragment_end>', `
+    #include <lights_fragment_end>
+    #if NUM_DIR_LIGHTS > 0
+      float backlight = max(0., -dot(normal, directionalLights[0].direction));
+      if (vMapUv.y > .5) reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * (.085 * backlight);
+    #endif`); };
   // The shadow on the ground: trunk and crown in one picture, stretched away from the sun.
   const blot = painted(128, 256, (g) => {
     const rnd = random(4); g.fillStyle = '#000'; g.globalAlpha = 0.8; g.fillRect(61, 120, 6, 136); g.globalAlpha = 1; g.filter = 'blur(2px)';
