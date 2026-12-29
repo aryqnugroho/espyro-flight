@@ -248,6 +248,8 @@ export async function startGame() {
       return;
     }
     if (!playing) return;
+    if (e.code === 'Escape' && modes.classList.contains('expanded')) { expandModes(false); modeSelect.focus(); return; }
+    if (e.code === 'KeyI' && !e.ctrlKey && !e.altKey && !e.metaKey) toggleFocus();
     if (e.code === 'KeyL') { e.preventDefault(); openGcs('fly', false); return; }
     if (e.code === 'KeyC') look(); if (e.code === 'KeyG') look(views.id === 'gimbal' ? 'chase' : 'gimbal'); if (e.code === 'KeyV') look(views.id === 'fpv' ? 'chase' : 'fpv'); if (e.code === 'KeyH') turnHome(); if (e.code === 'KeyM') setMode(!settings.assisted); if (e.code === 'KeyT') report();
     if (e.code === 'Escape') { e.preventDefault(); pause(); }
@@ -277,9 +279,41 @@ export async function startGame() {
   for (const e of $('settings').querySelectorAll<HTMLInputElement>('input')) e.onchange = () => { if (e.name === 'mode') settings.assisted = e.value === 'assisted'; else settings[e.name as Switch] = e.checked; apply(); saveSettings(settings); };
   const board = new Board(progress, (id) => { settings.mission = id; saveSettings(settings); usedAuto = false; sortie.ghost = progress.ghost; sortie.begin(plan()); offer(); draw(); });
   apply(); board.show(settings.mission); board.refresh(); sortie.ghost = progress.ghost; sortie.begin(plan());
+  const modeSelect = $('mode-select'), modes = $('modes'), focusView = $('focus-view');
+  const expandModes = (open: boolean) => {
+    modes.classList.toggle('expanded', open);
+    modeSelect.setAttribute('aria-expanded', String(open));
+  };
+  modeSelect.onclick = (event) => {
+    expandModes(true);
+    if (!event.detail) modes.querySelector<HTMLButtonElement>('button[aria-pressed=true]:enabled:not(#focus-view)')?.focus({ preventScroll: true });
+  };
+  modes.addEventListener('click', (event) => {
+    if (modes.classList.contains('expanded') && !modeSelect.contains(event.target as Node)) {
+      expandModes(false);
+      if (!event.detail) modeSelect.focus();
+    }
+  });
+  addEventListener('pointerdown', event => {
+    if (modes.classList.contains('expanded') && !modes.contains(event.target as Node)) expandModes(false);
+  });
+  let focused = false;
+  function toggleFocus() {
+    focused = !focused;
+    focusView.setAttribute('aria-checked', String(focused));
+    $('hud').classList.toggle('focused', focused);
+    focusView.title = focused ? 'Full HUD (I)' : 'Focus View (I)';
+  }
+  focusView.onclick = (event) => { if (event.detail) focusView.blur(); toggleFocus(); };
   let touch = false;
+  const compactHud = matchMedia('(max-width: 800px), (max-height: 500px)');
+  const updateModes = () => {
+    expandModes(false);
+    modes.classList.toggle('compact', touch || compactHud.matches);
+  };
+  compactHud.addEventListener('change', updateModes);
   function setTouch(on: boolean) {
-    touch = on; $('touch').hidden = !on;
+    touch = on; updateModes(); $('touch').hidden = !on;
     document.querySelector('.controls')!.replaceChildren(...table(on ? [...THUMBS, ...(innerHeight > innerWidth ? [['Wider View', 'Putar HP']] : [])] : KEYS));
   }
   $('legend').replaceChildren(...table(KEYS.slice(0, FIRST))); setTouch(matchMedia('(pointer: coarse)').matches);
@@ -361,6 +395,7 @@ export async function startGame() {
     const signal = Math.round(link.strength * 100); write($('signal'), String(signal)); $('gauges').classList.toggle('weak', link.strength < WEAK); write($('link'), link.strength < LOST ? 'NO LINK' : link.strength < WEAK ? 'LOW LINK' : 'LINK');
     const home = link.pilot === 'rtl' || link.pilot === 'failsafe', autoOn = link.pilot === 'auto';
     for (const [id, on] of [['rtl', home], ['auto', autoOn], ['fbwa', !home && !autoOn && settings.assisted], ['manual', !home && !autoOn && !settings.assisted]] as const) $(id).setAttribute('aria-pressed', String(on));
+    write(modeSelect.firstElementChild!, home ? 'RTL' : autoOn ? 'AUTO' : settings.assisted ? 'FBWA' : 'Manual');
     $<HTMLButtonElement>('rtl').disabled = flight.phase !== 'air' || dead();
     $<HTMLButtonElement>('auto').disabled = !autoPlan?.length || dead() || link.landing || link.pilot === 'failsafe';
 
@@ -372,7 +407,9 @@ export async function startGame() {
     if (mission) { task.firstElementChild!.toggleAttribute('hidden', !target); write(task.children[1], mission.label); write(task.children[2], mission.aside(target ? distance(away) : '')); }
     const box = $<HTMLButtonElement>('drop'); box.disabled = !sortie.ready; write(box.firstElementChild!, sortie.ready ? 'Drop Payload' : sortie.bay.loaded && !sortie.bay.dropping ? 'Payload Falling' : 'Reloading');
     $('verdict').classList.toggle('on', judged > 0);
-    const line = flight.stalled ? 'STALL. Turunkan hidung untuk memulihkan kecepatan.' : noticed > 0 ? notice : batteryAlert() || hint(flight, airborne, launched, touch, whiteLamps(p), link, judged > 0 ? '' : advice(mission, away, gimbal, touch, views.tilt, flight.above), mission); if ($('hint').dataset.line !== line) { $('hint').dataset.line = line; $('hint').replaceChildren(...keyed(line)); }
+    const quiet = focused || judged > 0;
+    const line = flight.stalled ? 'STALL. Turunkan hidung untuk memulihkan kecepatan.' : noticed > 0 ? notice : batteryAlert() || hint(flight, airborne, launched, touch, whiteLamps(p), link, quiet ? '' : advice(mission, away, gimbal, touch, views.tilt, flight.above), mission, quiet);
+    if ($('hint').dataset.line !== line) { $('hint').dataset.line = line; $('hint').replaceChildren(...keyed(line)); }
   }
 
   // Grain for the picture of the gimbal when the signal gets weak.

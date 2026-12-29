@@ -24,6 +24,15 @@ describe('hints', () => {
     expect(say(4)).toContain('Terlalu tinggi'); expect(say(0)).toContain('Terlalu rendah'); expect(say(2)).toContain('Glide path pas');
     f.toAir(new Vector3(900, 160, -200), 2, 25); expect(say(4)).toBe('');
   });
+  it('keeps signal and approach guidance in Focus View while removing tutorials', () => {
+    const f = new Flight({ height: groundHeight });
+    f.toAir(new Vector3(900, 160, -200), 2, 25);
+    const read = (strength: number) => hint(f, 6, true, true, 4, { pilot: 'player', countdown: 0, strength }, '', null, true);
+    expect(read(1)).toBe('');
+    expect(read(0.3)).toContain('melemah');
+    f.toAir(new Vector3(0, 60, TOUCHDOWN.z + 450), 0, 20);
+    expect(read(1)).toContain('tinggi');
+  });
   it('puts the lost signal before everything else', () => {
     const f = new Flight({ height: groundHeight }); f.toAir(new Vector3(0, 60, TOUCHDOWN.z + 450), 0, 20); const say = (link: Partial<Link>) => hint(f, 60, true, false, 4, { pilot: 'player', countdown: 0, strength: 1, ...link });
     expect(say({ strength: 0.3 })).toContain('melemah'); expect(say({ strength: 0, countdown: 6.2 })).toContain('dalam 7 detik'); expect(say({ pilot: 'failsafe' })).toContain('RTL membawa'); expect(say({ pilot: 'rtl' })).toContain('mengambil alih');

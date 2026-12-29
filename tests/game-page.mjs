@@ -55,7 +55,7 @@ async function fits(page, where) {
   ok(wide[0] <= wide[1] && !(wide[2] > 0), `${where}: content is wider than the screen ${wide}`);
   const tiny = await page.evaluate(() => [...document.querySelectorAll('button, label, input[type=range], #gas, #stick')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && getComputedStyle(e).visibility !== 'hidden' && (r.height < 44 || r.width < 44); }).map((e) => e.id || e.textContent));
   ok(!tiny.length, `${where}: touch target below 44 px: ${tiny}`);
-  const covered = await page.evaluate(() => { const r = [...document.querySelectorAll('#gauges, #bar, #pause, #cam, #modes, #hint, #task, #strip, #tilt, #wind, #legend, #launch, #to-gimbal, #report, #drop, #verdict.on, #stick, #gas, #gas span, .wall h2, #views, #leave, #panel-toggle, #bench, #try, .home-rail, .home-brief, #dock-head, #missions, #brief')].map((e) => [e.id || e.className || 'label', e.getBoundingClientRect()]).filter(([, b]) => b.width); return r.flatMap(([a, p], i) => r.slice(i + 1).filter(([, q]) => p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom).map(([b]) => `${a} on ${b}`)); });
+  const covered = await page.evaluate(() => { const r = [...document.querySelectorAll('#gauges, #bar, #pause, #cam, #gcs-btn, #modes, #hint, #task, #strip, #tilt, #wind, #legend, #launch, #to-gimbal, #report, #drop, #verdict.on, #stick, #gas, #gas span, .wall h2, #views, #leave, #panel-toggle, #bench, #try, .home-rail, .home-brief, #dock-head, #missions, #brief')].map((e) => [e.id || e.className || 'label', e.getBoundingClientRect()]).filter(([, b]) => b.width); return r.flatMap(([a, p], i) => r.slice(i + 1).filter(([, q]) => p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom).map(([b]) => `${a} on ${b}`)); });
   ok(!covered.length, `${where}: ${covered}`);
 }
 
@@ -251,6 +251,7 @@ async function batteryReturn(page) {
   await shot(page, 'game-battery-gcs');
   ok((await page.locator('#gcs-telemetry').innerText()).includes('15%'), 'GCS battery mismatch');
   await page.locator('#gcs-close').click();
+  await page.locator('#mode-select').click();
   await page.locator('#fbwa').click();
   await until(page, 'window.espyro.link.pilot === "player"');
   await page.evaluate(() => { window.espyro.flight.battery.remaining = 0; });
@@ -281,6 +282,14 @@ async function compactPhone(page) {
   await page.locator('#home-stage [data-do=launcher]').tap();
   await closed(page);
   await fits(page, 'compact launcher');
+  await page.locator('#mode-select').tap();
+  await fits(page, 'compact mode selector');
+  await page.locator('#manual').tap();
+  ok(!(await state(page)).assisted, 'mobile mode switch');
+  await page.locator('#mode-select').tap();
+  await page.locator('#fbwa').tap();
+  await page.locator('#focus-view').tap();
+  ok(await page.locator('#gcs-btn').isHidden(), 'focus view still shows secondary tools');
   await page.locator('#launch').tap();
   await page.locator('#to-gimbal').waitFor();
   for (const [width, height] of [[320, 568], [360, 640], [568, 320], [640, 360]]) {
@@ -316,7 +325,9 @@ async function thumbs(page, name) {
   await send('touchEnd'); await until(page, 'Math.abs(f.bank) < 0.06');
   // The gimbal: opened with the camera button, tilted by a drag on the right side.
   for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Next camera' }).tap(); await page.waitForTimeout(500); const tilt = () => page.evaluate(() => window.espyro.views.tilt), level = await tilt(), { width, height } = page.viewportSize(), x = width * 0.6; await send('touchStart', [x, height * 0.55, 1]); await send('touchMove', [x, height * 0.45, 1]); await send('touchMove', [x, height * 0.35, 1]); await send('touchEnd'); await page.waitForTimeout(500); ok((await tilt()) > level + 0.1, `dragging does not tilt the gimbal: ${level}, ${await tilt()}`);
-  await shot(page, `${name}-gimbal`); await fits(page, `${name} gimbal`); await page.getByRole('button', { name: 'Drop Payload' }).tap(); await page.waitForFunction(() => document.getElementById('verdict').classList.contains('on'), null, { timeout: 15000 }); await shot(page, `${name}-verdict`); await fits(page, `${name} verdict`);
+  await shot(page, `${name}-gimbal`); await fits(page, `${name} gimbal`); await page.getByRole('button', { name: 'Drop Payload' }).tap(); await page.waitForFunction(() => document.getElementById('verdict').classList.contains('on'), null, { timeout: 15000 }); await shot(page, `${name}-verdict`);
+  const verdict = await page.locator('#verdict').boundingBox();
+  ok(verdict.y + verdict.height < height / 2 - 18, 'verdict covers reticle'); await fits(page, `${name} verdict`);
   await page.getByRole('button', { name: 'Pause' }).tap(); await opened(page, 'paused'); await page.waitForTimeout(200); await shot(page, `${name}-paused`); await fits(page, `${name} pause`);
 }
 

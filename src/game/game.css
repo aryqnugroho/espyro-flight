@@ -612,3 +612,98 @@ label { cursor: pointer; }
   .home-rail { gap: 20px; }
 }
 #settings #blur-option:has(:disabled) { color: var(--dim); }
+
+/* Flight HUD. Keep the centre clear for the aircraft and the gimbal reticle. */
+#game #hud :is(#chips, #hint, #verdict, #bar, #gauges, #legend) { pointer-events: none; }
+#hud #tools { gap: 3px; }
+#hud #tools button { border-color: var(--hud-line); }
+#hud #modes button { min-width: 44px; }
+#hud #mode-select { display: none; }
+#hud #focus-view { width: 44px; padding: 0; }
+#hud #focus-view[aria-checked=true] { background: var(--signal); color: var(--ink); }
+#hud.focused :is(#legend, #strip, #gcs-btn, #wind) { display: none; }
+#hud #chips p { background: var(--glass-dense); }
+#hud #task { border-left: 3px solid var(--signal); }
+#hud #task span { color: #fff; }
+#hud #hint { font-size: 12.5px; line-height: 1.4; padding: 6px 10px; font-weight: 500; }
+#hud #actions button { min-height: 46px; }
+#hud #launch::before { content: ''; width: 12px; height: 12px; background: currentColor; clip-path: polygon(0 0,100% 50%,0 100%); }
+@media (min-width: 1101px) and (min-height: 640px) {
+  #hud #hint { position: absolute; bottom: calc(var(--bottom) + 78px); max-width: min(44vw, 460px); }
+  #hud:has(#verdict.on) #hint, #hud:has(#launch:not([hidden])) #hint { position: static; }
+  #hud #modes button { padding-inline: 9px; }
+}
+#hud #modes.compact:not(.expanded) button:not(#mode-select, #focus-view),
+#hud #modes.compact.expanded #focus-view { display: none; }
+#hud #modes.compact:not(.expanded) #mode-select {
+  display: flex; gap: 10px; padding: 0 12px; color: var(--signal); font-weight: 600;
+}
+#hud #mode-select svg { color: white; }
+#hud #modes.compact.expanded #rtl { border-right: 0; }
+#touch:not([hidden]) ~ #hud #actions { gap: 6px; }
+#touch:not([hidden]) ~ #hud #actions button { font-size: 13px; }
+#touch:not([hidden]) ~ #hud #to-gimbal { color: white; background: var(--glass-dense); border: 1px solid var(--hud-line); }
+#touch:not([hidden]) ~ #hud #to-gimbal::before { content: ''; width: 12px; height: 12px; border: 2px solid currentColor; border-radius: 50%; box-shadow: inset 0 0 0 3px var(--glass-dense); background: white; }
+@media (hover: none) {
+  #hud #tools button:hover:not(:active), #hud #report:hover:not(:active) { background: var(--glass-dense); color: #fff; }
+}
+
+/* The stick retains full travel, with a hollow grip and marked axes. */
+#touch:has(~ #hud:not([hidden])) #stick {
+  border: 1px solid rgb(255 255 255 / .65);
+  background: linear-gradient(white,white) center / 1px 14px no-repeat,
+    linear-gradient(white,white) center / 14px 1px no-repeat, rgb(10 30 51 / .22);
+  box-shadow: 0 0 0 1px var(--glass);
+}
+#touch:has(~ #hud:not([hidden])) #stick::before {
+  content: ''; position: absolute; inset: 4px; border-radius: 50%;
+  background: repeating-conic-gradient(from -1deg, white 0 2deg, transparent 2deg 30deg);
+  mask: radial-gradient(closest-side, transparent 88%, black 90%);
+}
+#touch:has(~ #hud:not([hidden])) #stick i {
+  width: 44px; height: 44px; margin: -22px; border: 2px solid white;
+  background: rgb(10 30 51 / .38); box-shadow: 0 0 0 1px var(--glass);
+}
+#touch:has(~ #hud:not([hidden])) #zone.held #stick i { background: var(--glass-dense); }
+#touch:has(~ #hud:not([hidden])) #gas {
+  width: 54px; background: transparent; border-color: transparent;
+}
+#touch:has(~ #hud:not([hidden])) #gas::before {
+  content: ''; position: absolute; inset: 0 8px;
+  border: 1px solid var(--hud-line); background: var(--glass);
+}
+#touch:has(~ #hud:not([hidden])) #gas::after {
+  content: ''; position: absolute; inset: 20px 14px;
+  background: linear-gradient(white, white) center / 2px 100% no-repeat,
+    repeating-linear-gradient(to bottom, var(--dim) 0 1px, transparent 1px 12.5%);
+  pointer-events: none;
+}
+#touch:has(~ #hud:not([hidden])) #gas i {
+  z-index: 1; height: 24px; bottom: calc(8px + var(--gas, 0) * (100% - 40px));
+  border: 1px solid var(--ink); background: #fff;
+}
+#touch:has(~ #hud:not([hidden])) #gas:active i { background: var(--signal); }
+#touch:has(~ #hud.focused) #zone:not(.held) #stick,
+#touch:has(~ #hud.focused) #gas:not(:active)::before { opacity: .6; }
+#touch:has(~ #hud:not([hidden])) #zone.held #stick::after {
+  content: ''; position: absolute; left: 50%; top: calc(50% - 1px);
+  width: max(0px, var(--travel) - 22px); height: 2px; background: white;
+  transform-origin: left; rotate: var(--direction); box-shadow: 0 0 2px var(--hangar);
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  #hud:has(#verdict.on) #chips { display: none; }
+  #hud #verdict { max-width: min(410px, 48vw); padding: 5px 10px; font-size: 12px; }
+  #hud #verdict b { font-size: 17px; }
+}
+@media (orientation: portrait) and (max-width: 600px) {
+  #hud:has(#verdict.on) #chips { display: none; }
+  #hud #verdict { justify-self: start; max-width: calc(100% - 52px); padding: 8px 12px; font-size: 13px; }
+  #hud #verdict b { font-size: 20px; }
+}
+@media (min-width: 601px) and (max-width: 1100px) and (min-height: 501px) {
+  #hud #modes { top: calc(var(--top) + 62px); }
+  #hud #modes button { padding-inline: 6px; }
+}
+@media (orientation: landscape) and (min-width: 801px) and (max-width: 900px) and (max-height: 500px) {
+  #hud #tools #cam { padding-inline: 6px; }
+}

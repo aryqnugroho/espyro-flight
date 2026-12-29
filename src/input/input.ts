@@ -13,6 +13,8 @@ export class Input {
   private automatic = 0;
   private keys = new Set<string>(); private held = { roll: 0, pitch: 0, yaw: 0 }; private thumb = { x: 0, y: 0 };
 
+  private resetStick: () => void;
+
   constructor(zone: HTMLElement, stick: HTMLElement, gas: HTMLElement) {
     addEventListener('keydown', (e) => {
       if (this.muted || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return;
@@ -20,18 +22,35 @@ export class Input {
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code)); addEventListener('blur', () => this.release());
 
+    let pointer: number | null = null;
     // The stick starts wherever the thumb lands.
     let from = { x: 0, y: 0 }; const knob = stick.firstElementChild as HTMLElement;
-    const show = () => { knob.style.transform = `translate(${this.thumb.x * REACH}px, ${this.thumb.y * REACH}px)`; };
+    const show = () => {
+      const x = this.thumb.x * REACH, y = this.thumb.y * REACH;
+      knob.style.transform = `translate(${x}px, ${y}px)`;
+      stick.style.setProperty('--travel', `${Math.hypot(x,y)}px`);
+      stick.style.setProperty('--direction', `${Math.atan2(y,x)}rad`);
+    };
     zone.addEventListener('pointerdown', (e) => {
+      if (pointer !== null) return;
+      pointer = e.pointerId;
+      zone.classList.add('held');
       zone.setPointerCapture(e.pointerId); const r = zone.getBoundingClientRect(); from = { x: e.clientX, y: e.clientY };
       stick.style.translate = `${e.clientX - r.left - stick.offsetLeft - stick.offsetWidth / 2}px ${e.clientY - r.top - stick.offsetTop - stick.offsetHeight / 2}px`;
     });
     zone.addEventListener('pointermove', (e) => {
-      if (!zone.hasPointerCapture(e.pointerId)) return;
+      if (pointer !== e.pointerId || !zone.hasPointerCapture(e.pointerId)) return;
       const x = (e.clientX - from.x) / REACH, y = (e.clientY - from.y) / REACH, k = Math.max(1, Math.hypot(x, y)); this.thumb = { x: x / k, y: y / k }; show();
     });
-    for (const type of ['pointerup', 'pointercancel'] as const) zone.addEventListener(type, () => { this.thumb = { x: 0, y: 0 }; stick.style.translate = ''; show(); });
+    this.resetStick = () => {
+      pointer = null;
+      this.thumb = { x: 0, y: 0 };
+      stick.style.translate = '';
+      zone.classList.remove('held');
+      show();
+    };
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
+      zone.addEventListener(type, e => { if (e.pointerId === pointer) this.resetStick(); });
 
     const pull = (e: PointerEvent) => { const r = gas.getBoundingClientRect(); this.setThrottle((r.bottom - 22 - e.clientY) / (r.height - 44)); };
     gas.addEventListener('pointerdown', (e) => { gas.setPointerCapture(e.pointerId); pull(e); });
@@ -46,7 +65,7 @@ export class Input {
   get tilt() { return Number(this.keys.has('KeyF')) - Number(this.keys.has('KeyR')); }
   setThrottle(x: number) { this.throttle = Math.min(1, Math.max(0, x)); this.automatic = 0; }
   launch() { this.throttle = 1; this.automatic = 4.5; }
-  release() { this.keys.clear(); this.thumb = { x: 0, y: 0 }; this.held = { roll: 0, pitch: 0, yaw: 0 }; this.automatic = 0; }
+  release() { this.keys.clear(); this.resetStick(); this.held = { roll: 0, pitch: 0, yaw: 0 }; this.automatic = 0; }
 
   read(dt: number): Controls {
     const down = (...codes: string[]) => (codes.some((c) => this.keys.has(c)) ? 1 : 0), { held } = this;
