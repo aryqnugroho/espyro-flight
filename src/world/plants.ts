@@ -18,19 +18,23 @@ const plants = (small = false) => {
       g.save(); g.translate(x, y); g.rotate(turn);
       g.fillStyle = `rgb(${v},${v},${v})`;
       g.beginPath(); g.moveTo(-l, 0); g.quadraticCurveTo(0, -w * 1.15, l, 0); g.quadraticCurveTo(0, w * 1.15, -l, 0); g.fill();
+      if (l > 7) {
+        g.fillStyle = 'rgba(38,43,26,.28)';
+        g.beginPath(); g.moveTo(-l, 0); g.quadraticCurveTo(0, w * 1.15, l, 0); g.fill();
+      }
       g.restore();
     };
     // CLUMP (top-left): fine compound tropical foliage sprays with delicate dappled air gaps.
     const lobes = [[128, 128, 56], [70, 108, 46], [186, 104, 48], [86, 170, 42], [170, 170, 44], [128, 68, 44], [60, 146, 32], [194, 146, 32]];
     g.strokeStyle = 'rgb(142,142,142)'; g.lineWidth = 1.6; g.lineCap = 'round';
     for (const [lx, ly] of lobes.slice(1)) { g.beginPath(); g.moveTo(128, 144); g.lineTo(lx, ly); g.stroke(); }
-    for (let i = 0; i < 780; i++) {
-      const t = i / 780, [cx, cy, rad] = lobes[Math.floor(rnd() * lobes.length)];
+    for (let i = 0; i < 1150; i++) {
+      const t = i / 1150, [cx, cy, rad] = lobes[Math.floor(rnd() * lobes.length)];
       const a = rnd() * 6.283, r = rad * Math.sqrt(rnd()) * (1.06 - 0.14 * t);
       const x = THREE.MathUtils.clamp(cx + Math.cos(a) * r, 8, 248), y = THREE.MathUtils.clamp(cy + Math.sin(a) * r, 8, 248);
       // Higher sunlit range on upper-right leaves, deeper inner occlusion behind.
-      const shade = 0.36 + 0.44 * t + 0.18 * rnd() + (x - 128) * 0.0007 - (y - 128) * 0.0014;
-      ovate(x, y, 5.2 + rnd() * 6.4, 2.5 + rnd() * 2.8, a + (rnd() - 0.5) * 1.1, shade);
+      const shade = 0.25 + 0.32 * t + 0.37 * rnd() + 0.12 * (r / rad) + (x - 128) * 0.0007 - (y - 128) * 0.0014;
+      ovate(x, y, 4.6 + rnd() * 5.6, 2.7 + rnd() * 3.4, a + (rnd() - 0.5) * 1.1, shade);
     }
     // FROND (top-right): tapered curved palm leaflets along a central rachis.
     for (let i = 0; i < 58; i++) for (const s of [-1, 1]) {
@@ -97,7 +101,7 @@ export function foliage(small = false) {
     colour: `if (vMapUv.x < 0.5 || vMapUv.y > 0.5) diffuseColor.rgb /= max(sampledDiffuseColor.a, 0.1);`,
     uniforms: { seconds: air.time, windXZ: air.wind },
     vertexHead: 'uniform float seconds; uniform vec2 windXZ; varying vec3 vPlantN;',
-    vertex: `vPlantN = normalize(mat3(modelMatrix) * objectNormal);\n${windVertex}`,
+    vertex: `vPlantN = normalize(inverseTransformDirection(transformedNormal, viewMatrix));\n${windVertex}`,
     head: 'varying vec3 vPlantN;',
   });
   const cut = material.onBeforeCompile;
@@ -119,7 +123,7 @@ export function foliage(small = false) {
       #include <lights_fragment_end>
       #if NUM_DIR_LIGHTS > 0
         float backlight = max(0., -dot(normal, directionalLights[0].direction));
-        float topLight = max(0., normal.y);
+        float topLight = max(0., normalize(vPlantN).y);
         if (vMapUv.y > .5) {
           reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(1.15, 1.05, 0.55) * (.17 * backlight);
           reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.06, 0.08, 0.09) * (1.0 - topLight);
@@ -164,7 +168,14 @@ type Shape = { p: number[]; n: number[]; uv: number[]; c: number[] };
 const build = ({ p, n, uv, c }: Shape) => { const g = new THREE.BufferGeometry(); for (const [name, a, k] of [['position', p, 3], ['normal', n, 3], ['uv', uv, 2], ['color', c, 3]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(a, k)); return g; };
 /** Adds one square of the picture. `mid` its centre, `u` and `v` half its sides, `normal` for the light. */
 function card(s: Shape, [u0, v0]: number[], mid: THREE.Vector3, u: THREE.Vector3, v: THREE.Vector3, normal: THREE.Vector3, colour: THREE.Color) {
-  for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) { s.p.push(mid.x + a * u.x + b * v.x, mid.y + a * u.y + b * v.y, mid.z + a * u.z + b * v.z); s.n.push(normal.x, normal.y, normal.z); s.uv.push(u0 + (a + 1) * 0.248 + 0.002, v0 + (b + 1) * 0.248 + 0.002); s.c.push(colour.r, colour.g, colour.b); }
+  // Bend light around the leaf cluster, even on a two-triangle card.
+  const bend = v0 > 0 ? .16 : 0;
+  for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) {
+    s.p.push(mid.x + a * u.x + b * v.x, mid.y + a * u.y + b * v.y, mid.z + a * u.z + b * v.z);
+    s.n.push(normal.x + bend * (a * u.x + b * v.x), normal.y + bend * (a * u.y + b * v.y), normal.z + bend * (a * u.z + b * v.z));
+    s.uv.push(u0 + (a + 1) * 0.248 + 0.002, v0 + (b + 1) * 0.248 + 0.002);
+    s.c.push(colour.r, colour.g, colour.b);
+  }
 }
 /** Maps cylinder UVs into the BARK quadrant with subtle root AO darkening at the bottom. */
 function barked(g: THREE.BufferGeometry, colour: string, rootAO = false) {
@@ -304,14 +315,19 @@ export function treeShadows(trees: { x: number; y: number; z: number; r: number;
   return mesh;
 }
 
-export function buildTrees(count: number) {
+export function buildTrees(count: number, gardens: [number, number][], blocked: (x: number, z: number) => boolean) {
   const group = new THREE.Group(), lotsGroup = new THREE.Group(), rnd = random(7), { material } = foliage(), shadows: Parameters<typeof treeShadows>[0] = [];
   const lots = new Map<string, { palm: boolean; matrix: THREE.Matrix4; shade: THREE.Color }[]>(), solidAt = new Map<string, [number, number, number, number][]>();
   const at = new THREE.Vector3(), turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), size = new THREE.Vector3();
-  // The satellite picture says where trees stand. They are dense around the field and thin out toward the edge of what the player sees.
+  // Reserve part of the existing instance budget for trees in village yards.
+  const yards = Math.min(gardens.length, Math.floor(count * .32));
   for (let placed = 0, tries = 0; placed < count && tries < count * 60; tries++) {
-    const r = 3400 * (tries / (count * 60)) ** 0.5 * (0.6 + 0.4 * rnd()) + 60, a = tries * GOLD, x = Math.cos(a) * r, z = Math.sin(a) * r, h = groundHeight(x, z);
-    if (h < 0.5 || open(x, z) || rnd() > wooded(x, z) ** 1.6 * 0.55 * Math.max(0.12, 1 - r / 3000)) continue;
+    const yard = tries < yards;
+    const r = 3400 * (tries / (count * 60)) ** 0.5 * (0.6 + 0.4 * rnd()) + 60, a = tries * GOLD;
+    const [x, z] = yard ? gardens[tries] : [Math.cos(a) * r, Math.sin(a) * r];
+    if (!yard && rnd() > wooded(x, z) ** 1.6 * 0.55 * Math.max(0.12, 1 - r / 3000)) continue;
+    const h = groundHeight(x, z);
+    if (h < 0.5 || open(x, z) || isWater(x, z) || blocked(x, z)) continue;
     const s = 0.6 + rnd() * 0.7, high = s * (0.85 + rnd() * 0.35), spin = rnd() * 6.283, tall = rnd() < 0.16, light = 0.8 + rnd() * 0.35;
     const lot = `${Math.floor(x / 1700)},${Math.floor(z / 1700)},${tall}`, cell = `${Math.round(x / CELL)},${Math.round(z / CELL)}`;
     if (!lots.has(lot)) lots.set(lot, []); if (!solidAt.has(cell)) solidAt.set(cell, []);
@@ -379,9 +395,9 @@ export function buildBushes(count: number, bare: (x: number, z: number) => boole
 /** Tufts of grass that stay around the camera: each one moves to the other side when it falls out of reach. They take the colour of the ground. */
 export function buildGrass(ground: THREE.Texture, count: number, reach: number, bare: (x: number, z: number) => boolean) {
   const s: Shape = { p: [], n: [], uv: [], c: [] }, up = new THREE.Vector3(0, 1, 0), white = new THREE.Color(1, 1, 1);
-  for (const a of [0, 1.9]) card(s, TUFT, new THREE.Vector3(0, 0.13, 0), new THREE.Vector3(Math.cos(a) * 0.42, 0, Math.sin(a) * 0.42), new THREE.Vector3(0, 0.15, 0), up, white);
+  for (const a of [0, 1.9]) card(s, TUFT, new THREE.Vector3(0, 0.075, 0), new THREE.Vector3(Math.cos(a) * 0.32, 0, Math.sin(a) * 0.32), new THREE.Vector3(0, 0.095, 0), up, white);
   const base = foliage().material as THREE.MeshLambertMaterial, material = patch(new THREE.MeshLambertMaterial({ map: base.map, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide }), {
-    colour: 'diffuseColor.rgb = vSoil * vTint * (0.34 + 0.78 * diffuseColor.r / max(sampledDiffuseColor.a, 0.1));', head: 'varying vec3 vSoil; varying vec3 vTint;',
+    colour: 'diffuseColor.rgb = vSoil * vTint * (0.48 + 0.64 * diffuseColor.r / max(sampledDiffuseColor.a, 0.1));', head: 'varying vec3 vSoil; varying vec3 vTint;',
     uniforms: { soil: { value: ground }, seconds: air.time, windXZ: air.wind }, vertexHead: 'uniform sampler2D soil; uniform float seconds; uniform vec2 windXZ; varying vec3 vSoil; varying vec3 vTint;',
     vertex: `vec4 foot = instanceMatrix[3]; vSoil = texture2D(soil, vec2(foot.x, -foot.z) / ${(2 * HALF).toFixed(1)} + 0.5).rgb;
       #ifdef USE_INSTANCING_COLOR
@@ -389,7 +405,7 @@ export function buildGrass(ground: THREE.Texture, count: number, reach: number, 
       #else
         vTint = vec3(1.0);
       #endif
-      transformed *= 1.0 - smoothstep(0.52, 1.0, distance(foot.xz, cameraPosition.xz) / ${reach.toFixed(1)});
+      transformed *= 1.0 - smoothstep(0.52, 1.0, distance(foot.xyz, cameraPosition) / ${reach.toFixed(1)});
       vec2 windDir = normalize(windXZ + vec2(0.0001, 0.00005));
       float gust = sin(seconds * 1.9 + dot(foot.xz, windDir) * 0.24) * 0.55 + sin(seconds * 3.1 + foot.x * 0.7 + foot.z * 0.45) * 0.45;
       vec2 push = (windXZ + windDir * 0.45) * (0.55 + gust * 0.7);
@@ -398,7 +414,7 @@ export function buildGrass(ground: THREE.Texture, count: number, reach: number, 
   });
   const cut = material.onBeforeCompile; material.onBeforeCompile = (sh, r) => { cut(sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'); };
   const mesh = new THREE.InstancedMesh(build(s), material, count), rnd = random(9), tint = new THREE.Color(), spots = Array.from({ length: count }, (_, k) => {
-    const sx = 0.72 + rnd() * 0.68, sy = 0.62 + rnd() * 0.88, warm = rnd();
+    const sx = 0.72 + rnd() * 0.68, sy = 0.5 + rnd() * 1.03, warm = rnd();
     tint.setRGB(0.86 + warm * 0.26, 0.90 + rnd() * 0.20, 0.72 + (1 - warm) * 0.28);
     mesh.setColorAt(k, tint);
     return { x: rnd() * 2 * reach, z: rnd() * 2 * reach, i: NaN, j: NaN, sx, sy, leanX: (rnd() - 0.5) * 0.22, leanZ: (rnd() - 0.5) * 0.22, turn: rnd() * 6.283 };
@@ -407,7 +423,7 @@ export function buildGrass(ground: THREE.Texture, count: number, reach: number, 
   return {
     mesh,
     update(eye: THREE.Vector3) {
-      mesh.visible = eye.y - groundHeight(eye.x, eye.z) < reach * 0.7; if (!mesh.visible) return;
+      mesh.visible = eye.y - groundHeight(eye.x, eye.z) < reach; if (!mesh.visible) return;
       let moved = false;
       spots.forEach((t, k) => {
         const i = Math.round((eye.x - t.x) / (2 * reach)), j = Math.round((eye.z - t.z) / (2 * reach)); if (i === t.i && j === t.j) return;

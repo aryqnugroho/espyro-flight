@@ -1,0 +1,63 @@
+import { readFileSync } from 'node:fs';
+import { Line3, PerspectiveCamera, Quaternion, Vector3 } from 'three';
+import { expect, test } from 'vitest';
+import { Chase } from '../src/game/chase';
+import { roadNetwork, WIDTH } from '../src/world/roads';
+import { buildTraffic, carriageways } from '../src/world/traffic';
+
+const { roads }: { roads: number[][] } = JSON.parse(readFileSync('public/map/features.json', 'utf8'));
+
+test('short segments preserve pole spacing and a side road vetoes the junction pole', () => {
+  const main = [1, 0, 0, 10, 0, 20, 0, 21, 0, 200, 0];
+  expect(roadNetwork([main]).poles.map(p => p[0])).toEqual([34, 102, 170]);
+  const cross = [3, 102, -60, 102, 40];
+  expect(roadNetwork([main, cross]).poles.map(p => p[0])).toEqual([34, 170]);
+});
+
+test('every Raci pole clears all carriageways, tracks and railway by at least two metres', () => {
+  const { poles } = roadNetwork(roads);
+  expect(poles.length).toBeGreaterThan(50);
+  // Brute force against the source geometry, independent of the grid lookup.
+  const segment = new Line3(), foot = new Vector3(), nearest = new Vector3();
+  let clearance = Infinity;
+  for (const [kind, ...line] of roads) {
+    for (let i = 0; i + 3 < line.length; i += 2) {
+      segment.start.set(line[i], 0, line[i + 1]);
+      segment.end.set(line[i + 2], 0, line[i + 3]);
+      if (!segment.distanceSq()) continue;
+      for (const [x, z] of poles) {
+        foot.set(x, 0, z);
+        segment.closestPointToPoint(foot, true, nearest);
+        clearance = Math.min(clearance, nearest.distanceTo(foot) - WIDTH[kind] / 2);
+      }
+    }
+  }
+  expect(clearance).toBeGreaterThanOrEqual(2);
+});
+
+test('traffic crosses the map in both directions and freezes when simulation time stops', () => {
+  const routes = carriageways(roads);
+  expect(routes.map(path => Math.sign(path.at(-1)!.x - path[0].x)).sort()).toEqual([-1, 1]);
+  const traffic = buildTraffic(roads), eye = new Vector3(0, 50, -350);
+  traffic.update(10, eye);
+  expect(traffic.mesh.count).toBeGreaterThan(0);
+  const before = traffic.mesh.instanceMatrix.array.slice();
+  traffic.update(10, eye);
+  expect(traffic.mesh.instanceMatrix.array).toEqual(before);
+  traffic.update(11, eye);
+  expect(traffic.mesh.instanceMatrix.array).not.toEqual(before);
+});
+
+test('chase zoom damps a speed step independently of frame rate and honours calm mode', () => {
+  const lens = (hz: number, calm = false) => {
+    const camera = new PerspectiveCamera(54, 16 / 9), chase = new Chase(camera, () => calm);
+    const position = new Vector3(0, 25, 0), attitude = new Quaternion();
+    chase.snap(attitude);
+    for (let i = 0; i < hz / 10; i++) chase.update(1 / hz, position, attitude, 41, () => 0);
+    return camera.fov;
+  };
+  expect(lens(60)).toBeGreaterThan(54);
+  expect(lens(60)).toBeLessThan(60);
+  expect(lens(60)).toBeCloseTo(lens(30));
+  expect(lens(60, true)).toBeCloseTo(58.8);
+});
