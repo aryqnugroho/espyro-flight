@@ -118,7 +118,36 @@ export class Gcs {
     try { localStorage.setItem(this.saveKey, JSON.stringify(this.commands)); } catch { /* private mode or full */ }
   }
 
+  private expand(full: boolean) {
+    for (const [name, panel] of [['map', 'plan'], ['camera', 'fly']] as const) {
+      const on = full && this.tab === panel, button = $('gcs-expand-' + name);
+      button.setAttribute('aria-pressed', String(on));
+      button.ariaLabel = (on ? 'Restore ' : 'Expand ') + name;
+      button.title = button.ariaLabel;
+      $('gcs-' + panel).classList.toggle('expanded', on);
+    }
+    if (this.open && this.tab === 'plan') this.drawPlanMap();
+  }
+
+  private showGrid(open: boolean) {
+    this.gridForm.hidden = !open;
+    $('gcs-grid-open').setAttribute('aria-expanded', String(open));
+    if (open) this.gridForm.scrollIntoView({ block: 'nearest' });
+  }
+
   private bindControls() {
+    for (const id of ['gcs-expand-map', 'gcs-expand-camera']) {
+      const button = $(id);
+      button.onclick = () => this.expand(button.getAttribute('aria-pressed') !== 'true');
+    }
+    $('gcs-review').onclick = () => this.setTab('fly');
+    $('gcs-tabs').onkeydown = event => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      const plan = event.key === 'Home' || (event.key !== 'End' && this.tab === 'fly');
+      this.setTab(plan ? 'plan' : 'fly');
+      $(plan ? 'gcs-tab-plan' : 'gcs-tab-fly').focus();
+    };
     $('gcs-close').onclick = () => this.cb.onClose();
     $('gcs-tab-plan').onclick = () => this.setTab('plan');
     $('gcs-tab-fly').onclick = () => this.setTab('fly');
@@ -132,13 +161,27 @@ export class Gcs {
     };
     $('gcs-grid-open').onclick = () => {
       if (this.locked) return;
-      this.gridForm.hidden = !this.gridForm.hidden;
+      this.showGrid(Boolean(this.gridForm.hidden));
     };
-    $('gcs-grid-cancel').onclick = () => { this.gridForm.hidden = true; };
+    $('gcs-grid-cancel').onclick = () => { this.showGrid(false); };
     $('gcs-grid-make').onclick = () => this.generateGrid();
     $('gcs-load').onclick = () => this.loadFromMission();
-    $('gcs-clear').onclick = () => this.clear();
-    $('gcs-upload').onclick = () => this.upload();
+    const clear = $('gcs-clear');
+    clear.onblur = () => write(clear, 'Clear');
+    clear.onclick = () => {
+      if (!this.commands.length) return;
+      if (clear.textContent === 'Clear') {
+        clear.focus({ preventScroll: true });
+        write(clear, 'Confirm Clear');
+      } else {
+        write(clear, 'Clear');
+        this.clear();
+      }
+    };
+    $('gcs-upload').onclick = () => {
+      this.upload();
+      $('gcs-side').scrollTop = 0;
+    };
 
     // Keyboard Delete removes the selected command when focus is inside the map wrapper.
     $('gcs-map-wrap').addEventListener('keydown', (e) => {
@@ -193,10 +236,28 @@ export class Gcs {
 
   private bindMap() {
     const c = this.mapCanvas;
+    const fingers = new Map<number, { x: number; y: number }>();
+    let pinch: { x: number; z: number; scale: number } | null = null;
+    const gesture = () => {
+      const [a, b] = [...fingers.values()];
+      const rect = c.getBoundingClientRect();
+      return { dx: (a.x + b.x - rect.width) / 2, dy: (a.y + b.y - rect.height) / 2,
+        distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) };
+    };
     c.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 && e.pointerType === 'mouse') return;
       const r = c.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
       const mv: MapView = { w: r.width, h: r.height, cx: this.view.cx, cz: this.view.cz, scale: this.view.scale };
+      if (fingers.size >= 2) return;
+      fingers.set(e.pointerId, { x: px, y: py });
+      c.setPointerCapture(e.pointerId);
+      if (fingers.size === 2) {
+        const { dx, dy, distance } = gesture();
+        pinch = { x: mv.cx + dx / mv.scale, z: mv.cz + dy / mv.scale, scale: mv.scale / distance };
+        if (this.drag?.mode === 'move' && this.drag.moved) { this.save(); this.renderTable(); }
+        this.drag = null;
+        return;
+      }
       let hit = -1;
       for (let i = this.commands.length - 1; i >= 0; i--) {
         const cmd = this.commands[i];
@@ -204,7 +265,6 @@ export class Gcs {
         const [mx, my] = worldToCanvas(mv, cmd);
         if (Math.hypot(px - mx, py - my) < 20) { hit = i; break; }
       }
-      c.setPointerCapture(e.pointerId);
       if (hit >= 0) {
         this.selected = hit;
         this.drag = { id: e.pointerId, mode: this.locked ? 'pan' : 'move', index: hit, startX: px, startY: py, cx: this.view.cx, cz: this.view.cz, moved: false };
@@ -215,10 +275,21 @@ export class Gcs {
       }
     });
     c.addEventListener('pointermove', (e) => {
+      if (!fingers.has(e.pointerId)) return;
+      const box = c.getBoundingClientRect();
+      fingers.set(e.pointerId, { x: e.clientX - box.left, y: e.clientY - box.top });
+      if (pinch && fingers.size === 2) {
+        const { dx, dy, distance } = gesture();
+        const scale = clamp(pinch.scale * distance, 0.08, 2.2);
+        this.view = { scale, cx: clamp(pinch.x - dx / scale, -HALF, HALF), cz: clamp(pinch.z - dy / scale, -HALF, HALF) };
+        this.drawPlanMap();
+        return;
+      }
       const d = this.drag;
       if (!d || d.id !== e.pointerId || !c.hasPointerCapture(e.pointerId)) return;
       const r = c.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
       if (Math.hypot(px - d.startX, py - d.startY) > 6) d.moved = true;
+      if (!d.moved) return;
       if (d.mode === 'move' && !this.locked) {
         const mv: MapView = { w: r.width, h: r.height, cx: this.view.cx, cz: this.view.cz, scale: this.view.scale };
         const wpt = canvasToWorld(mv, px, py);
@@ -237,13 +308,18 @@ export class Gcs {
       }
     });
     const end = (e: PointerEvent) => {
+      if (!fingers.delete(e.pointerId)) return;
+      pinch = null;
       const d = this.drag;
       if (!d || d.id !== e.pointerId) return;
       this.drag = null;
       if (d.mode === 'move' && d.moved && !this.locked) {
         this.save();
         this.renderTable();
-      } else if (d.mode === 'pan' && !d.moved && !this.locked) {
+      } else if (e.type === 'pointerup' && !d.moved && d.index >= 0) {
+        if (!$('gcs-plan').classList.contains('expanded'))
+          this.tableEl.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
+      } else if (e.type === 'pointerup' && d.mode === 'pan' && !d.moved && !this.locked) {
         const r = c.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
         const mv: MapView = { w: r.width, h: r.height, cx: this.view.cx, cz: this.view.cz, scale: this.view.scale };
         const wpt = canvasToWorld(mv, px, py);
@@ -252,6 +328,7 @@ export class Gcs {
     };
     c.addEventListener('pointerup', end);
     c.addEventListener('pointercancel', end);
+    c.addEventListener('lostpointercapture', end);
     c.addEventListener('wheel', (e) => {
       e.preventDefault();
       this.view.scale = clamp(this.view.scale * Math.exp(-e.deltaY * 0.0012), 0.08, 2.2);
@@ -262,6 +339,7 @@ export class Gcs {
   show(tab: GcsTab) {
     this.open = true;
     this.root.hidden = false;
+    $('gcs-side').scrollTop = 0;
     this.setTab(tab);
     this.fitMap();
     this.renderTable();
@@ -270,11 +348,13 @@ export class Gcs {
 
   hide() {
     this.open = false;
+    this.expand(false);
     this.root.hidden = true;
-    this.gridForm.hidden = true;
+    this.showGrid(false);
   }
 
   setTab(tab: GcsTab) {
+    this.expand(false);
     this.tab = tab;
     const isPlan = tab === 'plan';
     $('gcs-plan').hidden = !isPlan;
@@ -284,6 +364,7 @@ export class Gcs {
     $('gcs-tab-plan').classList.toggle('on', isPlan);
     $('gcs-tab-fly').classList.toggle('on', !isPlan);
     if (isPlan) this.drawPlanMap();
+    else $('gcs-fly-side').scrollTop = 0;
     this.cb.onTabChange(tab);
   }
 
@@ -355,7 +436,7 @@ export class Gcs {
       return;
     }
     this.commands.splice(at, 0, ...grid);
-    this.gridForm.hidden = true;
+    this.showGrid(false);
     this.issues = [];
     this.save();
     this.renderTable();
@@ -418,6 +499,7 @@ export class Gcs {
     this.uploaded = this.commands.map((c) => ({ ...c }));
     this.save();
     this.cb.onUpload(this.uploaded);
+    this.updateStats();
     write(this.statusEl, `Mission uploaded (${this.uploaded.length} perintah). Siap untuk Auto Takeoff.`);
     return true;
   }
@@ -437,11 +519,16 @@ export class Gcs {
   private updateStats() {
     const { distance: dist, time } = planStats(this.commands, FIELD);
     write(this.statsEl, `${this.commands.length}/${MAX_COMMANDS} cmd · ${distance(dist)} · Est. ${clock(time)}`);
+    const synced = this.uploaded !== null && JSON.stringify(this.commands) === JSON.stringify(this.uploaded);
+    write($('gcs-state'), this.locked ? 'AUTO' : synced ? 'Uploaded' : this.commands.length ? 'Draft' : 'Empty');
+    $('gcs-review').hidden = !synced || this.locked;
+    if (!synced && this.statusEl.textContent?.startsWith('Mission uploaded'))
+      write(this.statusEl, 'Ada perubahan. Pilih Upload Mission untuk memperbarui rencana.');
     const lockMsg = 'Rencana terkunci selama AUTO aktif. Pilih mode lain untuk mengedit.';
     if (this.locked) write(this.statusEl, lockMsg);
-    else if (this.statusEl.textContent === lockMsg) write(this.statusEl, this.uploaded ? `Mission uploaded (${this.uploaded.length} perintah). Siap untuk Auto Takeoff.` : '');
+    else if (this.statusEl.textContent === lockMsg) write(this.statusEl, synced && this.uploaded ? `Mission uploaded (${this.uploaded.length} perintah). Siap untuk Auto Takeoff.` : '');
     for (const id of ['gcs-add', 'gcs-grid-open', 'gcs-load', 'gcs-clear', 'gcs-upload']) {
-      $<HTMLButtonElement>(id).disabled = this.locked;
+      $<HTMLButtonElement>(id).disabled = this.locked || (id === 'gcs-clear' && !this.commands.length);
     }
   }
 
@@ -466,7 +553,7 @@ export class Gcs {
     if (!this.commands.length) {
       const empty = document.createElement('p');
       empty.className = 'gcs-empty';
-      empty.textContent = 'Klik peta atau tekan Add Waypoint untuk menyusun rencana.';
+      empty.textContent = 'Ketuk peta untuk menambah waypoint. Seret titik untuk memindahkannya atau gunakan dua jari untuk memperbesar peta.';
       frag.append(empty);
     }
     this.commands.forEach((cmd, i) => {
@@ -652,6 +739,9 @@ export class Gcs {
     dropBtn.hidden = !flying || !live.canDrop;
     dropBtn.disabled = !live.dropReady;
 
+    write($('gcs-battery-alert'), d.noLink ? '' : d.batteryAlert);
+    this.drawHud(d);
+    if ($('gcs-fly').classList.contains('expanded')) return;
     const rows: [string, string][] = [
       ['Command', d.cmdLabel],
       ['To Cmd', d.cmdDist === null ? '-' : distance(d.cmdDist)],
@@ -669,8 +759,6 @@ export class Gcs {
       dt.textContent = k; dd.textContent = val; box.append(dt, dd); return [box];
     }));
 
-    write($('gcs-battery-alert'), d.noLink ? '' : d.batteryAlert);
-    this.drawHud(d);
     this.drawFlyMap(d.craft, d.trail, d.activeIndex);
   }
 

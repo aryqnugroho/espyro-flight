@@ -51,9 +51,18 @@ export async function startGame() {
   const canvas = $<HTMLCanvasElement>('view'), renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
   const small = Math.min(innerWidth, innerHeight) < 600 || renderer.capabilities.maxTextureSize < 4096;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.04; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-  const files = await loadMap(small), picture = files.ground.image as HTMLImageElement, world = buildWorld(renderer, small, files, (x, z) => bareAtField(x, z) || bareAtTargets(x, z)), { scene } = world, camera = new THREE.PerspectiveCamera(56, 1, 0.4, 12000), gcsCamera = new THREE.PerspectiveCamera(62, 16 / 9, 0.4, 12000);
+  const stage = (number: number, message: string) => {
+    $('load-step').textContent = `0${number} / 04`;
+    $('loading').style.setProperty('--stage', String(number));
+    $('status').textContent = message;
+  };
+  const files = await loadMap(small), picture = files.ground.image as HTMLImageElement;
+  stage(2, 'Menyiapkan medan dan pencahayaan…');
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const world = buildWorld(renderer, small, files, (x, z) => bareAtField(x, z) || bareAtTargets(x, z)), { scene } = world, camera = new THREE.PerspectiveCamera(56, 1, 0.4, 12000), gcsCamera = new THREE.PerspectiveCamera(62, 16 / 9, 0.4, 12000);
   camera.layers.enable(HOUSING);
   gcsCamera.layers.disable(HOUSING); // onboard live cam never sees its own housing
+  stage(3, 'Memuat PRIGATEIR dan perlengkapan lapangan…');
   const [craft, field] = await Promise.all([loadAircraft(small), buildAirfield(renderer)]), compass = new Compass($('compass'));
   craft.root.traverse((o) => { if (o.layers.isEnabled(HOUSING)) o.castShadow = false; }); // a few centimetres, but a dozen draw calls
   const impact = new ImpactView(scene, craft);
@@ -79,7 +88,7 @@ export async function startGame() {
   const setPicker = (openPicker: boolean) => {
     $('mission-picker').hidden = !openPicker;
     $('home-stage').hidden = openPicker;
-    if (openPicker) { draw(); (menu.querySelector<HTMLInputElement>('#missions input:checked') ?? $('close-missions')).focus(); }
+    if (openPicker) { $('brief-content').scrollTop = 0; draw(); (menu.querySelector<HTMLInputElement>('#missions input:checked') ?? $('close-missions')).focus(); }
     else $('open-missions').focus();
   };
   menu.addEventListener('keydown', (event) => {
@@ -593,6 +602,7 @@ export async function startGame() {
 
   renderer.info.autoReset = false; world.shine(false); flight.toLauncher(ON_RAIL); pose();
   showLauncher(); world.update(0, camera.position, ON_RAIL);
+  stage(4, 'Menyiapkan tampilan penerbangan…');
   await renderer.compileAsync(scene, camera);
   settle('missions');
   Object.assign(window, { espyro: { craft, hangar, flight, input, link, autopilot, gcs, sortie, views, sound, progress, rays, renderer, scene, camera, setAutoPlan: (p: AutoCommand[] | null) => { autoPlan = p; } } }); // for the page test and for measuring

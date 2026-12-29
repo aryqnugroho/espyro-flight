@@ -6,6 +6,8 @@
   <meta name="theme-color" content="#0a1e33">
   <meta name="description" content="Terbangkan PRIGATEIR, UAV sayap tetap tim ESPYRO, dari lapangan latihan di Raci, Pasuruan.">
   <title>ESPYRO Flight</title>
+  <link rel="stylesheet" href="/src/style.css">
+  <link rel="stylesheet" href="/src/game/game.css">
   <link rel="icon" href="/brand/nav-mark.png">
 </head>
 <body>
@@ -118,20 +120,23 @@
             <button id="gcs-zoom-in" type="button" aria-label="Zoom in">+</button>
             <button id="gcs-zoom-out" type="button" aria-label="Zoom out">−</button>
             <button id="gcs-zoom-fit" type="button" aria-label="Fit plan">Fit</button>
+            <button type="button" id="gcs-expand-map" class="expand-view" aria-label="Expand map" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 8V2h6m4 0h6v6m0 4v6h-6m-4 0H2v-6"/></svg></button>
           </div>
           <small class="gcs-credit">Peta: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, Overture Maps, Copernicus Sentinel-2 2026, SRTM</small>
         </div>
         <aside id="gcs-side">
           <div id="gcs-summary">
+            <div class="plan-heading"><span class="eyebrow">Flight Plan</span><span id="gcs-state"></span></div>
             <p id="gcs-stats"></p>
             <p id="gcs-status" role="status"></p>
           </div>
           <div id="gcs-plan-actions">
             <button id="gcs-add" type="button">Add Waypoint</button>
-            <button id="gcs-grid-open" type="button">Survey Grid</button>
+            <button aria-controls="gcs-grid-form" aria-expanded="false" id="gcs-grid-open" type="button">Survey Grid</button>
             <button id="gcs-load" type="button">Load from Mission</button>
             <button id="gcs-clear" type="button">Clear</button>
             <button id="gcs-upload" class="primary" type="button">Upload Mission</button>
+            <button id="gcs-review" type="button" hidden>Fly Data →</button>
           </div>
           <div id="gcs-grid-form" hidden>
             <label>Width (m)<input id="gcs-grid-w" type="number" min="40" max="2000" step="20" value="240"></label>
@@ -158,6 +163,7 @@
             <button id="gcs-cam-fpv" type="button" aria-pressed="false">FPV</button>
             <button id="gcs-cam-gimbal" type="button" aria-pressed="true">Gimbal</button>
             <span id="gcs-cam-tilt">−34°</span>
+            <button type="button" id="gcs-expand-camera" class="expand-view" aria-label="Expand camera" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 8V2h6m4 0h6v6m0 4v6h-6m-4 0H2v-6"/></svg></button>
           </div>
         </div>
         <aside id="gcs-fly-side">
@@ -190,10 +196,10 @@
             <button class="primary launch-btn" type="button" data-do="launcher" autofocus><span>Launcher Start</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
           </div>
           <nav class="home-nav" aria-label="Main navigation">
-            <button aria-keyshortcuts="1" id="open-missions" type="button" data-pick="open"><span class="nav-idx">01</span><span class="nav-lbl">Missions<small aria-hidden="true">Pilih rute dan target</small></span><svg class="nav-star" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0 15 9 24 12 15 15 12 24 9 15 0 12 9 9Z" fill="currentColor"/></svg></button>
-            <button aria-keyshortcuts="2" id="open-hangar" type="button" data-do="hangar"><span class="nav-idx">02</span><span class="nav-lbl">Hangar<small aria-hidden="true">Periksa wahana dan muatan</small></span><svg class="nav-star" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0 15 9 24 12 15 15 12 24 9 15 0 12 9 9Z" fill="currentColor"/></svg></button>
-            <button aria-keyshortcuts="3" id="open-gcs" type="button" data-do="gcs"><span class="nav-idx">03</span><span class="nav-lbl"><span class="gcs-long">Ground Station</span><span class="gcs-short">GCS</span><small aria-hidden="true">Susun jalur AUTO</small></span><svg class="nav-star" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0 15 9 24 12 15 15 12 24 9 15 0 12 9 9Z" fill="currentColor"/></svg></button>
-            <button aria-keyshortcuts="4" type="button" data-open="settings"><span class="nav-idx">04</span><span class="nav-lbl">Settings<small aria-hidden="true">Atur kontrol, grafis, dan audio</small></span><svg class="nav-star" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0 15 9 24 12 15 15 12 24 9 15 0 12 9 9Z" fill="currentColor"/></svg></button>
+            <button aria-keyshortcuts="1" id="open-missions" type="button" data-pick="open"><span class="nav-idx">01</span><span class="nav-lbl">Missions<small aria-hidden="true">Pilih rute dan target</small></span><svg class="nav-icon" width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M4 17 9 6l6 12 5-12 M4 17h.1 M9 6h.1 M15 18h.1 M20 6h.1"/></svg></button>
+            <button aria-keyshortcuts="2" id="open-hangar" type="button" data-do="hangar"><span class="nav-idx">02</span><span class="nav-lbl">Hangar<small aria-hidden="true">Periksa wahana dan muatan</small></span><svg class="nav-icon" width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M2 20V8l10-5 10 5v12H2Zm4 0V10h12v10M6 14h12"/></svg></button>
+            <button aria-keyshortcuts="3" id="open-gcs" type="button" data-do="gcs"><span class="nav-idx">03</span><span class="nav-lbl"><span class="gcs-long">Ground Station</span><span class="gcs-short">GCS</span><small aria-hidden="true">Susun jalur AUTO</small></span><svg class="nav-icon" width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v13H3zM8 21h8m-4-4v4M7 12l3-3 3 3 4-5"/></svg></button>
+            <button aria-keyshortcuts="4" type="button" data-open="settings"><span class="nav-idx">04</span><span class="nav-lbl">Settings<small aria-hidden="true">Atur kontrol, grafis, dan audio</small></span><svg class="nav-icon" width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11M8 4h4v4H8zM14 10h4v4h-4zM6 16h4v4H6z"/></svg></button>
           </nav>
           <p class="home-foot">PRIGATEIR · ESP-FW · RACI</p>
         </div>
@@ -226,20 +232,24 @@
           </header>
           <div id="dock-body">
             <section id="missions" role="radiogroup" aria-label="Mission list">
+              <button type="button" id="mission-prev" aria-label="Previous mission">‹</button>
               <div class="list"></div>
+              <button type="button" id="mission-next" aria-label="Next mission">›</button>
             </section>
             <section id="brief" aria-label="Flight plan">
-              <div class="chart">
-                <canvas id="plan" role="img" aria-label="Mission map"></canvas>
-                <small>Peta: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, Overture Maps, Copernicus Sentinel-2 2026, SRTM</small>
-              </div>
-              <div id="plan-words" aria-live="polite">
-                <div class="plan-title-row">
-                  <h3 id="plan-name"></h3>
-                  <span id="plan-best"></span>
+              <div id="brief-content" tabindex="0" aria-label="Mission details">
+                <div class="chart">
+                  <canvas id="plan" role="img" aria-label="Mission map"></canvas>
+                  <small>Peta: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, Overture Maps, Copernicus Sentinel-2 2026, SRTM</small>
                 </div>
-                <p id="plan-text"></p>
-                <ul id="goals"></ul>
+                <div id="plan-words" aria-live="polite">
+                  <div class="plan-title-row">
+                    <h3 id="plan-name"></h3>
+                    <span id="plan-best"></span>
+                  </div>
+                  <p id="plan-text"></p>
+                  <ul id="goals"></ul>
+                </div>
               </div>
               <div class="go">
                 <button class="primary launch-btn" type="button" data-do="launcher"><span>Launcher Start</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
@@ -312,7 +322,15 @@
     </dialog>
 
     <div id="sweep" popover="manual" aria-hidden="true"><i></i></div>
-    <div id="loading"><img src="/brand/logo-full.png" width="935" height="980" alt="ESPYRO, Di Angkasa Kita Jaya" fetchpriority="high"><p id="status" role="status">Menyiapkan peta dan pesawat…</p></div>
+    <div id="loading">
+      <div class="load-mark"><img src="/brand/logo-full.png" width="935" height="980" alt="ESPYRO, Di Angkasa Kita Jaya" fetchpriority="high"></div>
+      <div class="load-check">
+        <div class="eyebrow"><span>✦ Preflight Check</span><span id="load-step">01 / 04</span></div>
+        <div class="load-track" aria-hidden="true"><i></i></div>
+        <p id="status" role="status">Memuat peta Raci…</p>
+        <button id="load-retry" type="button">Retry</button>
+      </div>
+    </div>
   </main>
   <script type="module" src="/src/game/main.ts"></script>
 </body>

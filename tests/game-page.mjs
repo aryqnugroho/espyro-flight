@@ -306,6 +306,16 @@ async function thumbs(page, name) {
     ok(gap >= 420, `portrait middle 3D opening too small: ${gap.toFixed(0)} px`);
   }
   await page.locator('#open-missions').tap(); await page.waitForFunction(() => !document.getElementById('mission-picker').hidden); await page.waitForTimeout(150); await shot(page, `${name}-missions`); await fits(page, `${name} missions`);
+  if (name === 'game-portrait') {
+    const selected = () => page.locator('#missions input:checked').inputValue();
+    await page.tap('#mission-prev');
+    ok(await selected() === 'bebas', 'previous mission did not wrap');
+    await page.tap('#mission-prev');
+    ok(await selected() === 'luncur' && await page.locator('#brief .launch-btn').innerText() === 'Air Start', 'air start missing');
+    await page.tap('#mission-next');
+    await page.tap('#mission-next');
+    ok(await selected() === 'dekat', 'next mission did not wrap');
+  }
   await page.locator('#close-missions').tap(); await page.waitForFunction(() => document.getElementById('mission-picker').hidden);
   await stand(page, (b) => b.tap()); ok(await page.locator('#bench').isHidden() && await page.locator('#touch').isHidden(), 'initial clean view');
   await shot(page, `${name}-clean`);
@@ -472,6 +482,37 @@ async function gcs(page) {
 
 const wide = { viewport: { width: 1440, height: 900 } }, phone = (width, height) => ({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
 try {
+  await run('game-navigation', phone(390, 844), async page => {
+    await menu(page);
+    await page.tap('#open-gcs');
+    await page.waitForSelector('#gcs-plan');
+    await still(page);
+    await page.tap('#gcs-expand-map');
+    ok(await page.locator('#gcs-side').isHidden(), 'map did not expand');
+    const touch = await page.context().newCDPSession(page);
+    const send = (type, ...xs) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: xs.map((x, id) => ({ x, y: 340, id })) });
+    const scale = () => page.evaluate(() => window.espyro.gcs.view.scale);
+    const initial = await scale();
+    await send('touchStart', 150, 240);
+    await send('touchMove', 90, 300);
+    await send('touchEnd');
+    ok(await scale() > initial && await page.evaluate(() => !window.espyro.gcs.commands.length), 'pinch inserted a waypoint or did not zoom');
+    await shot(page, 'game-map-expanded');
+    await page.tap('#gcs-expand-map');
+    await page.tap('#gcs-load');
+    await page.tap('#gcs-clear');
+    ok(await page.locator('#gcs-clear').innerText() === 'Confirm Clear', 'clear lacks confirmation');
+    await page.tap('#gcs-upload');
+    await page.tap('#gcs-review');
+    await page.tap('#gcs-expand-camera');
+    ok(await page.locator('#gcs-fly-side').isHidden(), 'camera did not expand');
+    await shot(page, 'game-camera-expanded');
+    await page.tap('#gcs-expand-camera');
+    await page.tap('#gcs-tab-plan');
+    await page.tap('#gcs-clear');
+    await page.tap('#gcs-clear');
+    ok(await page.evaluate(() => !window.espyro.gcs.commands.length), 'confirmed clear did not run');
+  });
   await run('game-cinema', phone(844, 390), async (page) => {
     await menu(page);
     await page.keyboard.press('4');
