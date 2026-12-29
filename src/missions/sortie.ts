@@ -33,7 +33,7 @@ export class Sortie {
   /** Lays out a mission, or clears the ground for free flight. */
   begin(plan: Plan | null) { const m = this.mission = plan && start(plan, this.ghost); this.targets.lay(m instanceof Delivery ? m.points : []); this.scenery.lay(m, this.ghost); this.armed = this.told = false; }
   /** A new flight: full bay, nothing in the air. Packages already delivered still count; every other mission starts again. */
-  reset() { this.bay = new Bay(); if (this.falling) this.scene.remove(this.falling); this.falling = null; if (this.mission && (this.mission.done || !(this.mission instanceof Delivery))) this.begin(this.mission.plan); }
+  reset() { this.bay = new Bay(); this.targets.hide(); if (this.falling) this.scene.remove(this.falling); this.falling = null; if (this.mission && (this.mission.done || !(this.mission instanceof Delivery))) this.begin(this.mission.plan); }
 
   get falls() { return this.falling !== null; }
   /** Packages are for deliveries and for free flight. */

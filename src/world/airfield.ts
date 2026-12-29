@@ -88,113 +88,188 @@ function patch(w: number, l: number, density: number, anisotropy: number, draw: 
 }
 const between = (a: number, b: number) => a + Math.random() * (b - a);
 
-/** The old concrete: two rows of slabs, worn, with weeds in the joints. The joint in the middle is the centre line. */
+/** Weathered dark asphalt runway with crushed gravel shoulders and ICAO markings (01/19, piano keys, centerline, aiming bars). */
 function buildStrip(anisotropy: number) {
-  const { width: w, length: l } = FIELD, strip = patch(w, l, 13.8, anisotropy, (g) => {
-    for (const x of [0, w / 2]) for (let z = 0; z < l; z += 4.93) { const v = between(168, 200); g.fillStyle = `rgb(${v},${v - 5},${v - 20})`; g.fillRect(x, z, w / 2, 5); }
-    for (let i = 0; i < 520; i++) { const r = between(0.1, 1.1); g.fillStyle = `rgba(${Math.random() < 0.6 ? '92,88,76' : '214,208,190'},${between(0.04, 0.2)})`; g.beginPath(); g.ellipse(between(0, w), between(0, l), r, r * between(1, 3.4), between(-0.3, 0.3), 0, 7); g.fill(); }
-    // Subtle touchdown rubber & belly-skid polish along the landing zone.
-    const td = g.createRadialGradient(w / 2, l - 28, 0.3, w / 2, l - 28, 12);
-    td.addColorStop(0, 'rgba(58,56,50,0.22)'); td.addColorStop(1, 'rgba(58,56,50,0)');
-    g.fillStyle = td; g.fillRect(0, l - 44, w, 32);
-    // Fine exposed aggregate and darker drainage along the slab edges.
-    const edge = g.createLinearGradient(0, 0, w, 0);
-    edge.addColorStop(0, 'rgba(64,54,37,0.28)');
-    edge.addColorStop(0.5, 'rgba(64,54,37,0.14)');
-    edge.addColorStop(1, 'rgba(64,54,37,0.28)');
-    for (const stop of [0.09, 0.47, 0.53, 0.91]) edge.addColorStop(stop, 'rgba(64,54,37,0)');
-    g.fillStyle = edge;
-    g.fillRect(0, 0, w, l);
-    for (let i = 0; i < 27000; i++) {
-      g.fillStyle = i % 2 ? 'rgba(77,71,58,0.21)' : 'rgba(255,245,220,0.25)';
-      g.fillRect(between(0, w), between(0, l), between(0.04, 0.14), 0.08);
+  const { width: w, length: l } = FIELD;
+  const padX = 1.8, padZ = 2.0, pw = w + padX * 2, pl = l + padZ * 2;
+  const drawMarkings = (g: CanvasRenderingContext2D, color: string, alpha = 1) => {
+    g.save();
+    g.globalAlpha = alpha;
+    g.fillStyle = color;
+    // Continuous edge lines inset 0.35 m from the bitumen border.
+    g.fillRect(padX + 0.35, padZ + 1.0, 0.22, l - 2.0);
+    g.fillRect(padX + w - 0.57, padZ + 1.0, 0.22, l - 2.0);
+    // Dashed centerline stripes down the strip (skipping numbers & threshold zones).
+    for (let z = padZ + 22; z < padZ + l - 24; z += 11.0) g.fillRect(padX + w / 2 - 0.12, z, 0.24, Math.min(5.5, padZ + l - 24 - z));
+    // Threshold piano keys (4 bars each side) at both ends.
+    for (const tz of [padZ + 1.8, padZ + l - 9.8]) {
+      for (const offset of [1.0, 2.0, 3.0, 4.0]) {
+        g.fillRect(padX + w / 2 - offset - 0.22, tz, 0.44, 8.0);
+        g.fillRect(padX + w / 2 + offset - 0.22, tz, 0.44, 8.0);
+      }
     }
-    g.strokeStyle = 'rgba(84,92,60,0.75)'; g.lineWidth = 0.1;
-    for (let z = 4.93; z < l; z += 4.93) { g.beginPath(); g.moveTo(0, z); g.lineTo(w, z); g.stroke(); }
-    g.lineWidth = 0.2; g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, l); g.stroke();
-    g.lineWidth = 0.05; g.strokeStyle = 'rgba(60,58,50,0.6)';
-    for (let i = 0; i < 46; i++) { let x = between(0, w), z = between(0, l); g.beginPath(); g.moveTo(x, z); for (let k = 0; k < 5; k++) g.lineTo(x += between(-0.8, 0.8), z += between(-0.9, 0.9)); g.stroke(); }
-    // Dust & gravel softening right on the outer edges where grass meets concrete.
-    for (let i = 0; i < 320; i++) { const side = Math.random() < 0.5; g.fillStyle = Math.random() < 0.65 ? `rgba(104,122,66,${between(0.32, 0.82)})` : `rgba(128,112,84,${between(0.28, 0.65)})`; g.beginPath(); g.arc(side ? between(0, 0.42) : w - between(0, 0.42), between(0, l), between(0.08, 0.42), 0, 7); g.fill(); }
+    // Aiming point bars flanking the touchdown zone.
+    const tdY = TOUCHDOWN.z - FIELD.z + l / 2 + padZ;
+    g.fillRect(padX + 1.7, tdY - 3.6, 1.05, 7.2);
+    g.fillRect(padX + w - 2.75, tdY - 3.6, 1.05, 7.2);
+    // ICAO runway stencil numbers: 01 south (approaching from +z), 19 north (rotated 180°).
+    g.font = 'bold 6.4px "IBM Plex Mono", monospace';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.save(); g.translate(padX + w / 2, padZ + l - 16.5); g.scale(0.95, 1.4); g.fillText('01', 0, 0); g.restore();
+    g.save(); g.translate(padX + w / 2, padZ + 16.5); g.rotate(Math.PI); g.scale(0.95, 1.4); g.fillText('19', 0, 0); g.restore();
+    g.restore();
+  };
+  const strip = patch(pw, pl, 10, anisotropy, (g) => {
+    // Crushed dusty gravel shoulder tapering softly to alpha = 0 so edges blend into grass turf.
+    g.clearRect(0, 0, pw, pl);
+    const sx = g.createLinearGradient(0, 0, pw, 0);
+    sx.addColorStop(0, 'rgba(116,108,88,0)'); sx.addColorStop(padX / pw, 'rgba(116,108,88,0.92)');
+    sx.addColorStop((pw - padX) / pw, 'rgba(116,108,88,0.92)'); sx.addColorStop(1, 'rgba(116,108,88,0)');
+    g.fillStyle = sx; g.fillRect(0, padZ * 0.3, pw, pl - padZ * 0.6);
+    for (let i = 0; i < 6500; i++) {
+      const side = Math.random() < 0.5;
+      const x = side ? between(0.25, padX + 0.15) : pw - between(0.25, padX + 0.15);
+      const y = between(0.5, pl - 0.5);
+      g.fillStyle = i % 3 === 0 ? `rgba(148,136,112,${between(0.35, 0.72)})` : i % 3 === 1 ? `rgba(82,76,62,${between(0.32, 0.65)})` : `rgba(88,104,56,${between(0.3, 0.65)})`;
+      g.fillRect(x, y, between(0.08, 0.24), between(0.08, 0.24));
+    }
+    // Base weathered dark charcoal-grey asphalt tarmac.
+    g.fillStyle = '#33373d';
+    g.fillRect(padX, padZ, w, l);
+    // Longitudinal asphalt paver lanes with slight age/shade shift.
+    for (let lx = 0; lx < 3; lx++) {
+      const laneX = padX + (lx * w) / 3, shade = ['#30343a', '#373b42', '#32363c'][lx];
+      g.fillStyle = shade; g.fillRect(laneX, padZ, w / 3 + 0.04, l);
+    }
+    // Mottled oil/heat/weathering blotches.
+    for (let i = 0; i < 680; i++) {
+      const r = between(0.18, 1.45);
+      g.fillStyle = Math.random() < 0.55 ? `rgba(26,28,32,${between(0.06, 0.22)})` : `rgba(74,78,84,${between(0.05, 0.16)})`;
+      g.beginPath(); g.ellipse(between(padX, padX + w), between(padZ, padZ + l), r * 0.7, r * between(1.2, 3.6), between(-0.15, 0.15), 0, 7); g.fill();
+    }
+    // Fine crushed mineral aggregate speckle across tarmac.
+    for (let i = 0; i < 36000; i++) {
+      g.fillStyle = i % 2 ? 'rgba(20,22,25,0.28)' : 'rgba(130,136,144,0.20)';
+      g.fillRect(between(padX, padX + w), between(padZ, padZ + l), between(0.04, 0.13), between(0.04, 0.12));
+    }
+    // Darkened center rubber/belly touchdown streaks near south aiming zone.
+    const tdY = TOUCHDOWN.z - FIELD.z + l / 2 + padZ;
+    for (let i = 0; i < 34; i++) {
+      const ox = (Math.random() - 0.5) * 3.4, sy = tdY + between(-22, 16), sl = between(3.5, 16);
+      g.fillStyle = `rgba(18,19,22,${between(0.08, 0.22)})`;
+      g.fillRect(padX + w / 2 + ox - 0.09, sy, between(0.10, 0.26), sl);
+    }
+    // Authentic off-white ICAO runway markings, then weathered with asphalt speckles.
+    drawMarkings(g, '#e6e3d8', 0.90);
+    for (let i = 0; i < 9000; i++) {
+      g.fillStyle = i % 2 ? 'rgba(50,54,60,0.22)' : 'rgba(32,35,38,0.18)';
+      g.fillRect(between(padX, padX + w), between(padZ, padZ + l), between(0.04, 0.15), between(0.04, 0.14));
+    }
+    // Tar-sealed hairline cracks meandering across aged asphalt.
+    g.strokeStyle = 'rgba(19,21,24,0.68)'; g.lineWidth = 0.06;
+    for (let i = 0; i < 38; i++) {
+      let x = between(padX + 0.3, padX + w - 0.3), z = between(padZ + 2, padZ + l - 2);
+      g.beginPath(); g.moveTo(x, z);
+      for (let k = 0; k < 5; k++) g.lineTo(x += between(-0.7, 0.7), z += between(-1.1, 1.1));
+      g.stroke();
+    }
+    // Creeping dust & small tufts softening the outer bitumen border.
+    for (let i = 0; i < 420; i++) {
+      const side = Math.random() < 0.5;
+      g.fillStyle = Math.random() < 0.6 ? `rgba(110,102,82,${between(0.28, 0.65)})` : `rgba(82,98,52,${between(0.35, 0.72)})`;
+      g.beginPath(); g.arc(side ? padX + between(-0.25, 0.28) : padX + w - between(-0.25, 0.28), between(padZ, padZ + l), between(0.07, 0.32), 0, 7); g.fill();
+    }
   }, {
-    density: 6, normalStrength: 1.15,
+    density: 6, normalStrength: 1.05,
     roughness(g) {
-      g.fillStyle = 'rgb(218,218,218)'; g.fillRect(0, 0, w, l); // matte aged concrete (~0.85)
-      for (const x of [0, w / 2]) for (let z = 0; z < l; z += 4.93) { const v = Math.round(between(204, 232)); g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, z, w / 2, 4.93); }
-      const worn = g.createLinearGradient(0, 0, w, 0);
-      worn.addColorStop(0, 'rgba(246,246,246,0.55)'); worn.addColorStop(0.28, 'rgba(176,176,176,0.45)'); worn.addColorStop(0.5, 'rgba(244,244,244,0.4)'); worn.addColorStop(0.72, 'rgba(176,176,176,0.45)'); worn.addColorStop(1, 'rgba(246,246,246,0.55)');
-      g.fillStyle = worn; g.fillRect(0, 0, w, l);
-      const td = g.createRadialGradient(w / 2, l - 28, 0.3, w / 2, l - 28, 12);
-      td.addColorStop(0, 'rgba(162,162,162,0.75)'); td.addColorStop(1, 'rgba(162,162,162,0)');
-      g.fillStyle = td; g.fillRect(0, l - 44, w, 32);
-      g.strokeStyle = 'rgb(248,248,248)'; g.lineWidth = 0.16;
-      for (let z = 4.93; z < l; z += 4.93) { g.beginPath(); g.moveTo(0, z); g.lineTo(w, z); g.stroke(); }
-      g.lineWidth = 0.28; g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, l); g.stroke();
+      g.fillStyle = 'rgb(244,244,244)'; g.fillRect(0, 0, pw, pl); // gravel shoulders matte (~0.96)
+      g.fillStyle = 'rgb(206,206,206)'; g.fillRect(padX, padZ, w, l); // asphalt base (~0.81)
+      // Slightly smoother tire/belly worn paths catch low golden sunlight.
+      const wear = g.createLinearGradient(padX, 0, padX + w, 0);
+      wear.addColorStop(0, 'rgba(224,224,224,0.45)'); wear.addColorStop(0.25, 'rgba(156,156,156,0.55)');
+      wear.addColorStop(0.5, 'rgba(176,176,176,0.45)'); wear.addColorStop(0.75, 'rgba(156,156,156,0.55)'); wear.addColorStop(1, 'rgba(224,224,224,0.45)');
+      g.fillStyle = wear; g.fillRect(padX, padZ, w, l);
+      const tdY = TOUCHDOWN.z - FIELD.z + l / 2 + padZ;
+      const td = g.createRadialGradient(padX + w / 2, tdY, 0.5, padX + w / 2, tdY, 15);
+      td.addColorStop(0, 'rgba(142,142,142,0.82)'); td.addColorStop(1, 'rgba(142,142,142,0)');
+      g.fillStyle = td; g.fillRect(padX, tdY - 22, w, 44);
+      drawMarkings(g, 'rgb(232,232,232)', 0.9); // matte painted stripes
     },
     height(g) {
-      g.fillStyle = 'rgb(168,168,168)'; g.fillRect(0, 0, w, l);
-      for (const x of [0, w / 2]) for (let z = 0; z < l; z += 4.93) { const v = Math.round(between(152, 184)); g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, z, w / 2, 4.93); }
-      for (let i = 0; i < 6500; i++) { const v = i % 2 ? 196 : 138; g.fillStyle = `rgba(${v},${v},${v},0.45)`; g.fillRect(between(0, w), between(0, l), between(0.08, 0.24), between(0.08, 0.22)); }
-      g.strokeStyle = 'rgb(112,112,112)'; g.lineWidth = 0.14;
-      for (let z = 4.93; z < l; z += 4.93) { g.beginPath(); g.moveTo(0, z); g.lineTo(w, z); g.stroke(); }
-      g.lineWidth = 0.18; g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, l); g.stroke();
-      g.strokeStyle = 'rgb(120,120,120)'; g.lineWidth = 0.1;
-      for (let i = 0; i < 32; i++) { let x = between(0, w), z = between(0, l); g.beginPath(); g.moveTo(x, z); for (let k = 0; k < 4; k++) g.lineTo(x += between(-0.7, 0.7), z += between(-0.8, 0.8)); g.stroke(); }
+      g.fillStyle = 'rgb(122,122,122)'; g.fillRect(0, 0, pw, pl); // slightly lower shoulders
+      g.fillStyle = 'rgb(164,164,164)'; g.fillRect(padX, padZ, w, l); // crowned asphalt mat
+      // Coarse mineral texture grain.
+      for (let i = 0; i < 12000; i++) {
+        const v = i % 2 ? 194 : 134;
+        g.fillStyle = `rgba(${v},${v},${v},0.48)`;
+        g.fillRect(between(padX, padX + w), between(padZ, padZ + l), between(0.08, 0.22), between(0.08, 0.22));
+      }
+      // Subtle paver seam lines & hairline tar cracks.
+      g.strokeStyle = 'rgb(138,138,138)'; g.lineWidth = 0.14;
+      for (const frac of [1 / 3, 2 / 3]) { g.beginPath(); g.moveTo(padX + w * frac, padZ); g.lineTo(padX + w * frac, padZ + l); g.stroke(); }
+      g.strokeStyle = 'rgb(106,106,106)'; g.lineWidth = 0.1;
+      for (let i = 0; i < 24; i++) { let x = between(padX + 0.4, padX + w - 0.4), z = between(padZ + 2, padZ + l - 2); g.beginPath(); g.moveTo(x, z); for (let k = 0; k < 4; k++) g.lineTo(x += between(-0.7, 0.7), z += between(-0.9, 0.9)); g.stroke(); }
     },
   });
   strip.position.set(FIELD.x, Y + 0.03, FIELD.z);
   return strip;
 }
 
-/** Bare soil of the pit, wheel tracks, compacted apron around launcher/hangar, and shade below the trees. */
+/** Graded crushed-gravel access lane, hangar service apron, launcher pad, and wheel tracks. */
 function buildApron(anisotropy: number) {
   const x0 = 3, z0 = -72, w = 62, l = 140, apron = patch(w, l, 7, anisotropy, (g) => {
     g.translate(-x0, -z0);
     const soil = (x: number, z: number, a: number, b: number, colour: string, amount: number, count = 90) => { for (let i = 0; i < count; i++) { const t = Math.random() * 6.283, r = Math.sqrt(Math.random()); g.fillStyle = `rgba(${colour},${amount * between(0.4, 1)})`; g.beginPath(); g.ellipse(x + Math.cos(t) * r * a, z + Math.sin(t) * r * b, between(0.12, 0.3) * a, between(0.12, 0.3) * b, t, 0, 7); g.fill(); } };
-    for (const [x, z, r] of PIT_TREES) soil(x, z, r * 0.95, r * 0.95, '74,66,44', 0.1);
-    soil(31, -23.7, 8, 12, '176,146,112', 0.16); soil(33.3, -2.3, 8, 8, '170,140,106', 0.16); soil(28.5, 7, 8, 7, '160,136,100', 0.12); soil(37, -13, 5, 5, '176,146,112', 0.16);
-    // Compacted earth/gravel directly around the launcher legs and in front of the hangar bay.
-    soil(LAUNCHER.x, LAUNCHER.z - 2.0, 4.6, 5.2, '158,136,104', 0.085, 65);
-    soil(HANGAR.x - 4.4, HANGAR.z, 5.5, 4.4, '162,144,118', 0.11, 70);
-    // Subtle wheel tracks from the pit path to the hangar apron and down toward the launcher.
-    const drawTracks = (color: string, width: number) => {
-      g.strokeStyle = color; g.lineWidth = width; g.lineCap = 'round';
-      for (const off of [-0.75, 0.75]) {
-        g.beginPath(); g.moveTo(4.2, -10.4 + off * 0.45); g.quadraticCurveTo(22, -11.4 + off * 0.55, 39, -12.5 + off * 0.5); g.stroke();
-        g.beginPath(); g.moveTo(28.5 + off, -2); g.quadraticCurveTo(22 + off, 7.5, LAUNCHER.x + 2.2 + off, LAUNCHER.z - 1.5); g.stroke();
-      }
-    };
-    drawTracks('rgba(122,108,86,0.28)', 0.55);
-    g.strokeStyle = 'rgba(118,108,92,0.85)'; g.lineWidth = 1.3; g.lineCap = 'round'; g.beginPath(); g.moveTo(4, -10.4); g.lineTo(39, -12.5); g.stroke();
-    // Fine scattered pebbles along worn soil.
-    for (let i = 0; i < 4200; i++) {
+    for (const [x, z, r] of PIT_TREES) soil(x, z, r * 0.85, r * 0.85, '62,58,38', 0.08);
+    // Hangar & pit compacted gravel apron pad (blends smoothly at borders).
+    soil(31, -23.7, 7.5, 11, '136,124,102', 0.14);
+    soil(33.3, -2.3, 8.2, 8.0, '118,112,102', 0.16);
+    soil(28.5, 7, 7.2, 6.4, '124,114,96', 0.11);
+    soil(37, -13, 5.5, 5.5, '132,120,98', 0.15);
+    // Hangar front paved tarmac/gravel turnout apron.
+    g.save();
+    const grad = g.createRadialGradient(HANGAR.x - 4.8, HANGAR.z, 1.5, HANGAR.x - 4.8, HANGAR.z, 6.8);
+    grad.addColorStop(0, 'rgba(72,76,80,0.72)'); grad.addColorStop(0.65, 'rgba(94,92,84,0.48)'); grad.addColorStop(1, 'rgba(94,92,84,0)');
+    g.fillStyle = grad; g.fillRect(HANGAR.x - 12, HANGAR.z - 8, 13, 16);
+    g.restore();
+    // Subtle gravel pad around the launcher.
+    soil(LAUNCHER.x, LAUNCHER.z - 2.0, 3.8, 4.5, '114,106,88', 0.09, 60);
+    // Crushed gravel access lane linking runway edge to pit tent & hangar apron.
+    g.strokeStyle = 'rgba(104,100,90,0.82)'; g.lineWidth = 2.0; g.lineCap = 'round'; g.beginPath(); g.moveTo(5.2, -10.2); g.lineTo(39, -12.5); g.stroke();
+    g.strokeStyle = 'rgba(84,82,76,0.45)'; g.lineWidth = 0.55;
+    for (const off of [-0.55, 0.55]) {
+      g.beginPath(); g.moveTo(5.2, -10.2 + off); g.lineTo(39, -12.5 + off); g.stroke();
+      g.beginPath(); g.moveTo(28.5 + off, -2.5); g.quadraticCurveTo(22 + off, 7.2, LAUNCHER.x + 2.2 + off, LAUNCHER.z - 1.6); g.stroke();
+    }
+    // Fine gravel aggregate pebbles along paths and aprons.
+    for (let i = 0; i < 6200; i++) {
       const px = between(5, 52), pz = between(-42, 26);
-      const near = Math.hypot(px - LAUNCHER.x, pz - LAUNCHER.z + 2) < 5.5 || Math.hypot(px - HANGAR.x + 4, pz - HANGAR.z) < 7 || Math.abs(pz + 11.4) < 1.8 || Math.hypot(px - 31, pz + 20) < 9;
+      const near = Math.hypot(px - LAUNCHER.x, pz - LAUNCHER.z + 2) < 4.8 || Math.hypot(px - HANGAR.x + 4.5, pz - HANGAR.z) < 7.5 || Math.abs(pz + 11.4) < 2.1 || Math.hypot(px - 31, pz + 20) < 9;
       if (!near) continue;
-      g.fillStyle = i % 2 ? 'rgba(182,168,142,0.34)' : 'rgba(92,82,66,0.3)';
-      g.fillRect(px, pz, between(0.08, 0.2), between(0.08, 0.2));
+      g.fillStyle = i % 2 ? 'rgba(164,154,134,0.36)' : 'rgba(66,64,58,0.32)';
+      g.fillRect(px, pz, between(0.08, 0.22), between(0.08, 0.22));
     }
   }, {
-    density: 3.5, normalStrength: 1.5,
+    density: 3.5, normalStrength: 1.25,
     roughness(g) {
       g.translate(-x0, -z0);
-      g.fillStyle = 'rgb(245,245,245)'; g.fillRect(x0, z0, w, l); // loose dirt matte (~0.96)
-      g.strokeStyle = 'rgba(210,210,210,0.8)'; g.lineWidth = 1.5; g.lineCap = 'round';
-      g.beginPath(); g.moveTo(4, -10.4); g.lineTo(39, -12.5); g.stroke();
-      g.fillStyle = 'rgba(218,218,218,0.65)';
-      g.beginPath(); g.ellipse(HANGAR.x - 4.4, HANGAR.z, 5.2, 4.0, 0, 0, 7); g.fill();
-      g.beginPath(); g.ellipse(LAUNCHER.x, LAUNCHER.z - 2.0, 4.2, 4.8, 0, 0, 7); g.fill();
+      g.fillStyle = 'rgb(245,245,245)'; g.fillRect(x0, z0, w, l);
+      g.strokeStyle = 'rgba(205,205,205,0.85)'; g.lineWidth = 2.0; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(5.2, -10.2); g.lineTo(39, -12.5); g.stroke();
+      g.fillStyle = 'rgba(196,196,196,0.72)';
+      g.beginPath(); g.ellipse(HANGAR.x - 4.8, HANGAR.z, 5.2, 4.0, 0, 0, 7); g.fill();
+      g.beginPath(); g.ellipse(LAUNCHER.x, LAUNCHER.z - 2.0, 3.6, 4.2, 0, 0, 7); g.fill();
     },
     height(g) {
       g.translate(-x0, -z0);
       g.fillStyle = 'rgb(142,142,142)'; g.fillRect(x0, z0, w, l);
-      g.strokeStyle = 'rgba(96,96,96,0.75)'; g.lineWidth = 0.65; g.lineCap = 'round';
-      for (const off of [-0.75, 0.75]) {
-        g.beginPath(); g.moveTo(28.5 + off, -2); g.quadraticCurveTo(22 + off, 7.5, LAUNCHER.x + 2.2 + off, LAUNCHER.z - 1.5); g.stroke();
+      g.strokeStyle = 'rgba(104,104,104,0.75)'; g.lineWidth = 0.6; g.lineCap = 'round';
+      for (const off of [-0.55, 0.55]) {
+        g.beginPath(); g.moveTo(28.5 + off, -2.5); g.quadraticCurveTo(22 + off, 7.2, LAUNCHER.x + 2.2 + off, LAUNCHER.z - 1.6); g.stroke();
       }
-      g.strokeStyle = 'rgba(104,104,104,0.8)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(4, -10.4); g.lineTo(39, -12.5); g.stroke();
+      g.strokeStyle = 'rgba(110,110,110,0.8)'; g.lineWidth = 1.9; g.beginPath(); g.moveTo(5.2, -10.2); g.lineTo(39, -12.5); g.stroke();
       for (let i = 0; i < 6500; i++) {
-        const px = between(5, 52), pz = between(-42, 26), v = i % 2 ? 196 : 108;
+        const px = between(5, 52), pz = between(-42, 26), v = i % 2 ? 192 : 112;
         g.fillStyle = `rgba(${v},${v},${v},0.38)`; g.fillRect(px, pz, between(0.14, 0.35), between(0.14, 0.35));
       }
     },
@@ -204,7 +279,7 @@ function buildApron(anisotropy: number) {
 }
 
 function buildPitTrees() {
-  const g = new THREE.Group(), fol = foliage(), trees = new THREE.InstancedMesh(broadleaf(58), fol.material, PIT_TREES.length), o = new THREE.Object3D(), shade = new THREE.Color();
+  const g = new THREE.Group(), fol = foliage(), trees = new THREE.InstancedMesh(broadleaf(84), fol.material, PIT_TREES.length), o = new THREE.Object3D(), shade = new THREE.Color();
   const tints = ['#dce8c8', '#eef2d4', '#cfe0be', '#e5e2be', '#c9ddb8', '#e6f0cb'];
   trees.customDepthMaterial = fol.depth;
   PIT_TREES.forEach(([x, z, r], i) => {
@@ -214,13 +289,13 @@ function buildPitTrees() {
     o.position.set(x, Y - 0.22, z);
     o.updateMatrix();
     trees.setMatrixAt(i, o.matrix);
-    shade.set(tints[i % tints.length]).multiplyScalar(0.84 + ((i * 7) % 5) * 0.065);
+    shade.set(tints[i % tints.length]).multiplyScalar(0.88 + ((i * 7) % 5) * 0.055);
     trees.setColorAt(i, shade);
   });
   return g.add(trees, treeShadows(PIT_TREES.map(([x, z, r]) => ({ x, y: Y, z, r: r * 0.9, high: treeHeight(r) * 0.92 }))));
 }
-/** Where no grass grows: concrete, launcher, path, tent and the bare soil of the pit. */
-export const bareAtField = (x: number, z: number) => (Math.abs(x - FIELD.x) < FIELD.width / 2 + 0.3 && Math.abs(z - FIELD.z) < FIELD.length / 2 + 0.3) || (x > 4 && x < 40 && Math.abs(z + 11.4) < 0.9) || Math.hypot((x - 31) / 8, (z + 20) / 14) < 1 || Math.hypot((x - 32) / 8, (z + 2) / 8) < 1 || (Math.abs(x - TENT.x) < 4 && Math.abs(z - TENT.z) < 3) || (Math.abs(x - HANGAR.x + 1) < 5 && Math.abs(z - HANGAR.z) < 4);
+/** Where no grass grows: asphalt runway, launcher, path, tent and bare pit soil. */
+export const bareAtField = (x: number, z: number) => (Math.abs(x - FIELD.x) < FIELD.width / 2 + 0.65 && Math.abs(z - FIELD.z) < FIELD.length / 2 + 0.65) || (x > 4 && x < 40 && Math.abs(z + 11.4) < 1.1) || Math.hypot((x - 31) / 8, (z + 20) / 14) < 1 || Math.hypot((x - 32) / 8, (z + 2) / 8) < 1 || (Math.abs(x - TENT.x) < 4 && Math.abs(z - TENT.z) < 3) || (Math.abs(x - HANGAR.x + 1) < 5.5 && Math.abs(z - HANGAR.z) < 4);
 
 function buildLauncher() {
   const g = new THREE.Group(), steel = paint('#aeb8c2', 0.34, 0.74, 2), t = TUBE / 2, foot = paint('#5d6976', 0.48, 0.62, 2);
@@ -259,17 +334,38 @@ async function buildPit() {
   const scrMap = new THREE.CanvasTexture(scr); scrMap.colorSpace = THREE.SRGBColorSpace;
   const scrMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.2), new THREE.MeshBasicMaterial({ map: scrMap })); scrMesh.position.set(0.6, 0.91, -0.128); g.add(scrMesh);
   g.add(box(1.8, 0.05, 0.8, steel, -1.6, 0.75, 0.9), box(1.7, 0.7, 0.05, steel, -1.6, 0.37, 0.9), box(0.55, 0.28, 0.4, paint('#f2c900', 0.48, 0.08, 0), -2.1, 0.92, 0.9), box(0.4, 0.2, 0.3, paint('#20262d', 0.56, 0.18, 0), -1.2, 0.88, 0.9), box(1.1, 0.5, 0.6, paint('#2b6f9e', 0.6, 0.05, 0), 1.9, 0.25, 1.3));
-  for (const [x, z] of [[0.2, 0.9], [1.1, 1], [-1.4, -0.3]]) g.add(box(0.45, 0.05, 0.45, paint('#b8322a', 0.78, 0, 3), x, 0.44, z), box(0.45, 0.5, 0.05, paint('#b8322a', 0.78, 0, 3), x, 0.7, z + 0.22), box(0.36, 0.42, 0.36, steel, x, 0.21, z));
+  // Folding camp chairs with tubular X-legs & fabric seat/back.
+  for (const [x, z] of [[0.2, 0.9], [1.1, 1], [-1.4, -0.3]]) {
+    g.add(box(0.46, 0.04, 0.44, paint('#b8322a', 0.86, 0, 3), x, 0.44, z), box(0.46, 0.44, 0.04, paint('#b8322a', 0.86, 0, 3), x, 0.72, z + 0.21));
+    for (const sx of [-0.2, 0.2]) g.add(tube(steel, [x + sx, 0, z - 0.19], [x + sx, 0.44, z + 0.19], 0.02), tube(steel, [x + sx, 0, z + 0.19], [x + sx, 0.44, z - 0.19], 0.02), tube(steel, [x + sx, 0.44, z + 0.2], [x + sx, 0.94, z + 0.21], 0.02));
+  }
+  // Safety cones framing the pit-to-apron entrance.
+  for (const [cx, cz] of [[-12, -2], [-12, 4]]) {
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.48, 8), paint('#e8641b', 0.55, 0, 0)); cone.position.set(cx, 0.25, cz);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.115, 0.11, 8), paint('#f4f6f8', 0.4, 0, 0)); band.position.set(cx, 0.28, cz);
+    g.add(cone, band, box(0.36, 0.025, 0.36, paint('#20262d', 0.85, 0, 0), cx, 0.012, cz));
+  }
   // The banner faces the strip.
   const plate = async (name: string, wide: number) => { const map = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}brand/${name}.png`), { width, height } = map.image as HTMLImageElement; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; return new THREE.Mesh(new THREE.PlaneGeometry(wide, (wide * height) / width), new THREE.MeshLambertMaterial({ map, transparent: true })); };
   const sign = await plate('typograph', 2.9);
   sign.rotation.y = -Math.PI / 2; sign.position.set(-w / 2 - 0.44, 1.12, 3.4); g.add(sign, box(0.04, 1.1, 3.2, cloth, -w / 2 - 0.4, 1.15, 3.4), box(0.05, 1.8, 0.05, steel, -w / 2 - 0.4, 0.9, 1.8), box(0.05, 1.8, 0.05, steel, -w / 2 - 0.4, 0.9, 5));
   const over = sign.clone(); over.scale.setScalar(0.86); const hangar = buildHangar(over);
+  // Telemetry antenna mast + anemometer weather tripod.
   const mast = new THREE.Group(); mast.add(box(0.05, 4.2, 0.05, steel, 0, 2.1, 0), box(0.24, 0.24, 0.05, cloth, 0, 4.2, -0.05));
   for (let i = 0; i < 3; i++) { const a = (i * Math.PI * 2) / 3; mast.add(tube(steel, [0, 1.1, 0], [Math.cos(a) * 0.8, 0, Math.sin(a) * 0.8], 0.03)); }
+  for (let i = 0; i < 3; i++) { const a = (i * Math.PI * 2) / 3; mast.add(tube(steel, [0, 3.6, 0], [Math.cos(a) * 0.35, 3.6, Math.sin(a) * 0.35], 0.015), box(0.06, 0.06, 0.04, paint('#e8641b', 0.5, 0, 0), Math.cos(a) * 0.37, 3.6, Math.sin(a) * 0.37)); }
   mast.position.set(-w / 2 - 1.2, 0, -2.6); g.add(mast);
+  // East perimeter airfield fence behind pit trees (outside all flight/approach paths).
+  const fence = new THREE.Group(), postMat = paint('#8a9299', 0.82, 0.05, 4), railMat = paint('#9da6ae', 0.42, 0.68, 2);
+  for (let fz = -66; fz <= 60; fz += 6) {
+    fence.add(box(0.11, 1.85, 0.11, postMat, 57, Y + 0.92, fz));
+    if (fz < 60) for (const ry of [0.65, 1.45]) fence.add(box(0.04, 0.045, 6.0, railMat, 57, Y + ry, fz + 3));
+  }
+  // Yellow safety bollards framing the pit access lane.
+  const bollardY = paint('#f2c900', 0.45, 0.1, 0), bollardD = paint('#20262d', 0.6, 0.2, 0);
+  for (const bz of [-13.4, -9.2]) fence.add(box(0.16, 0.85, 0.16, bollardY, 24.5, Y + 0.42, bz), box(0.17, 0.12, 0.17, bollardD, 24.5, Y + 0.72, bz));
   g.position.set(TENT.x, Y, TENT.z);
-  return new THREE.Group().add(g, hangar);
+  return new THREE.Group().add(g, hangar, fence);
 }
 
 /** Joins the plain parts into one multi-material PBR mesh with world-scale box UVs, weathering, AO, and still ground shadow. */
@@ -286,7 +382,7 @@ function join(parts: THREE.Object3D) {
     const rough = THREE.MathUtils.clamp(material.roughness ?? 0.75, 0.1, 1.0);
     const metal = THREE.MathUtils.clamp(material.metalness ?? 0.0, 0.0, 1.0);
     const kind = Number(material.userData?.kind ?? 0);
-    const isLamp = material.color.r > 1.5 ? 1.0 : 0.0;
+    const isLamp = (material.color.r > 1.4 || material.color.g > 1.4 || material.color.b > 1.4) ? 1.0 : 0.0;
     for (let i = 0; i < n; i++) {
       material.color.toArray(colours, i * 3);
       matInfo[i * 4] = rough; matInfo[i * 4 + 1] = metal; matInfo[i * 4 + 2] = kind; matInfo[i * 4 + 3] = isLamp;
@@ -366,12 +462,18 @@ if (afIsLamp < 0.5) {
     afRoughD += (n1 - 0.5) * 0.12 - centerOil * 0.45;
     afBumpU = (afNoise(vTexM * 18.0 + vec2(0.05, 0.0)) - afNoise(vTexM * 18.0)) * 0.8 * distFade;
     afBumpV = (afNoise(vTexM * 18.0 + vec2(0.0, 0.05)) - afNoise(vTexM * 18.0)) * 0.8 * distFade;
-  } else if (afKind > 4.5) {
+  } else if (afKind > 4.5 && afKind < 5.5) {
     // Workbench timber grain.
     float grain = afNoise(vec2(vTexM.x * 26.0, vTexM.y * 3.5));
     diffuseColor.rgb *= 0.84 + 0.28 * grain;
     afRoughD += (grain - 0.5) * 0.18;
     afBumpU = (grain - 0.5) * 0.12 * distFade;
+  } else if (afKind > 5.5) {
+    // Perforated workshop pegboard hole grid.
+    vec2 cell = fract(vTexM * 26.0) - 0.5;
+    float hole = 1.0 - smoothstep(0.16, 0.24, length(cell));
+    diffuseColor.rgb *= 1.0 - hole * 0.48 * distFade;
+    afRoughD += hole * 0.35 * distFade;
   } else {
     diffuseColor.rgb *= 0.96 + 0.08 * n1;
   }
@@ -401,7 +503,7 @@ if (afIsLamp < 0.5 && (abs(afBumpU) + abs(afBumpV)) > 0.001) {
 }`);
   };
   const solid = new THREE.Mesh(whole, solidMat); solid.receiveShadow = true;
-  const s = SUN, y = Y + 0.025, flat = new THREE.Mesh(whole, stillShadow(0.44));
+  const s = SUN, y = Y + 0.025, flat = new THREE.Mesh(whole, stillShadow(0.32));
   flat.matrixAutoUpdate = false; flat.frustumCulled = false; flat.renderOrder = 2; flat.matrix.set(1, -s.x / s.y, 0, (y * s.x) / s.y, 0, 0, 0, y, 0, -s.z / s.y, 1, (y * s.z) / s.y, 0, 0, 0, 1);
   return { group: out.add(solid, flat), solid };
 }
@@ -412,7 +514,8 @@ function buildPapi() {
   k.fillStyle = '#fff'; k.beginPath(); k.arc(32, 32, 26, 0, 7); k.fill();
   const map = new THREE.CanvasTexture(c), lamps = PAPI_ANGLES.map((_, i) => {
     const x = FIELD.x - FIELD.width / 2 - 5 - i * 3, lamp = new THREE.Sprite(new THREE.SpriteMaterial({ map, fog: false, toneMapped: false })); // the lowest angle stands farthest from the strip
-    lamp.position.set(x, Y + 0.75, TOUCHDOWN.z + 0.4); lights.add(lamp); boxes.add(box(0.9, 0.45, 0.7, body, x, Y + 0.4, TOUCHDOWN.z), box(0.5, 0.2, 0.3, body, x, Y + 0.1, TOUCHDOWN.z));
+    lamp.position.set(x, Y + 0.62, TOUCHDOWN.z + 0.36); lights.add(lamp);
+    boxes.add(box(0.72, 0.28, 0.50, body, x, Y + 0.32, TOUCHDOWN.z), box(0.08, 0.18, 0.08, body, x - 0.24, Y + 0.09, TOUCHDOWN.z), box(0.08, 0.18, 0.08, body, x + 0.24, Y + 0.09, TOUCHDOWN.z));
     return lamp;
   });
   const white = new THREE.Color('#ffffff'), red = new THREE.Color('#e02a1f');
@@ -422,7 +525,7 @@ function buildPapi() {
       const angle = glideAngle(craft);
       lamps.forEach((lamp, i) => {
         lamp.visible = craft.z > TOUCHDOWN.z + 5; lamp.material.color.copy(angle > PAPI_ANGLES[PAPI_ANGLES.length - 1 - i] ? white : red);
-        lamp.scale.setScalar(THREE.MathUtils.clamp(lamp.position.distanceTo(eye) * 0.011, 0.5, 9));
+        lamp.scale.setScalar(THREE.MathUtils.clamp(lamp.position.distanceTo(eye) * 0.008, 0.35, 5.5));
       });
     },
   };
@@ -454,7 +557,7 @@ function buildSock() {
     update(wind: THREE.Vector3, time: number) {
       const v = Math.hypot(wind.x, wind.z), to = Math.atan2(wind.x, wind.z), rings: [THREE.Vector3, THREE.Vector3, number][] = []; p.set(0, 0, 0);
       for (let r = 0; r < RINGS; r++) {
-        const droop = 1.45 * Math.exp(-v * (0.42 - r * 0.035)) + 0.05 * Math.sin(time * 6 - r) * Math.min(1, v / 3), c = Math.cos(droop), yaw = to + 0.07 * Math.sin(time * 4.3 - r * 0.8) * Math.min(1, v / 3);
+        const droop = 1.18 * Math.exp(-v * (0.42 - r * 0.035)) + 0.05 * Math.sin(time * 6 - r) * Math.min(1, v / 3), c = Math.cos(droop), yaw = to + 0.07 * Math.sin(time * 4.3 - r * 0.8) * Math.min(1, v / 3);
         rings.push([p.clone(), up.set(Math.sin(yaw) * Math.sin(droop), c, Math.cos(yaw) * Math.sin(droop)).clone(), 0.3 - r * 0.03]); p.add(side.set(Math.sin(yaw) * c, -Math.sin(droop), Math.cos(yaw) * c).multiplyScalar(0.46));
       }
       side.set(Math.cos(to), 0, -Math.sin(to));
@@ -469,8 +572,8 @@ function buildContactAO() {
   const tex = new THREE.CanvasTexture(Object.assign(document.createElement('canvas'), { width: 128, height: 128 }));
   const c = tex.image as HTMLCanvasElement, g = c.getContext('2d')!;
   const grad = g.createRadialGradient(64, 64, 4, 64, 64, 62);
-  grad.addColorStop(0, 'rgba(8,14,18,0.85)');
-  grad.addColorStop(0.42, 'rgba(8,14,18,0.42)');
+  grad.addColorStop(0, 'rgba(8,14,18,0.50)');
+  grad.addColorStop(0.42, 'rgba(8,14,18,0.22)');
   grad.addColorStop(1, 'rgba(8,14,18,0)');
   g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
   tex.needsUpdate = true;
@@ -485,31 +588,31 @@ function buildContactAO() {
   }
   add(LAUNCHER.x, Y + 0.034, LAUNCHER.z - RUN / 2, 2.3, 6.2);
 
-  // Hangar perimeter foundation contact AO + interior furniture/stand contact AO.
+  // Hangar perimeter foundation contact AO + interior furniture/stand contact AO (keep front open clear).
   const { x: hx, z: hz, deep: hd, wide: hw } = HANGAR, fl = Y + 0.088;
-  add(hx, Y + 0.035, hz + hw / 2 + 0.35, hd + 1.8, 1.5);
-  add(hx, Y + 0.035, hz - hw / 2 - 0.35, hd + 1.8, 1.5);
-  add(hx + hd / 2 + 0.35, Y + 0.035, hz, 1.5, hw + 1.8);
-  add(hx + hd / 2 - 0.45, fl, hz, 1.3, 5.4); // back workbench
-  add(hx + 1.0, fl, hz + hw / 2 - 0.32, 2.2, 0.9); // left shelf
-  add(hx + 1.9, fl, hz - 2.1, 0.7, 0.7); // stool
-  add(hx - 2.6, fl, hz - hw / 2 + 0.16, 0.55, 0.55); // extinguisher
-  for (const s of [-1, 1]) add(hx, Y + 0.095, hz + s * 0.3, 0.95, 0.28); // stand feet
+  add(hx + 0.2, Y + 0.035, hz + hw / 2 + 0.3, hd + 0.6, 0.9);
+  add(hx + 0.2, Y + 0.035, hz - hw / 2 - 0.3, hd + 0.6, 0.9);
+  add(hx + hd / 2 + 0.3, Y + 0.035, hz, 0.9, hw + 0.6);
+  add(hx + hd / 2 - 0.45, fl, hz, 1.1, 5.2); // back workbench
+  add(hx + 1.0, fl, hz + hw / 2 - 0.32, 2.0, 0.72); // left shelf
+  add(hx + 1.9, fl, hz - 2.1, 0.62, 0.62); // stool
+  add(hx - 2.6, fl, hz - hw / 2 + 0.18, 0.44, 0.44); // extinguisher
+  for (const s of [-1, 1]) add(hx, Y + 0.095, hz + s * 0.3, 0.85, 0.22); // stand feet
 
   // Pit tent canopy, corner poles, tables and banner posts.
   const { x: tx, z: tz, wide: tw, long: tl } = TENT;
-  add(tx, Y + 0.032, tz, tw + 2.2, tl + 2.0);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(tx + (sx * tw) / 2, Y + 0.037, tz + (sz * tl) / 2, 0.85, 0.85);
-  add(tx + 0.6, Y + 0.037, tz, 2.6, 1.2);
-  add(tx - 1.6, Y + 0.037, tz + 0.9, 2.2, 1.15);
-  add(tx - tw / 2 - 1.2, Y + 0.037, tz - 2.6, 1.6, 1.6); // antenna mast base
+  add(tx, Y + 0.032, tz, tw + 1.2, tl + 1.2);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(tx + (sx * tw) / 2, Y + 0.037, tz + (sz * tl) / 2, 0.65, 0.65);
+  add(tx + 0.6, Y + 0.037, tz, 2.4, 1.0);
+  add(tx - 1.6, Y + 0.037, tz + 0.9, 2.0, 1.0);
+  add(tx - tw / 2 - 1.2, Y + 0.037, tz - 2.6, 1.1, 1.1); // antenna mast base
 
   // Pit tree trunk root-base contact AO.
-  for (const [x, z, r] of PIT_TREES) add(x, Y + 0.042, z, r * 0.62, r * 0.62);
+  for (const [x, z, r] of PIT_TREES) add(x, Y + 0.042, z, r * 0.45, r * 0.45);
 
   const mesh = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.52, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -70 }),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.24, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -70 }),
     spots.length,
   );
   const o = new THREE.Object3D();
@@ -521,9 +624,15 @@ function buildContactAO() {
 
 export async function buildAirfield(renderer: THREE.WebGLRenderer) {
   const group = new THREE.Group(), papi = buildPapi(), guide = buildGuide(), sock = buildSock(), still = new THREE.Group();
-  const boards = new THREE.InstancedMesh(new THREE.ConeGeometry(0.4, 0.36, 4).rotateY(Math.PI / 4).scale(1, 1, 0.45), paint('#f2c900'), 18), o = new THREE.Object3D();
-  for (let i = 0; i < 18; i++) { o.position.set(FIELD.x + (i % 2 ? 1 : -1) * (FIELD.width / 2 + 0.8), Y + 0.18, NORTH + ((SOUTH - NORTH) * Math.floor(i / 2)) / 8); o.updateMatrix(); boards.setMatrixAt(i, o.matrix); }
-  still.add(await buildPit(), buildLauncher(), papi.boxes, box(0.07, 4.2, 0.07, paint('#f4f4f0'), sock.at.x, Y + 2.1, sock.at.z));
+  // Low-profile aviation gable runway edge marker boards (white/yellow triangular prism).
+  const markerGeo = new THREE.CylinderGeometry(0.28, 0.42, 0.34, 3).rotateY(Math.PI / 6).scale(0.65, 1, 1.75);
+  const boards = new THREE.InstancedMesh(markerGeo, paint('#f2c900', 0.55, 0.05, 0), 18), o = new THREE.Object3D();
+  for (let i = 0; i < 18; i++) { o.position.set(FIELD.x + (i % 2 ? 1 : -1) * (FIELD.width / 2 + 1.05), Y + 0.17, NORTH + ((SOUTH - NORTH) * Math.floor(i / 2)) / 8); o.updateMatrix(); boards.setMatrixAt(i, o.matrix); }
+  // Alternating red/white windsock pole with concrete base collar.
+  const poleGroup = new THREE.Group();
+  poleGroup.add(box(0.32, 0.18, 0.32, paint('#7c848c', 0.88, 0, 4), sock.at.x, Y + 0.09, sock.at.z));
+  for (let s = 0; s < 6; s++) poleGroup.add(box(0.075, 0.68, 0.075, paint(s % 2 ? '#e03a26' : '#f4f6f8', 0.5, 0.1, 2), sock.at.x, Y + 0.48 + s * 0.68, sock.at.z));
+  still.add(await buildPit(), buildLauncher(), papi.boxes, poleGroup);
   const joined = join(still), sharp = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   group.add(buildStrip(sharp), buildApron(sharp), buildContactAO(), boards, buildPitTrees(), joined.group, papi.lights, guide, sock.mesh);
   return { group, guide, sock, /** Everything that stands still, for the one place where it has to throw a real shadow. */ solid: joined.solid, updatePapi: papi.update };

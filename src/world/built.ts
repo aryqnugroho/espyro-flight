@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SKY } from './atmosphere';
 import { SUN, painted, patch, random, stillShadow } from './shading';
-import { groundHeight } from './terrain';
+import { FIELD, groundHeight } from './terrain';
 
 /** Outline of a set of points, for the shadow of a house: its footprint and its top moved away from the sun. */
 export function hull(points: [number, number][]) {
@@ -39,8 +40,20 @@ export function buildHouses(table: Int16Array, limit: number) {
     if (!hip) for (const s of [-1, 1]) face(HALL, 0, 0, at(s * a, wall, -b), at(s * a, wall, b), at(s * a, top, 0));
     colour.copy(ROOF[kind]).multiplyScalar(0.74 + rnd() * 0.36); const e = hall ? 0.4 : 0.7, low = wall - 0.2, r = a + (hip ? -hip : e), slope = Math.hypot(b + e, top - low), what = kind === 0 ? TILES : METAL;
     for (const s of [-1, 1]) { face(what, 2 * (a + e), slope, at(-a - e, low, s * (b + e)), at(a + e, low, s * (b + e)), at(r, top + 0.1, 0), at(-r, top + 0.1, 0)); if (hip) face(what, 2 * (b + e), slope, at(s * (a + e), low, -b - e), at(s * (a + e), low, b + e), at(s * r, top + 0.1, 0)); }
+    // Darker roof ridge cap beam along the crest.
+    colour.multiplyScalar(0.68);
+    const rW = Math.max(0.18, hall ? 0.34 : 0.22);
+    face(what, 2 * r, rW, at(-r, top + 0.14, rW), at(r, top + 0.14, rW), at(r, top + 0.14, -rW), at(-r, top + 0.14, -rW));
+    // Industrial hall rooftop ventilation monitor to break up large flat roofs.
+    if (hall) {
+      colour.set('#6d767f');
+      const mv = Math.min(a * 0.45, 5.5), mw = 1.6, mh = 1.25;
+      for (const [u, v, s, t] of [[-mv, -mw, mv, -mw], [mv, -mw, mv, mw], [mv, mw, -mv, mw], [-mv, mw, -mv, -mw]]) face(HALL, Math.hypot(s - u, t - v), mh, at(u, top, v), at(s, top, t), at(s, top + mh, t), at(u, top + mh, v));
+      colour.set('#55606a');
+      face(METAL, mv * 2, mw * 2, at(-mv, top + mh, mw), at(mv, top + mh, mw), at(mv, top + mh, -mw), at(-mv, top + mh, -mw));
+    }
     const dx = -SUN.x / SUN.y, dz = -SUN.z / SUN.y, feet = [[-a, -b], [a, -b], [a, b], [-a, b]].map(([u, v]) => { const q = at(u, 0, v); return [q[0], q[2]] as [number, number]; }), tip = [at(-r, 0, 0), at(r, 0, 0)].map((q) => [q[0] + dx * top, q[2] + dz * top] as [number, number]);
-    const ring = hull([...feet, ...feet.map(([u, v]) => [u + dx * wall, v + dz * wall] as [number, number]), ...tip]).map(([u, v]) => [u, Math.max(groundHeight(u, v), y - 1) + 0.18, v]);
+    const ring = hull([...feet, ...feet.map(([u, v]) => [u + dx * wall, v + dz * wall] as [number, number]), ...tip]).map(([u, v]) => [u, Math.max(groundHeight(u, v), y - 0.5) + 0.09, v]);
     for (let i = 1; i + 1 < ring.length; i++) shade.push(...ring[0], ...ring[i], ...ring[i + 1]);
     const far = Math.hypot(a, b); // enter the house in every square it can touch
     for (let i = Math.floor((x - far) / 60); i <= Math.floor((x + far) / 60); i++) for (let j = Math.floor((z - far) / 60); j <= Math.floor((z + far) / 60); j++) { const id = `${i},${j}`; if (!solid.has(id)) solid.set(id, []); solid.get(id)!.push([x, z, a, b, cos, sin, y + top]); }
@@ -59,53 +72,92 @@ export function buildHouses(table: Int16Array, limit: number) {
     }`, colour: `
     float px = max(length(dFdx(vSkin.xy)), length(dFdy(vSkin.xy))), near = 1.0 - smoothstep(0.25, 0.9, px), fine = 1.0 - smoothstep(0.06, 0.22, px); vec2 at = vSkin.xy;
     vec3 way = normalize(vWorld - cameraPosition); vec2 along = vec2(cos(vSkin.w), sin(vSkin.w)), inward = vec2(-along.y, along.x); vec3 into = vec3(dot(way.xz, along), way.y, abs(dot(way.xz, inward))); float open_ = 1.0 - smoothstep(0.05, 0.16, px);
-    diffuseColor.rgb *= 0.9 + 0.2 * noise2(at * vec2(0.45, 0.8) + 3.0);
+    diffuseColor.rgb *= 0.88 + 0.24 * noise2(at * vec2(0.55, 0.9) + 3.0) + 0.06 * (noise2(at * 3.2) - 0.5) * near;
+    vec2 sunXZ = normalize(vec2(${SUN.x.toFixed(4)}, ${SUN.z.toFixed(4)}));
+    float sunFacing = max(0.0, dot(-inward, sunXZ));
     if (vSkin.z < 0.5) {
       float room = floor(at.x / 3.1), pick = hash2(vec2(room, floor(at.y / 9.0) + 2.0)); vec2 q = vec2(fract(at.x / 3.1) * 3.1 - 1.55, at.y);
       float door = step(0.72, pick) * step(abs(q.x), 0.48) * step(q.y, 2.35), window = step(pick, 0.6) * step(abs(q.x), 0.62) * step(abs(q.y - 1.85), 0.55);
-      // Recessed door jamb & lintel shadow.
-      float doorAO = step(0.72, pick) * step(abs(q.x), 0.58) * step(q.y, 2.48) * (1.0 - door);
-      diffuseColor.rgb *= 1.0 - 0.28 * doorAO * near;
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.10, 0.06), door * near);
+      // Recessed door jamb, porch step & lintel shadow.
+      float doorAO = step(0.72, pick) * step(abs(q.x), 0.62) * step(q.y, 2.52) * (1.0 - door);
+      diffuseColor.rgb *= 1.0 - 0.36 * doorAO * near;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.14, 0.09, 0.05), door * near);
       if (window * near > 0.0) {
-        vec3 glass = vec3(0.05, 0.08, 0.10); if (open_ > 0.0) glass = mix(glass, roomAt(vec2(q.x + 1.55, at.y - 0.4), vec3(3.1, 2.6, 3.6), into, hash2(vec2(room, 7.0)), 0.5), open_);
+        vec3 glass = vec3(0.04, 0.07, 0.09); if (open_ > 0.0) glass = mix(glass, roomAt(vec2(q.x + 1.55, at.y - 0.4), vec3(3.1, 2.6, 3.6), into, hash2(vec2(room, 7.0)), 0.5), open_);
         glass = mix(glass, min(skyAt(normalize(vec3(way.x, abs(way.y) + 0.02, way.z) - 2.0 * dot(way.xz, inward) * vec3(inward.x, 0.0, inward.y))), 1.2), 0.07 + 0.85 * pow(1.0 - into.z, 4.0));
-        float frame_ = max(step(abs(q.x), 0.03), max(step(0.55, abs(q.x)), step(0.48, abs(at.y - 1.85))));
-        diffuseColor.rgb = mix(diffuseColor.rgb, mix(glass, vec3(0.62, 0.58, 0.50), frame_ * open_), near);
+        float frame_ = max(step(abs(q.x), 0.035), max(step(0.54, abs(q.x)), step(0.47, abs(at.y - 1.85))));
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(glass, vec3(0.52, 0.48, 0.42), frame_ * open_), near);
       } else {
-        // Subtle window sill & recessed frame AO.
-        float winAO = step(pick, 0.6) * step(abs(q.x), 0.72) * step(abs(q.y - 1.85), 0.65);
-        diffuseColor.rgb *= 1.0 - 0.26 * winAO * near;
+        // Wooden shutters / dark recessed sill & rainwater streak below windows.
+        float winAO = step(pick, 0.6) * step(abs(q.x), 0.74) * step(abs(q.y - 1.85), 0.67);
+        float streak = step(pick, 0.6) * step(abs(q.x), 0.58) * smoothstep(1.3, 0.55, q.y) * smoothstep(0.15, 0.55, noise2(vec2(at.x * 6.0, at.y * 0.5)));
+        diffuseColor.rgb *= 1.0 - (0.34 * winAO + 0.14 * streak) * near;
       }
-      // Base wall grime and under-eave shadow band (residential wall top ~2.9m).
-      diffuseColor.rgb *= 1.0 - 0.34 * smoothstep(0.95, 0.25, at.y);
-      diffuseColor.rgb *= 1.0 - 0.22 * smoothstep(2.35, 2.95, at.y);
+      // Concrete foundation plinth band + strong ground-contact AO.
+      float plinth = 1.0 - smoothstep(0.38, 0.45, at.y);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.44, 0.43, 0.39) * (0.85 + 0.25 * noise2(at * 3.0)), plinth * near * 0.75);
+      diffuseColor.rgb *= 1.0 - 0.42 * smoothstep(0.85, 0.12, at.y);
+      // Directional eave overhang cast shadow (deeper on sun-facing walls under the eave).
+      float eaveDrop = 2.42 - 0.36 * sunFacing;
+      diffuseColor.rgb *= 1.0 - (0.28 + 0.24 * sunFacing) * smoothstep(eaveDrop, 2.92, at.y);
     } else if (vSkin.z < 1.5) {
       float row = fract(at.y / 0.34), tile = fract(at.x / 0.26 + 0.5 * floor(at.y / 0.34));
-      diffuseColor.rgb *= 1.0 - fine * (0.34 * smoothstep(0.32, 0.0, row) + 0.14 * step(0.86, tile) - 0.08 * smoothstep(0.65, 1.0, row));
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.10, 0.08), 0.52 * smoothstep(0.55, 0.85, noise2(at * 0.55)));
+      float wave = sin(tile * 6.283) * 0.09;
+      diffuseColor.rgb *= 1.0 + fine * (wave - 0.40 * smoothstep(0.34, 0.0, row) - 0.16 * step(0.86, tile) + 0.10 * smoothstep(0.62, 1.0, row));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.11, 0.09, 0.06), 0.56 * smoothstep(0.52, 0.84, noise2(at * 0.55)));
     } else if (vSkin.z < 2.5) {
       float rib = sin(at.x * 12.566);
-      diffuseColor.rgb *= 1.0 + 0.11 * fine * rib - 0.12 * near * step(0.965, fract(at.x / 6.0));
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.17, 0.09), 0.4 * smoothstep(0.62, 0.9, noise2(at * vec2(0.5, 0.12))));
-      // Morning sun sheen across corrugated metal roofs.
-      float sheen = pow(max(0.0, dot(reflect(way, vec3(0.0, 1.0, 0.0)), vec3(${SUN.toArray().map((v) => v.toFixed(4)).join()}))), 26.0);
-      diffuseColor.rgb += vec3(1.0, 0.92, 0.76) * 0.22 * sheen * (0.5 + 0.5 * rib * fine);
+      diffuseColor.rgb *= 1.0 + 0.14 * fine * rib - 0.14 * near * step(0.965, fract(at.x / 6.0));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.18, 0.09), 0.44 * smoothstep(0.60, 0.88, noise2(at * vec2(0.5, 0.12))));
+      float sheen = pow(max(0.0, dot(reflect(way, vec3(0.0, 1.0, 0.0)), vec3(${SUN.toArray().map((v) => v.toFixed(4)).join()}))), 22.0);
+      diffuseColor.rgb += vec3(1.0, 0.92, 0.76) * 0.32 * sheen * (0.45 + 0.55 * rib * fine);
     } else {
       float bay = fract(at.x / 12.0) * 12.0; float number_ = hash2(vec2(floor(at.x / 12.0), 1.0)), gate = near * step(4.0, bay) * step(bay, 8.0) * step(at.y, 4.4) * step(0.45, number_);
-      if (gate > 0.0) { vec3 inside = vec3(0.16, 0.24, 0.31); if (number_ > 0.62) inside = mix(vec3(0.09), roomAt(vec2(bay, at.y - 0.3), vec3(12.0, 6.0, 16.0), into, number_, 0.0) * 0.8, open_); diffuseColor.rgb = mix(diffuseColor.rgb, inside, gate); } // some doors stand open
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.10, 0.12), near * step(5.4, at.y) * step(at.y, 6.2));
-      diffuseColor.rgb *= 1.0 + 0.06 * fine * sin(at.x * 10.47);
-      diffuseColor.rgb *= 1.0 - 0.28 * smoothstep(1.1, 0.2, at.y);
-      diffuseColor.rgb *= 1.0 - 0.2 * smoothstep(6.2, 7.05, at.y);
+      if (gate > 0.0) { vec3 inside = vec3(0.14, 0.21, 0.28); if (number_ > 0.62) inside = mix(vec3(0.08), roomAt(vec2(bay, at.y - 0.3), vec3(12.0, 6.0, 16.0), into, number_, 0.0) * 0.8, open_); diffuseColor.rgb = mix(diffuseColor.rgb, inside, gate); }
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06, 0.09, 0.11), near * step(5.4, at.y) * step(at.y, 6.2));
+      diffuseColor.rgb *= 1.0 + 0.08 * fine * sin(at.x * 10.47);
+      diffuseColor.rgb *= 1.0 - 0.38 * smoothstep(1.1, 0.15, at.y);
+      diffuseColor.rgb *= 1.0 - (0.24 + 0.18 * sunFacing) * smoothstep(6.0, 7.05, at.y);
     }`,
   });
   for (const { p, c, skin } of lots.values()) {
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); geo.setAttribute('skin', new THREE.Float32BufferAttribute(skin, 4)); group.add(new THREE.Mesh(geo, material));
   }
-  const flat = new THREE.BufferGeometry(); flat.setAttribute('position', new THREE.Float32BufferAttribute(shade, 3)); const shadow = new THREE.Mesh(flat, stillShadow(0.36)); shadow.renderOrder = 2; group.add(shadow);
+  const flat = new THREE.BufferGeometry(); flat.setAttribute('position', new THREE.Float32BufferAttribute(shade, 3)); const shadow = new THREE.Mesh(flat, stillShadow(0.50)); shadow.renderOrder = 2; group.add(shadow);
   const hits = (q: THREE.Vector3) => (solid.get(key(q.x, q.z)) ?? []).some(([x, z, a, b, cos, sin, top]) => { const dx = q.x - x, dz = q.z - z; return q.y < top && Math.abs(dx * cos + dz * sin) < a && Math.abs(dz * cos - dx * sin) < b; });
   return { group, hits };
+}
+
+/** Roadside concrete/steel utility poles with horizontal crossarms along major roads (1 InstancedMesh, clear of airfield). */
+export function buildPoles(roads: number[][]) {
+  const stem = new THREE.CylinderGeometry(0.11, 0.17, 8.2, 5).translate(0, 4.0, 0);
+  const arm = new THREE.BoxGeometry(2.1, 0.12, 0.12).translate(0, 7.6, 0);
+  const geo = mergeGeometries([stem.index ? stem.toNonIndexed() : stem, arm.index ? arm.toNonIndexed() : arm]);
+  const mat = new THREE.MeshLambertMaterial({ color: '#8f9396' });
+  const spots: [number, number, number][] = [];
+  for (const [kind, ...line] of roads) {
+    if (kind > 2) continue;
+    let accum = 0;
+    for (let i = 0; i + 3 < line.length; i += 2) {
+      const [x1, z1, x2, z2] = line.slice(i, i + 4), len = Math.hypot(x2 - x1, z2 - z1);
+      if (len < 1) continue;
+      const nx = -(z2 - z1) / len, nz = (x2 - x1) / len, side = (kind === 0 ? 6.8 : kind === 1 ? 5.2 : 4.4);
+      const yaw = Math.atan2(x2 - x1, z2 - z1);
+      for (let d = accum; d < len; d += 68) {
+        const px = x1 + ((x2 - x1) * d) / len + nx * side;
+        const pz = z1 + ((z2 - z1) * d) / len + nz * side;
+        if (Math.abs(px - FIELD.x) < 110 && pz > -260 && pz < 460) continue; // keep takeoff/landing corridor clear
+        if (Math.hypot(px, pz) > 2600 || groundHeight(px, pz) < 0.6) continue;
+        spots.push([px, pz, yaw]);
+      }
+      accum = (68 - ((len - accum) % 68)) % 68;
+    }
+  }
+  const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, spots.length)), o = new THREE.Object3D();
+  spots.forEach(([x, z, yaw], i) => { o.position.set(x, groundHeight(x, z) - 0.15, z); o.rotation.y = yaw; o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); });
+  mesh.count = spots.length;
+  mesh.computeBoundingSphere();
+  return mesh;
 }
 
 /** Roads and the railway from OpenStreetMap, as ribbons on the ground with their markings, rails and worn edges. */

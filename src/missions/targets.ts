@@ -30,9 +30,10 @@ export function buildTargets(renderer: THREE.WebGLRenderer) {
   const map = tarps(); map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const sheet = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshLambertMaterial({ map, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -60 }));
   sheet.renderOrder = 1; sheet.frustumCulled = false;
-  const stars = PLANS.map(() => new THREE.Sprite(new THREE.SpriteMaterial({ map: starPicture(), sizeAttenuation: false, fog: false, toneMapped: false }))), group = new THREE.Group(); group.add(sheet, ...stars);
+  const stars = PLANS.map(() => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: starPicture(), sizeAttenuation: false, fog: false, toneMapped: false })); sp.visible = false; return sp; }), group = new THREE.Group(); group.add(sheet, ...stars);
   return {
     group,
+    hide() { for (const star of stars) star.visible = false; },
     lay(points: Point[]) {
       const position: number[] = [], uv: number[] = [], index: number[] = [], n = CELLS + 1;
       points.forEach((p, k) => {
