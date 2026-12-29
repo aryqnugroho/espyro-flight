@@ -482,6 +482,38 @@ async function gcs(page) {
 
 const wide = { viewport: { width: 1440, height: 900 } }, phone = (width, height) => ({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
 try {
+  await run('game-preflight', phone(390, 844), async page => {
+    await menu(page);
+    let release;
+    const blocked = new Promise(resolve => { release = resolve; });
+    await page.route('**/map/ground.bin', async route => { await blocked; await route.continue(); });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    try {
+      await page.waitForSelector('#loading img');
+      await page.evaluate(() => document.querySelector('#loading img').decode());
+      const mark = await page.locator('.load-mark').evaluate(el => getComputedStyle(el).backgroundColor);
+      ok(mark === 'rgba(0, 0, 0, 0)', 'logo still has a solid backing');
+      await shot(page, 'game-loading');
+      await page.setViewportSize({ width: 568, height: 320 });
+      await shot(page, 'game-loading-wide');
+    } finally { release(); }
+    await menu(page);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.tap('#home-stage [data-open=settings]');
+    await page.tap('#control-guide');
+    await page.waitForSelector('#guide-panel');
+    await shot(page, 'game-controls-small');
+    await page.tap('#control-guide');
+    await page.locator('#settings .columns').evaluate(el => { el.scrollTop = el.scrollHeight; });
+    const done = await page.locator('#settings [data-close]').boundingBox();
+    ok(done.y >= 0 && done.y + done.height <= 568, 'Done left the viewport');
+    await page.tap('#control-guide');
+    await page.setViewportSize({ width: 568, height: 320 });
+    await page.waitForSelector('#settings .preferences');
+    await page.waitForSelector('#guide-panel');
+    await page.tap('#settings [data-close]');
+    await menu(page);
+  });
   await run('game-navigation', phone(390, 844), async page => {
     await menu(page);
     await page.tap('#open-gcs');

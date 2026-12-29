@@ -263,6 +263,7 @@
     <dialog id="paused" aria-labelledby="paused-title" data-escape="resume">
       <div>
         <div class="dlg-head">
+          <p class="eyebrow">✦ Flight Status</p>
           <h2 id="paused-title">Paused</h2>
           <svg class="slash-bar" width="61" height="9" viewBox="0 0 61 9" aria-hidden="true"><path d="M0 1h21l-6 7H0zm24 0h17l-6 7H18zm20 0h17l-6 7H38z" fill="currentColor"/></svg>
         </div>
@@ -284,29 +285,39 @@
     <dialog id="settings" aria-labelledby="settings-title">
       <header>
         <div class="dlg-head">
+          <p class="eyebrow">✦ 04 / Settings</p>
           <h2 id="settings-title">Settings</h2>
           <svg class="slash-bar" width="61" height="9" viewBox="0 0 61 9" aria-hidden="true"><path d="M0 1h21l-6 7H0zm24 0h17l-6 7H18zm20 0h17l-6 7H38z" fill="currentColor"/></svg>
         </div>
+        <button type="button" id="control-guide" aria-controls="guide-panel" aria-expanded="false">Controls</button>
         <button class="primary" type="button" data-close autofocus>Done</button>
       </header>
       <div class="columns">
-        <fieldset>
-          <legend>Flight Mode</legend>
-          <label><input type="radio" name="mode" value="assisted"><span>FBWA<small>Dibantu: sayap rata sendiri dan stall dicegah</small></span></label>
-          <label><input type="radio" name="mode" value="manual"><span>Manual<small>Stik mengatur laju putar, pesawat bisa stall</small></span></label>
-        </fieldset>
-        <fieldset>
-          <legend>Assists, Graphics and Audio</legend>
-          <label id="cinema-option"><input type="checkbox" name="cinema"><span>Cinematic View<small>Refleksi, bayangan kontak, dan pijar cahaya. Membutuhkan GPU lebih kuat.</small></span></label>
-          <label id="blur-option"><input type="checkbox" name="blur"><span>Motion Blur<small>Efek gerak kamera saat terbang di Cinematic View.</small></span></label>
-          <label><input type="checkbox" name="guide"><span>Approach Guide<small>Bingkai kuning di jalur turun ke runway</small></span></label>
-          <label><input type="checkbox" name="aim"><span>Impact Point<small>Perkiraan titik jatuh paket, tampil di kamera Gimbal dan FPV</small></span></label>
-          <label><input type="checkbox" name="wind"><span>Wind<small>Angin laut ringan dengan hembusan</small></span></label>
-          <label><input type="checkbox" name="invert"><span>Invert Pitch<small>Stik ke atas menaikkan hidung</small></span></label>
-          <label><input type="checkbox" name="effects"><span>Sound Effects</span></label>
-          <label><input type="checkbox" name="music"><span>Music</span></label>
-        </fieldset>
-        <section><h3>Controls</h3><dl class="controls"></dl><button id="wipe" type="button" hidden>Reset Progress</button></section>
+        <div class="preferences">
+          <fieldset>
+            <legend>Flight Mode</legend>
+            <label><input type="radio" name="mode" value="assisted"><span>FBWA<small>Sayap kembali rata dan sistem membantu mencegah stall.</small></span></label>
+            <label><input type="radio" name="mode" value="manual"><span>Manual<small>Stik mengatur laju putar. Pesawat bisa stall.</small></span></label>
+          </fieldset>
+          <fieldset>
+            <legend>Flight Assists</legend>
+            <label><input type="checkbox" name="guide"><span>Approach Guide<small>Bingkai kuning di jalur turun ke runway</small></span></label>
+            <label><input type="checkbox" name="aim"><span>Impact Point<small>Perkiraan titik jatuh paket, tampil di kamera Gimbal dan FPV</small></span></label>
+            <label><input type="checkbox" name="wind"><span>Wind<small>Angin laut ringan dengan hembusan</small></span></label>
+            <label><input type="checkbox" name="invert"><span>Invert Pitch<small>Stik ke atas menaikkan hidung</small></span></label>
+          </fieldset>
+          <fieldset>
+            <legend>Graphics</legend>
+            <label id="cinema-option"><input type="checkbox" name="cinema"><span>Cinematic View<small>Refleksi, bayangan kontak, dan pijar cahaya. Membutuhkan GPU lebih kuat.</small></span></label>
+            <label id="blur-option"><input type="checkbox" name="blur"><span>Motion Blur<small>Aktifkan Cinematic View untuk efek gerak kamera.</small></span></label>
+          </fieldset>
+          <fieldset>
+            <legend>Audio</legend>
+            <label><input type="checkbox" name="effects"><span>Sound Effects</span></label>
+            <label><input type="checkbox" name="music"><span>Music</span></label>
+          </fieldset>
+        </div>
+        <section id="guide-panel"><h3>Controls</h3><dl class="controls"></dl><button id="wipe" type="button" hidden>Reset Progress</button></section>
       </div>
     </dialog>
 
@@ -315,14 +326,36 @@
         <h2 id="result-title"></h2>
         <svg class="slash-bar" width="61" height="9" viewBox="0 0 61 9" aria-hidden="true"><path d="M0 1h21l-6 7H0zm24 0h17l-6 7H18zm20 0h17l-6 7H38z" fill="currentColor"/></svg>
       </div>
-      <div id="won"></div>
-      <p id="result-text"></p>
-      <dl id="facts"></dl>
+      <div class="debrief" tabindex="0" aria-label="Flight debrief">
+        <div id="won"></div>
+        <p id="result-text"></p>
+        <dl id="facts"></dl>
+      </div>
       <div id="choices"></div>
     </dialog>
 
     <div id="sweep" popover="manual" aria-hidden="true"><i></i></div>
     <div id="loading">
+      <svg class="load-field" viewBox="0 0 1200 400" preserveAspectRatio="none" aria-hidden="true">
+        <g fill="var(--dim)" opacity=".6">
+          <path d="M0 17h193l22 3h58l43 5H0Zm1200-7h-142l-27 4h-87l-32 4h288Z"/>
+          <path d="M277 32h92l12 2h32l17 2H260Zm676 5h-90l-16 3h-53l-15 2h190Z"/>
+        </g>
+        <path fill="var(--muted)" opacity=".42" d="M0 32 92 46 163 38 202 44 227 43 310 59 351 50 387 54 416 49 470 65 509 68 542 79 631 75 694 66 732 52 755 54 834 27 855 33 874 32 942 54 995 42 1022 45 1110 23 1200 37V136H0Z"/>
+        <path fill="var(--hud-line)" d="M0 59 76 66 137 62 205 77 275 64 337 74 368 72 422 85 469 79 506 86 548 83 606 90 683 81 713 72 760 76 818 62 908 72 1004 56 1037 61 1116 48 1200 62V125H0Z"/>
+        <g fill="var(--hangar)">
+          <path d="M0 83 119 76 215 82 309 78 401 88 494 90 552 96H661L780 87 870 86 975 73 1020 76 1060 72 1200 76V400H0Z"/>
+          <path d="M433 94V77l21-9 21 9v17m249-2V78l18-7 18 7v14m-308-1V81h-10v10" fill-rule="evenodd"/>
+          <path d="M685 97V58m0 3 23 4" fill="none" stroke="currentColor" stroke-width="2"/>
+          <path fill="var(--signal)" d="m686 57 22 6v4l-22-2Z"/>
+        </g>
+        <path fill="var(--navy)" opacity=".28" d="M589 97h22l453 303H136Z"/>
+        <g fill="none" stroke="var(--haze)" opacity=".45">
+          <path d="M589 97 136 400M611 97l453 303"/>
+          <path opacity=".35" d="M600 97 0 191M600 97l600 94M600 97 0 127M600 97l600 30M0 112h1200M0 135h1200M0 182h1200M0 269h1200"/>
+        </g>
+        <path fill="var(--haze)" opacity=".65" d="M599 102h2v5h-2zm0 11h2v8h-2zm-1 19h4v14h-4zm-1 35h6v23h-6zm-2 58h10v46h-10zm-3 111h16v64h-16z"/>
+      </svg>
       <div class="load-mark"><img src="/brand/logo-full.png" width="935" height="980" alt="ESPYRO, Di Angkasa Kita Jaya" fetchpriority="high"></div>
       <div class="load-check">
         <div class="eyebrow"><span>✦ Preflight Check</span><span id="load-step">01 / 04</span></div>

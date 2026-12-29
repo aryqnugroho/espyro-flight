@@ -233,8 +233,8 @@ label { cursor: pointer; }
 
 #settings[open] { width: min(860px, calc(100vw - 24px)); padding: 0; gap: 0; }
 #settings header { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px 14px 24px; background: var(--hud-strip); border-bottom: 1px solid var(--hud-line); }
-.columns { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; gap: 20px 36px; padding: 20px 24px 24px; }
-.columns > section { grid-column: 2; grid-row: 1 / span 2; }
+.columns { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 20px 36px; padding: 20px 24px 24px; }
+.columns > section { min-width: 0; }
 .controls { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 16px; font-weight: 600; font-size: 13px; }
 .controls dt, .controls dd { min-height: 34px; display: flex; align-items: center; gap: 4px; border-bottom: 1px solid rgb(46 75 105 / 0.45); }
 .controls dd { justify-content: end; }
@@ -433,7 +433,7 @@ label { cursor: pointer; }
   #gcs-fly-map { height: 140px; }
 
   #paused[open] { grid-template-columns: 1fr; } .paused-chart { order: -1; } #paused canvas { min-height: 0; height: 190px; }
-  .columns { grid-template-columns: 1fr; padding-inline: 18px; } .columns > section { grid-area: auto; } #settings header { padding-left: 18px; }
+  .columns { grid-template-columns: 1fr; padding-inline: 18px; }
   #result { margin: auto auto 12px; }
 }
 
@@ -504,7 +504,7 @@ label { cursor: pointer; }
   #bench { width: 266px; } .sheet { gap: 0; padding: 6px 12px 10px; } .sheet input { margin-top: -8px; } .sheet .pair button { font-size: 12px; padding: 0 6px; }
   #eye { aspect-ratio: auto; height: clamp(72px, 100dvh - 222px, 148px); }
 
-  dialog { padding: 16px 18px; gap: 8px; } dialog h2 { font-size: 19px; } #paused[open] { padding: 14px; grid-template-columns: 330px 1fr; } #paused > div:first-child { gap: 8px; } #paused-text { margin: 0; } #paused .primary, #choices .primary { min-height: 46px; } #paused canvas { min-height: 0; } #won svg { width: 28px; height: 28px; } .columns { gap: 16px 28px; } .columns > section { grid-area: 2 / 1; } .columns > fieldset + fieldset { grid-area: 1 / 2 / span 2; }
+  dialog { padding: 16px 18px; gap: 8px; } dialog h2 { font-size: 19px; } #paused[open] { padding: 14px; grid-template-columns: 330px 1fr; } #paused > div:first-child { gap: 8px; } #paused-text { margin: 0; } #paused .primary, #choices .primary { min-height: 46px; } #paused canvas { min-height: 0; } #won svg { width: 28px; height: 28px; } .columns { gap: 16px 28px; }
 }
 
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 800px) {
@@ -648,43 +648,43 @@ label { cursor: pointer; }
 }
 
 /* The stick retains full travel, with a hollow grip and marked axes. */
-#touch:has(~ #hud:not([hidden])) #stick {
+#game #touch #stick {
   border: 1px solid rgb(255 255 255 / .65);
   background: linear-gradient(white,white) center / 1px 14px no-repeat,
     linear-gradient(white,white) center / 14px 1px no-repeat, rgb(10 30 51 / .22);
   box-shadow: 0 0 0 1px var(--glass);
 }
-#touch:has(~ #hud:not([hidden])) #stick::before {
+#game #touch #stick::before {
   content: ''; position: absolute; inset: 4px; border-radius: 50%;
   background: repeating-conic-gradient(from -1deg, white 0 2deg, transparent 2deg 30deg);
   mask: radial-gradient(closest-side, transparent 88%, black 90%);
 }
-#touch:has(~ #hud:not([hidden])) #stick i {
+#game #touch #stick i {
   width: 44px; height: 44px; margin: -22px; border: 2px solid white;
   background: rgb(10 30 51 / .38); box-shadow: 0 0 0 1px var(--glass);
 }
-#touch:has(~ #hud:not([hidden])) #zone.held #stick i { background: var(--glass-dense); }
-#touch:has(~ #hud:not([hidden])) #gas {
+#game #touch #zone.held #stick i { background: var(--glass-dense); }
+#game #touch #gas {
   width: 54px; background: transparent; border-color: transparent;
 }
-#touch:has(~ #hud:not([hidden])) #gas::before {
+#game #touch #gas::before {
   content: ''; position: absolute; inset: 0 8px;
   border: 1px solid var(--hud-line); background: var(--glass);
 }
-#touch:has(~ #hud:not([hidden])) #gas::after {
+#game #touch #gas::after {
   content: ''; position: absolute; inset: 20px 14px;
   background: linear-gradient(white, white) center / 2px 100% no-repeat,
     repeating-linear-gradient(to bottom, var(--dim) 0 1px, transparent 1px 12.5%);
   pointer-events: none;
 }
-#touch:has(~ #hud:not([hidden])) #gas i {
+#game #touch #gas i {
   z-index: 1; height: 24px; bottom: calc(8px + var(--gas, 0) * (100% - 40px));
   border: 1px solid var(--ink); background: #fff;
 }
-#touch:has(~ #hud:not([hidden])) #gas:active i { background: var(--signal); }
-#touch:has(~ #hud.focused) #zone:not(.held) #stick,
-#touch:has(~ #hud.focused) #gas:not(:active)::before { opacity: .6; }
-#touch:has(~ #hud:not([hidden])) #zone.held #stick::after {
+#game #touch #gas:active i { background: var(--signal); }
+#touch:has(~ #hud.focused:not([hidden])) #zone:not(.held) #stick,
+#touch:has(~ #hud.focused:not([hidden])) #gas:not(:active)::before { opacity: .6; }
+#game #touch #zone.held #stick::after {
   content: ''; position: absolute; left: 50%; top: calc(50% - 1px);
   width: max(0px, var(--travel) - 22px); height: 2px; background: white;
   transform-origin: left; rotate: var(--direction); box-shadow: 0 0 2px var(--hangar);
@@ -709,14 +709,23 @@ label { cursor: pointer; }
 
 /* Preflight. Each segment follows a real startup stage. */
 #loading {
-  position: absolute; inset: 0; display: grid; place-content: center; justify-items: center;
-  padding: 20px; gap: clamp(18px, 5vh, 46px); background-color: var(--hangar);
-  background-image: linear-gradient(var(--raised) 1px, transparent 1px), linear-gradient(90deg, var(--raised) 1px, transparent 1px);
-  background-size: 64px 64px; background-position: center;
+  position: absolute; inset: 0; overflow: hidden; isolation: isolate;
+  background: radial-gradient(ellipse 65% 46% at 50% 33%, var(--dim), transparent 92%),
+    linear-gradient(var(--navy), var(--haze) 39%, var(--dim) 59%, var(--hangar) 61%);
 }
-#loading .load-mark { padding: 18px 24px; background: var(--paper); }
-#loading img { display: block; width: clamp(84px, min(38vw, 23vh), 185px); height: auto; }
-#loading .load-check { width: min(350px, 88vw); padding: 16px; border: 1px solid var(--hud-line); background: var(--glass-dense); }
+#loading .load-field {
+  position: absolute; left: 50%; top: 48%; translate: -50% 0; width: max(100%, 116dvh);
+  height: 52%; color: var(--hangar); z-index: -1;
+}
+#loading .load-mark {
+  position: absolute; top: 32%; left: 50%; translate: -50% -50%;
+  width: clamp(100px, min(44vw, 32dvh), 226px);
+}
+#loading img { display: block; width: 100%; height: auto; }
+#loading .load-check {
+  position: absolute; left: 50%; top: 79%; translate: -50% -50%;
+  width: min(372px, 90vw); padding: 16px 18px; border: 1px solid var(--hud-line); background: var(--glass-dense);
+}
 #loading .eyebrow { width: 100%; justify-content: space-between; }
 #loading .load-track { margin: 12px 0; height: 5px; background: var(--hud-divider); mask: repeating-linear-gradient(90deg, black 0 calc(25% - 4px), transparent calc(25% - 4px) 25%); }
 #loading .load-track i { display: block; width: calc(25% * var(--stage, 1)); height: 100%; background: var(--signal); }
@@ -724,9 +733,12 @@ label { cursor: pointer; }
 #loading #load-retry, #loading:has(.failed) :is(.load-track,#load-step) { display: none; }
 #loading .failed { margin-top: 8px; }
 #loading .failed + #load-retry { display: flex; margin-top: 12px; width: 100%; }
-@media (max-height: 380px) {
-  #loading { grid-template-columns: auto minmax(0, 340px); align-items: center; }
-  #loading .load-check { width: 100%; }
+@media (max-height: 500px) {
+  #loading .load-check { padding: 10px 14px; top: 80%; }
+  #loading .load-track { margin: 7px 0; }
+  #loading p { min-height: 1.5em; }
+  #loading:has(.failed) .load-check { top: auto; bottom: 10px; translate: -50% 0; width: min(520px, 90vw); }
+  #loading:has(.failed) .load-mark { top: 24%; }
 }
 
 /* Home navigation and mission selector */
@@ -802,4 +814,104 @@ label { cursor: pointer; }
 @media (max-width: 360px) {
   #gcs #gcs-bar { gap: 4px; padding-inline: 6px; }
   #gcs #gcs-tabs button, #gcs #gcs-close { padding-inline: 8px; }
+}
+
+/* Shared navigation, focus and feedback */
+#game :is(#menu, #gcs, #hangar, #settings, #paused, #result) :is(button, label, select, input):focus-visible {
+  outline: 2px solid var(--signal); outline-offset: -3px;
+}
+#game :is(#menu, #gcs, #hangar, #settings, #paused, #result, #hud) :is(button.primary, button[aria-pressed=true], button[aria-selected=true]):focus-visible {
+  outline: 2px solid var(--ink); outline-offset: -4px;
+}
+#game :is(#gcs-close, #close-missions, #leave) { font-weight: 600; background-color: var(--glass-dense); }
+#game :is(#gcs-close, #close-missions, #leave):hover { background: white; color: var(--hangar); }
+#game :is(#missions, #brief-content, #gcs-side, #gcs-fly-side, .columns, .debrief) {
+  overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--hud-line) transparent;
+}
+#game :is(.gcs-credit, #brief small) { color: var(--dim); line-height: 1.35; }
+#game :is(#settings, #paused) .dlg-head { gap: 4px; }
+#game :is(#settings, #paused) .slash-bar { display: none; }
+#game :is(#settings, #paused) .eyebrow { color: var(--signal); }
+#game :is(#settings, #result, #paused) :is(.primary, .pair button) { line-height: 1.2; }
+#game :is(#paused, #result) .primary { justify-content: space-between; padding-inline: 16px; }
+#game :is(#paused, #result) .primary::after {
+  content: ''; width: 16px; height: 16px; background: currentColor;
+  clip-path: polygon(0 44%,75% 44%,46% 15%,55% 6%,100% 50%,55% 94%,46% 85%,75% 56%,0 56%);
+}
+
+/* Settings keeps Done within reach while the controls list scrolls. */
+#settings[open] { grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
+#settings header { gap: 8px; }
+#settings .dlg-head { margin-right: auto; }
+#settings .columns { overflow-y: auto; }
+#settings .preferences { display: grid; min-width: 0; gap: 18px; }
+#settings fieldset:has(#cinema-option[hidden]) { display: none; }
+#settings label { flex-direction: row-reverse; justify-content: space-between; padding: 7px 0; gap: 12px; }
+#settings label:has(input:disabled) { cursor: default; }
+#settings label input:disabled { opacity: .6; cursor: default; }
+#settings label span { display: grid; gap: 2px; }
+#settings label small { text-wrap: pretty; }
+#settings #control-guide { display: none; }
+
+#settings #wipe { width: 100%; }
+#settings .controls > * { border-color: var(--hud-divider); }
+#settings .controls dd { color: var(--dim); text-align: right; }
+#settings .controls dd kbd { color: white; }
+@media (max-width: 600px) and (orientation: portrait) {
+  #settings #control-guide { display: flex; }
+  #settings:not(.show-controls) #guide-panel, #settings.show-controls .preferences { display: none; }
+  #settings #guide-panel .controls > * { min-height: 42px; }
+  #settings header { padding: 10px 12px; }
+  #settings header button { padding-inline: 12px; font-size: 13px; }
+  #settings .columns { padding: 16px; }
+  #settings .eyebrow { font-size: 10px; }
+  #settings h2 { font-size: 19px; }
+}
+@media (max-width: 360px) {
+  #settings header { gap: 6px; }
+  #settings header button { padding-inline: 9px; }
+  #settings .controls { font-size: 12px; gap: 0 8px; }
+}
+
+/* Pause and debrief share the same reading order and action hierarchy. */
+#result[open] { grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
+#result .debrief { display: grid; gap: 10px; overflow-y: auto; }
+#result .debrief:focus-visible { outline-offset: -2px; }
+#result #result-text:empty { display: none; }
+#result #facts { gap: 0; margin: 0; }
+#result #facts > * { padding-block: 7px; border-bottom: 1px solid var(--hud-divider); }
+#result #facts dt { padding-right: 10px; font-size: 13px; line-height: 1.35; }
+#result #facts dd { align-content: center; }
+#result #won .stars svg { width: 30px; height: 30px; }
+#paused .paused-chart { min-width: 0; }
+@media (max-width: 600px) and (orientation: portrait) {
+  #paused[open], #result[open] { padding: 16px; gap: 12px; }
+  #paused canvas { height: clamp(104px, 23dvh, 190px); }
+  #paused .pair button { font-size: 13px; padding-inline: 6px; }
+  #paused > div:first-child { gap: 8px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  #paused .pair button { font-size: 12px; padding-inline: 4px; }
+  #result #facts > * { padding-block: 4px; }
+  #result .slash-bar { display: none; }
+}
+
+/* Consistent exit affordances and touch feedback across places. */
+@media (min-width: 901px) {
+  #game :is(#gcs-close, #close-missions, #leave)::before {
+    content: ''; width: 7px; height: 7px; border: solid currentColor; border-width: 0 0 2px 2px; rotate: 45deg;
+  }
+}
+#game :is(#gcs-bar, #dock-head, .wall-id, #settings header) .eyebrow { line-height: 1.25; }
+#game :is(#gcs-bar, #dock-head, #settings header) { border-bottom-color: var(--hud-line); }
+#game :is(#mission-picker, #paused, #gcs) .gcs-credit a { text-underline-offset: 2px; }
+#game :is(.home-nav, #missions, #modes, #views, #gcs-tabs, #gcs-cam-bar) :is(button, label):active {
+  box-shadow: inset 0 -2px var(--signal);
+}
+@media (hover: none) {
+  #game :is(#gcs-close, #close-missions, #leave, #panel-toggle, #missions > button, #control-guide):hover:not(:active) {
+    background: var(--glass-dense); color: white;
+  }
+  #game #menu .home-change:hover:not(:active) { background: transparent; color: white; }
+  #game #menu .home-nav button:hover:not(:active) { color: white; background: transparent; }
 }

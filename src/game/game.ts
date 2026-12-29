@@ -34,7 +34,7 @@ const write = (e: Element, text: string) => { if (e.textContent !== text) e.text
 /** Free flight begins where the first mission does: over the fields in line with the strip. */
 const IN_AIR: Start = PLANS[0].start;
 /** What the hands do; names of keys stand in brackets. The first ones are also shown before the launch. */
-const KEYS = [['Roll', '[A] [D]'], ['Pitch Up, Down', '[S] [W]'], ['Throttle Up, Down', '[Shift] [Z]'], ['Gimbal Camera', '[G]'], ['Drop Payload, Report', '[Space] [T]'], ['Yaw', '[Q] [E]'], ['FPV Camera', '[V]'], ['Next Camera', '[C]'], ['Gimbal Tilt', '[R] [F]'], ['FBWA, Manual', '[M]'], ['RTL', '[H]'], ['Ground Station', '[L]'], ['Pause', '[Esc]']], FIRST = 5, THUMBS = [['Pitch, Roll', 'Stik kiri'], ['Throttle', 'Slider kanan'], ['Gimbal Tilt', 'Seret sisi kanan'], ['Mode, Camera', 'Tombol di atas']];
+const KEYS = [['Roll', '[A] [D]'], ['Pitch Up, Down', '[S] [W]'], ['Throttle Up, Down', '[Shift] [Z]'], ['Gimbal Camera', '[G]'], ['Drop Payload, Report', '[Space] [T]'], ['Yaw', '[Q] [E]'], ['FPV Camera', '[V]'], ['Next Camera', '[C]'], ['Gimbal Tilt', '[R] [F]'], ['FBWA, Manual', '[M]'], ['RTL', '[H]'], ['Ground Station', '[L]'], ['Focus View', '[I]'], ['Pause', '[Esc]']], FIRST = 5, THUMBS = [['Pitch, Roll', 'Stik kiri'], ['Throttle', 'Slider kanan'], ['Gimbal Tilt', 'Seret sisi kanan'], ['Flight Mode', 'Ketuk mode aktif'], ['Focus View', 'Ikon bingkai'], ['Camera', 'Ikon kamera']];
 /** Text with every [key] drawn as a key. */
 const keyed = (text: string) => text.split(/\[(.+?)\]/).map((t, i) => { if (!(i % 2)) return t; const k = document.createElement('kbd'); k.textContent = t; return k; });
 const table = (rows: string[][]) => rows.flatMap(([what, how]) => { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = what; dd.append(...keyed(how)); return [dt, dd]; });
@@ -122,7 +122,9 @@ export async function startGame() {
   const open = (d: HTMLDialogElement) => {
     playing = false; input.release(); d.returnValue = '';
     if (d === menu) { $('mission-picker').hidden = true; $('home-stage').hidden = false; }
-    offer(); d.showModal(); d.scrollTop = 0; draw();
+    offer(); d.showModal(); d.scrollTop = 0;
+    if (d === result) result.querySelector('.debrief')!.scrollTop = 0;
+    draw();
   };
   /** The maps on the screens that are open. */
   const draw = () => { if (menu.open && !$('mission-picker').hidden) drawPlan($<HTMLCanvasElement>('plan'), picture, plan()); if (paused.open) drawPlan($<HTMLCanvasElement>('where'), picture, plan(), { x: flight.position.x, z: flight.position.z, heading: flight.heading }); };
@@ -161,7 +163,19 @@ export async function startGame() {
     d.addEventListener('click', (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-do]'); if (b) d.close(b.dataset.do); });
     d.addEventListener('close', () => act(d.returnValue || d.dataset.escape!));
   }
-  for (const b of document.querySelectorAll<HTMLElement>('[data-open]')) b.onclick = () => $<HTMLDialogElement>(b.dataset.open!).showModal();
+  const guideButton = $('control-guide'), preferences = $('settings');
+  const showControls = (on: boolean) => {
+    preferences.classList.toggle('show-controls', on);
+    guideButton.setAttribute('aria-expanded', String(on));
+    write(guideButton, on ? 'Back' : 'Controls');
+    preferences.querySelector('.columns')!.scrollTop = 0;
+  };
+  for (const b of document.querySelectorAll<HTMLElement>('[data-open]')) b.onclick = () => {
+    $<HTMLDialogElement>(b.dataset.open!).showModal();
+    showControls(false);
+  };
+  guideButton.onclick = () => showControls(!preferences.classList.contains('show-controls'));
+  matchMedia('(max-width: 600px) and (orientation: portrait)').addEventListener('change', () => showControls(false));
   $('settings').addEventListener('click', (e) => { if ((e.target as Element).closest('[data-close]')) $<HTMLDialogElement>('settings').close(); });
   $('leave').onclick = () => act('menu'); addEventListener('keydown', (e) => { if (hangar.on && e.code === 'Escape') { e.preventDefault(); act('menu'); } });
   const pause = () => { if (!playing) return; const m = sortie.mission; write($('paused-text'), m ? `${m.plan.name}. ${m.label}.` : 'Free Flight.'); open(paused); };
