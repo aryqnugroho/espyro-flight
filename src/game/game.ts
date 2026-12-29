@@ -138,7 +138,15 @@ export async function startGame() {
   };
   const outside: THREE.Object3D[] = []; scene.traverse((o) => { if (o.receiveShadow && o !== field.solid) outside.push(o); }); craft.root.traverse((o) => { const i = outside.indexOf(o); if (i >= 0) outside.splice(i, 1); });
   /** Things that stand still have a painted shadow on the ground. Under its roof the hangar throws a real one, which must not darken the ground a second time. */
-  const roofed = (on: boolean) => { field.solid.castShadow = on; for (const o of outside) o.receiveShadow = !on; const s = world.sun.shadow.camera, r = on ? 5.5 : 3; s.left = s.bottom = -r; s.right = s.top = r; s.updateProjectionMatrix(); world.shine(on); };
+  const roofed = (on: boolean) => {
+    field.solid.castShadow = on; for (const o of outside) o.receiveShadow = !on;
+    const s = world.sun.shadow.camera, r = on ? 5.5 : 3;
+    s.left = s.bottom = -r; s.right = s.top = r; s.updateProjectionMatrix();
+    world.sun.shadow.bias = on ? -0.0005 : -0.0004;
+    world.sun.shadow.normalBias = on ? 0.022 : 0.014;
+    world.sun.shadow.radius = small ? 1.5 : on ? 2.0 : 2.4;
+    world.shine(on);
+  };
   /** The aircraft waits on the launcher, and the camera stands at `to`. */
   function settle(to: 'missions' | 'hangar') {
     impact.reset();

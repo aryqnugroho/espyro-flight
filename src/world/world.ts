@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { buildHouses, buildRoads } from './built';
-import { buildGrass, buildTrees } from './plants';
+import { buildGrass, buildTrees, foliage } from './plants';
 import { SKY, SUNLIGHT } from './atmosphere';
 import { SUN, air, painted, patch, random } from './shading';
 import { CELL, CELLS, HALF, coverMap, gridAt, gridHeight, groundHeight } from './terrain';
@@ -40,7 +40,11 @@ function buildTerrain(ground: THREE.Texture, small: boolean, noise: THREE.Textur
   cover.minFilter = cover.magFilter = THREE.LinearFilter; cover.needsUpdate = true; plots.wrapS = plots.wrapT = THREE.RepeatWrapping; plots.anisotropy = 8;
   // One pixel of the satellite picture is 10 m. Plots, banks and tufts add what it cannot show; near the ground they also show the speed.
   const material = patch(new THREE.MeshLambertMaterial({ map: ground }), {
-    uniforms: { coverMap: { value: cover }, plotMap: { value: plots }, noiseMap: { value: noise }, drift: air.drift, ...SKY.uniforms }, head: `uniform sampler2D coverMap, plotMap, noiseMap; uniform vec2 drift; ${SKY.glsl}`, colour: `
+    uniforms: { coverMap: { value: cover }, plotMap: { value: plots }, noiseMap: { value: noise }, drift: air.drift, ...SKY.uniforms },
+    vertexHead: `varying vec3 vWorldN;`,
+    vertex: `vWorldN = normalize(mat3(modelMatrix) * objectNormal);`,
+    head: `uniform sampler2D coverMap, plotMap, noiseMap; uniform vec2 drift; varying vec3 vWorldN; ${SKY.glsl}`,
+    colour: `
     vec2 at = vWorld.xz; float broad = texture2D(noiseMap, at / 410.0).r, middle = texture2D(noiseMap, at / 67.0).r, fine = texture2D(noiseMap, mat2(0.8, 0.6, -0.6, 0.8) * at / 11.0).r * 0.6 + texture2D(noiseMap, mat2(0.28, 0.96, -0.96, 0.28) * at / 29.0).r * 0.4;
     vec2 bend = vec2(textureLod(noiseMap, at / 4100.0, 5.0).r, textureLod(noiseMap, at.yx / 4700.0 + 0.3, 5.0).r) - 0.5; // so smooth that plots stay plots
     vec2 cover = texture2D(coverMap, (at + (vec2(broad, middle) - 0.5) * 16.0) / ${(2 * HALF).toFixed(1)} + 0.5).rg; float wet = smoothstep(0.42, 0.58, cover.r);
@@ -48,11 +52,20 @@ function buildTerrain(ground: THREE.Texture, small: boolean, noise: THREE.Textur
     vec2 field = abs(at - vec2(0.0, 480.0)); float farm = (1.0 - smoothstep(0.3, 0.7, cover.g)) * smoothstep(0.0, 14.0, max(field.x - 75.0, field.y - 640.0));
     vec3 plot = texture2D(plotMap, (at + bend * 420.0) / ${PLOTS}.0).rgb; float grey = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
     float tuft = texture2D(noiseMap, mat2(0.6, 0.8, -0.8, 0.6) * at / 2.3).r;
-    vec3 soil = mix(vec3(grey), diffuseColor.rgb, 0.86), land = soil * (0.42 + 0.42 * middle + 0.36 * fine + 0.4 * tuft);
+    float grit = texture2D(noiseMap, mat2(0.92, -0.39, 0.39, 0.92) * at / 0.85).r;
+    vec3 soil = mix(vec3(grey), diffuseColor.rgb, 0.86), land = soil * (0.50 + 0.36 * middle + 0.28 * fine + 0.18 * tuft + 0.05 * grit);
     // Variation at the scale of a field, then individual strips of cut grass on final.
     land *= mix(vec3(0.78, 0.86, 0.79), vec3(1.24, 1.12, 0.94), broad);
     float verge = (1.0 - smoothstep(6.0, 27.0, abs(at.x))) * (1.0 - smoothstep(74.0, 120.0, abs(at.y)));
     land *= 1.0 + verge * (0.09 * sin(3.1 * at.x + middle) + 0.32 * (fine - 0.5));
+    // Subtle dirt & gravel splatting hugging strip shoulders, pit apron, and steeper slopes.
+    float stripEdge = (1.0 - smoothstep(4.6, 7.0 + 1.5 * middle, abs(at.x))) * (1.0 - smoothstep(72.0, 77.0, abs(at.y)));
+    float pitZone = (1.0 - smoothstep(10.0, 28.0, length(at - vec2(32.0, -4.0)))) * smoothstep(0.4, 0.78, fine + 0.25 * broad - 0.1);
+    float slopeMask = smoothstep(0.975, 0.86, abs(vWorldN.y)) * (1.0 - wet);
+    vec3 gravel = vec3(0.28, 0.26, 0.19) * (0.76 + 0.32 * fine + 0.14 * grit);
+    vec3 dryEarth = vec3(0.24, 0.22, 0.15) * (0.78 + 0.26 * tuft + 0.12 * grit);
+    land = mix(land, gravel, clamp(stripEdge * (0.22 + 0.32 * fine) + slopeMask * 0.55, 0.0, 0.42));
+    land = mix(land, dryEarth, clamp(pitZone * 0.26, 0.0, 0.26));
     vec3 crop = land * (0.23 + 1.54 * plot.r); crop = mix(crop, crop.g * vec3(1.32, 1.12, 0.52), 0.74 * plot.g); crop = mix(crop, land * vec3(0.98, 0.9, 0.72), 0.90 * plot.b);
     vec3 way = normalize(vWorld - cameraPosition);
     vec3 meadow = mix(land, crop, farm) + vec3(1.0, 0.92, 0.72) * 0.08 * pow(max(0.0001, dot(reflect(way, vec3(0.0, 1.0, 0.0)), sunWay)), 48.0);
@@ -69,6 +82,30 @@ function buildTerrain(ground: THREE.Texture, small: boolean, noise: THREE.Textur
       pond = mix(pond, levee, smoothstep(0.28, 0.53, bank));
       diffuseColor.rgb = mix(meadow, pond, wet);
     }`.replaceAll('sunWay', `vec3(${SUN.toArray().map((v) => v.toFixed(4)).join()})`) });
+  // Directional micro-normal relief fading smoothly with distance so low sun catches soil, grass, and gravel.
+  const terrainPatch = material.onBeforeCompile;
+  material.onBeforeCompile = (s, r) => {
+    terrainPatch(s, r);
+    s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+    {
+      float distCam = length(vWorld - cameraPosition);
+      float bumpFade = (1.0 - smoothstep(24.0, 120.0, distCam)) * (1.0 - wet);
+      if (bumpFade > 0.005) {
+        vec2 p1 = vWorld.xz / 9.5;
+        vec2 p2 = mat2(0.8, 0.6, -0.6, 0.8) * vWorld.xz / 2.1;
+        float e1 = 0.035, e2 = 0.045;
+        float h1 = texture2D(noiseMap, p1).r;
+        float g1x = h1 - texture2D(noiseMap, p1 + vec2(e1, 0.0)).r;
+        float g1z = h1 - texture2D(noiseMap, p1 + vec2(0.0, e1)).r;
+        float h2 = texture2D(noiseMap, p2).r;
+        float g2x = h2 - texture2D(noiseMap, p2 + vec2(e2, 0.0)).r;
+        float g2z = h2 - texture2D(noiseMap, p2 + vec2(0.0, e2)).r;
+        vec3 wSlope = vec3(g1x * 0.55 + g2x * 0.30, 0.0, g1z * 0.55 + g2z * 0.30) * bumpFade;
+        normal = normalize(normal + mat3(viewMatrix) * wSlope);
+      }
+    }`);
+  };
+  material.customProgramCacheKey = () => 'terrain-splat-v2';
   for (let cj = 0; cj < CELLS; cj += CHUNK) for (let ci = 0; ci < CELLS; ci += CHUNK) {
     const n = CHUNK + 1, position = new Float32Array(n * n * 3), uv = new Float32Array(n * n * 2), index: number[] = [];
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -82,7 +119,7 @@ function buildTerrain(ground: THREE.Texture, small: boolean, noise: THREE.Textur
     const mesh = new THREE.Mesh(geo, material); mesh.receiveShadow = true; group.add(mesh);
   }
   // Land goes on outside the map, except over the Madura Strait in the north-east.
-  const beyond = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([[-11000, -11000], [-11000, 7000], [1500, 7000], [2600, 4700], [4600, -1600], [11000, -4500], [11000, -11000]].map(([x, y]) => new THREE.Vector2(x, y)))).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#7b8762' }));
+  const beyond = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([[-11000, -11000], [-11000, 7000], [1500, 7000], [2600, 4700], [4600, -1600], [11000, -4500], [11000, -11000]].map(([x, y]) => new THREE.Vector2(x, y)))).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#718162' }));
   beyond.position.y = 0.5; group.add(beyond);
   return group;
 }
@@ -146,15 +183,24 @@ function buildSky(noise: THREE.Texture) {
 }
 
 export function buildWorld(renderer: THREE.WebGLRenderer, small: boolean, files: MapFiles, bare: (x: number, z: number) => boolean) {
+  foliage(small);
   const noise = noisePicture(small ? 256 : 512, 8, 5), scene = new THREE.Scene(), sky = buildSky(noise), sea = buildSea(), trees = buildTrees(small ? 1300 : 4600), houses = buildHouses(files.buildings, small ? 2500 : 9000), skyline = buildSkyline(files.features.skyline), roads = buildRoads(files.features.roads);
   const grass = buildGrass(files.ground, small ? 1800 : 7000, small ? 20 : 30, (x, z) => bare(x, z) || roads.paved(x, z)), fog = scene.fog = new THREE.FogExp2(0, 0); // only switches the haze on; its density carries the mist
-  // Image-based light: this sky with its clouds and the green land below light every material and show in the shiny ones.
-  const land = new THREE.Mesh(new THREE.CircleGeometry(8000, 24).rotateX(-Math.PI / 2).translate(0, -300, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 0.23, 0.13), fog: false })), reflected = new THREE.Scene(); reflected.add(sky, land);
-  const light = new THREE.PMREMGenerator(renderer), open = light.fromScene(reflected, 0.03, 1, 10000).texture; land.material.color.setRGB(0.5, 0.53, 0.58); const roofed = light.fromScene(reflected, 0.03, 1, 10000).texture; // in the hangar a pale floor lies below instead of the green land
+  // Image-based light: sky above and graduated ground bounce below replace a duplicate HemisphereLight.
+  const bounce = (inner: string, outer: string) => painted(128, 128, (g) => {
+    const grad = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+    grad.addColorStop(0, inner); grad.addColorStop(1, outer);
+    g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+  });
+  const landMat = new THREE.MeshBasicMaterial({ map: bounce('#53593a', '#70848a'), fog: false });
+  const land = new THREE.Mesh(new THREE.CircleGeometry(8000, 24).rotateX(-Math.PI / 2).translate(0, -300, 0), landMat), reflected = new THREE.Scene(); reflected.add(sky, land);
+  const light = new THREE.PMREMGenerator(renderer), open = light.fromScene(reflected, 0.03, 1, 10000).texture;
+  landMat.map = bounce('#989ca3', '#7f8ea0'); landMat.needsUpdate = true;
+  const roofed = light.fromScene(reflected, 0.03, 1, 10000).texture; // in the hangar a pale concrete floor bounces neutral light
 
   // The shadow box follows the aircraft along the light, so its shadow shows on the ground from any height.
   const sun = new THREE.DirectionalLight(SUNLIGHT, 5.2);
-  sun.castShadow = true; sun.shadow.mapSize.setScalar(small ? 512 : 1024); sun.shadow.radius = small ? 1.4 : 2.2; sun.shadow.normalBias = 0.01; sun.shadow.bias = -0.0006;
+  sun.castShadow = true; sun.shadow.mapSize.setScalar(small ? 512 : 1024); sun.shadow.radius = small ? 1.5 : 2.4; sun.shadow.normalBias = 0.015; sun.shadow.bias = -0.0004;
   Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 1 });
   const terrain = buildTerrain(files.ground, small, noise);
   scene.add(sky, skyline.group, terrain, roads.mesh, houses.group, sea, trees.group, grass.mesh, sun, sun.target);
@@ -162,7 +208,7 @@ export function buildWorld(renderer: THREE.WebGLRenderer, small: boolean, files:
   return {
     // Only near-field detail is legible in the small hangar monitor.
     monitor: [sky, terrain, roads.mesh, sea, grass.mesh, sun],
-    scene, sun, /** Daylight in the open, or through the cloth of the hangar. */ shine(indoors: boolean) { scene.environment = indoors ? roofed : open; scene.environmentIntensity = indoors ? 1.85 : 1.05; }, blocked: (p: THREE.Vector3) => trees.hits(p) || houses.hits(p),
+    scene, sun, /** Daylight in the open, or through the cloth of the hangar. */ shine(indoors: boolean) { scene.environment = indoors ? roofed : open; scene.environmentIntensity = indoors ? 1.85 : 1.12; }, blocked: (p: THREE.Vector3) => trees.hits(p) || houses.hits(p),
     /** `mist` from 0 to 1 closes the view at the edge of the map; `zoom` is above 1 for a long lens. */
     update(dt: number, eye: THREE.Vector3, craft: THREE.Vector3, wind?: THREE.Vector3, mist = 0, zoom = 1) {
       air.time.value += dt; air.wind.value.set(wind?.x ?? 0, wind?.z ?? 0);

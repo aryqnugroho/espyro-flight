@@ -6,44 +6,154 @@ import { CELL, FIELD, HALF, groundHeight, isWater, wooded } from './terrain';
 /** Nothing grows on the airfield and on the way in and out; the trees of the pit are placed one by one. */
 const open = (x: number, z: number) => Math.abs(x - FIELD.x) < 85 && z > FIELD.z - 210 && z < FIELD.z + 420;
 
-// ---- One picture for every plant, in four quarters: a clump of leaves, a palm leaf, a tuft of grass and bark ----
-const CLUMP = [0, 0.5], FROND = [0.5, 0.5], TUFT = [0, 0], BARK = [0.75, 0.25];
-const plants = () => painted(512, 512, (g) => {
-  const rnd = random(21), leaf = (x: number, y: number, l: number, w: number, turn: number, light: number) => { const v = Math.round(light * 255); g.fillStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.ellipse(x, y, l, w, turn, 0, 7); g.fill(); };
-  for (let i = 0; i < 330; i++) { const t = i / 330, a = rnd() * 6.283, r = 112 * Math.sqrt(rnd()) * (1 - 0.12 * t), y = Math.sin(a) * r; leaf(128 + Math.cos(a) * r, 128 + y, 8 + rnd() * 8, 4 + rnd() * 4, rnd() * 3.14, 0.42 + 0.34 * t + 0.16 * rnd() - 0.0007 * y); } // late leaves lie on top and catch the light
-  for (let i = 0; i < 60; i++) for (const s of [-1, 1]) { const t = i / 60, l = 52 * Math.sin(Math.PI * Math.min(1, 0.14 + t * 0.86)) ** 0.6; g.strokeStyle = `rgb(${[1, 1, 1].map(() => Math.round(150 + 80 * rnd())).join()})`; g.lineWidth = 3.2; g.beginPath(); g.moveTo(262 + t * 236, 128); g.lineTo(262 + t * 236 + 20, 128 + s * l); g.stroke(); }
-  g.fillStyle = '#bbb'; g.fillRect(258, 125, 244, 6);
-  for (let i = 0; i < 90; i++) { const x = 128 + (rnd() - 0.5) * 150, lean = (x - 128) * 0.5 + (rnd() - 0.5) * 60, h = 110 + rnd() * 130, v = Math.round(130 + 115 * rnd()); g.strokeStyle = `rgb(${v},${v},${v})`; g.lineWidth = 3 + rnd() * 3; g.beginPath(); g.moveTo(x, 512); g.quadraticCurveTo(x, 512 - h * 0.6, x + lean, 512 - h); g.stroke(); }
-  g.fillStyle = '#fff'; g.fillRect(256, 256, 256, 256);
-}, true);
+// ---- One picture for every plant, in four quarters: irregular leaf clump, palm frond, grass tuft and fissured bark ----
+const CLUMP = [0, 0.5], FROND = [0.5, 0.5], TUFT = [0, 0];
+const plants = (small = false) => {
+  const S = small ? 512 : 1024;
+  return painted(S, S, (g) => {
+    const rnd = random(21);
+    g.scale(S / 512, S / 512);
+    const ovate = (x: number, y: number, l: number, w: number, turn: number, light: number) => {
+      const v = Math.round(THREE.MathUtils.clamp(light, 0, 1) * 255);
+      g.save(); g.translate(x, y); g.rotate(turn);
+      g.fillStyle = `rgb(${v},${v},${v})`;
+      g.beginPath(); g.moveTo(-l, 0); g.quadraticCurveTo(0, -w * 1.15, l, 0); g.quadraticCurveTo(0, w * 1.15, -l, 0); g.fill();
+      g.restore();
+    };
+    // CLUMP (top-left): lush asymmetric twig sub-clusters with organic air gaps and inner-to-outer shading.
+    const lobes = [[128, 128, 64], [74, 108, 50], [182, 106, 52], [90, 168, 46], [166, 168, 48], [130, 72, 46]];
+    g.strokeStyle = 'rgb(104,104,104)'; g.lineWidth = 2.4; g.lineCap = 'round';
+    for (const [lx, ly] of lobes.slice(1)) { g.beginPath(); g.moveTo(128, 146); g.lineTo(lx, ly); g.stroke(); }
+    for (let i = 0; i < 480; i++) {
+      const t = i / 480, [cx, cy, rad] = lobes[Math.floor(rnd() * lobes.length)];
+      const a = rnd() * 6.283, r = rad * Math.sqrt(rnd()) * (1.06 - 0.14 * t);
+      const x = THREE.MathUtils.clamp(cx + Math.cos(a) * r, 10, 246), y = THREE.MathUtils.clamp(cy + Math.sin(a) * r, 10, 246);
+      const shade = 0.30 + 0.44 * t + 0.18 * rnd() - (y - 128) * 0.0014;
+      ovate(x, y, 8.5 + rnd() * 9.5, 4.1 + rnd() * 4.2, a + (rnd() - 0.5) * 1.2, shade);
+    }
+    // FROND (top-right): tapered curved palm leaflets along a central rachis.
+    for (let i = 0; i < 58; i++) for (const s of [-1, 1]) {
+      const t = i / 58, l = 58 * Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.88)) ** 0.58;
+      const v = Math.round(135 + 100 * rnd() - (s > 0 ? 18 : 0)), bx = 262 + t * 236;
+      g.strokeStyle = `rgb(${v},${v},${v})`; g.lineWidth = 3.1 * (1 - 0.28 * t); g.beginPath();
+      g.moveTo(bx, 128); g.quadraticCurveTo(bx + 12, 128 + s * l * 0.55, bx + 26, 128 + s * l); g.stroke();
+    }
+    g.fillStyle = '#c8c8c8'; g.fillRect(258, 125, 244, 6);
+    // TUFT (bottom-left): curved grass blades with dark root AO rising to bright sunlit tips.
+    for (let i = 0; i < 105; i++) {
+      const x = 128 + (rnd() - 0.5) * 168, lean = (x - 128) * 0.52 + (rnd() - 0.5) * 68, h = 95 + rnd() * 145;
+      const tip = Math.round(168 + 52 * rnd()), base = Math.round(72 + 42 * rnd());
+      const grad = g.createLinearGradient(x, 512, x + lean, 512 - h);
+      grad.addColorStop(0, `rgb(${base},${base},${base})`);
+      grad.addColorStop(0.55, `rgb(${Math.round((base + tip) * 0.52)},${Math.round((base + tip) * 0.52)},${Math.round((base + tip) * 0.52)})`);
+      grad.addColorStop(1, `rgb(${tip},${tip},${tip})`);
+      g.strokeStyle = grad; g.lineWidth = 2.4 + rnd() * 3.6; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(x, 512); g.quadraticCurveTo(x + lean * 0.22, 512 - h * 0.62, x + lean, 512 - h); g.stroke();
+    }
+    // BARK (bottom-right): vertical fissured tropical bark plates, crevices and horizontal lenticels.
+    g.fillStyle = 'rgb(138,138,138)'; g.fillRect(256, 256, 256, 256);
+    for (let i = 0; i < 95; i++) {
+      const x = 256 + rnd() * 256, w = 2.5 + rnd() * 10, v = Math.round(145 + 70 * rnd());
+      g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, 256, w, 256);
+    }
+    for (let i = 0; i < 160; i++) {
+      let x = 256 + rnd() * 256, y = 256 + rnd() * 256;
+      const len = 28 + rnd() * 140, v = Math.round(34 + 46 * rnd());
+      g.strokeStyle = `rgb(${v},${v},${v})`; g.lineWidth = 1.4 + rnd() * 3.2; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(x, y);
+      for (let s = 0; s < 5; s++) { x += (rnd() - 0.5) * 6; y += len / 5; g.lineTo(x, Math.min(512, y)); }
+      g.stroke();
+    }
+    for (let i = 0; i < 110; i++) {
+      const v = Math.round(68 + 60 * rnd());
+      g.fillStyle = `rgba(${v},${v},${v},0.45)`;
+      g.fillRect(256 + rnd() * 240, 256 + rnd() * 252, 6 + rnd() * 18, 1.5 + rnd() * 2);
+    }
+    // Subtle dark base shading near bottom of bark tile.
+    const rootAO = g.createLinearGradient(0, 440, 0, 512);
+    rootAO.addColorStop(0, 'rgba(0,0,0,0)'); rootAO.addColorStop(1, 'rgba(0,0,0,0.34)');
+    g.fillStyle = rootAO; g.fillRect(256, 440, 256, 72);
+  }, true);
+};
 
-let shared: { material: THREE.Material; shadow: THREE.Material } | undefined;
-/** The material of all plants: leaves cut out of the picture, light as on a round crown, swaying with the wind. */
-export function foliage() {
+let shared: { material: THREE.Material; shadow: THREE.Material; depth: THREE.MeshDepthMaterial } | undefined;
+/** The material of all plants: alpha-tested leaf cards, fissured bark bump, wind sway, dappled shadows and depth material. */
+export function foliage(small = false) {
   if (shared) return shared;
-  const map = plants();
+  const map = plants(small);
+  const windVertex = `
+    #ifdef USE_INSTANCING
+      vec2 stand = instanceMatrix[3].xz;
+      float swayH = smoothstep(1.2, 8.2, position.y);
+      float outR = length(position.xz);
+      float swing = sin(seconds * 1.55 + stand.x * 0.21 + stand.y * 0.13) + 0.45 * sin(seconds * 3.4 + stand.x * 0.4 + position.x * 0.7);
+      float flutter = sin(seconds * 4.8 + position.x * 1.9 + position.z * 1.7 + stand.y * 0.3) * 0.018 * min(1.0, outR / 3.0);
+      vec2 windDir = normalize(windXZ + vec2(0.0001, 0.00005));
+      vec2 push = (windXZ + windDir * 0.5) * (0.55 + 0.65 * swing) * 0.0008 + windDir * flutter;
+      vec2 localWind = push * mat2(instanceMatrix[0].xz, instanceMatrix[2].xz);
+      transformed.xz += localWind * swayH * position.y * 1.4;
+    #endif`;
   const material = patch(new THREE.MeshLambertMaterial({ map, vertexColors: true, alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide }), {
-    colour: 'diffuseColor.rgb /= max(sampledDiffuseColor.a, 0.1);', uniforms: { seconds: air.time, windXZ: air.wind }, vertexHead: 'uniform float seconds; uniform vec2 windXZ;', // the clear parts of the picture are black: take that share out again
-    vertex: `
-      #ifdef USE_INSTANCING
-        vec2 stand = instanceMatrix[3].xz; float swing = sin(seconds * 1.6 + stand.x * 0.21 + stand.y * 0.13) + 0.5 * sin(seconds * 3.7 + stand.x * 0.4 + position.x * 0.7);
-        vec2 localWind = windXZ * mat2(instanceMatrix[0].xz, instanceMatrix[2].xz);
-        transformed.xz += localWind * (0.6 + swing) * 0.00065 * position.y * position.y;
-      #endif`,
+    colour: `if (vMapUv.x < 0.5 || vMapUv.y > 0.5) diffuseColor.rgb /= max(sampledDiffuseColor.a, 0.1);`,
+    uniforms: { seconds: air.time, windXZ: air.wind },
+    vertexHead: 'uniform float seconds; uniform vec2 windXZ; varying vec3 vPlantN;',
+    vertex: `vPlantN = normalize(mat3(modelMatrix) * objectNormal);\n${windVertex}`,
+    head: 'varying vec3 vPlantN;',
   });
   const cut = material.onBeforeCompile;
-  material.onBeforeCompile = (s, r) => { cut(s, r); s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;').replace('#include <lights_fragment_end>', `
-    #include <lights_fragment_end>
-    #if NUM_DIR_LIGHTS > 0
-      float backlight = max(0., -dot(normal, directionalLights[0].direction));
-      if (vMapUv.y > .5) reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * (.085 * backlight);
-    #endif`); };
-  // The shadow on the ground: trunk and crown in one picture, stretched away from the sun.
+  material.onBeforeCompile = (s, r) => {
+    cut(s, r);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      if (vMapUv.x > 0.5 && vMapUv.y < 0.5) {
+        float b0 = texture2D(map, vMapUv).r;
+        float bx = texture2D(map, vMapUv + vec2(0.004, 0.0)).r;
+        float by = texture2D(map, vMapUv + vec2(0.0, 0.004)).r;
+        vec3 wN = normalize(vPlantN);
+        vec3 tX = normalize(cross(vec3(0.0, 1.0, 0.0), wN) + vec3(0.0001, 0.0, 0.0));
+        vec3 tY = normalize(cross(wN, tX));
+        normal = normalize(normal + mat3(viewMatrix) * ((tX * (b0 - bx) + tY * (b0 - by)) * 3.8));
+      }`)
+      .replace('#include <lights_fragment_end>', `
+      #include <lights_fragment_end>
+      #if NUM_DIR_LIGHTS > 0
+        float backlight = max(0., -dot(normal, directionalLights[0].direction));
+        if (vMapUv.y > .5) reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * (.11 * backlight);
+      #endif`);
+  };
+  material.customProgramCacheKey = () => 'foliage-bark-v2';
+
+  // Alpha-tested depth material for dappled real-time shadows when enabled on near trees.
+  const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: 0.45, side: THREE.DoubleSide });
+  depth.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { seconds: air.time, windXZ: air.wind });
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float seconds; uniform vec2 windXZ;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${windVertex}`);
+  };
+
+  // Dappled shadow on the ground: trunk, main branches and irregular leaf clusters with sunlit gaps.
   const blot = painted(128, 256, (g) => {
-    const rnd = random(4); g.fillStyle = '#000'; g.globalAlpha = 0.8; g.fillRect(61, 120, 6, 136); g.globalAlpha = 1; g.filter = 'blur(2px)';
-    for (let i = 0; i < 110; i++) { const a = rnd() * 6.283, r = Math.sqrt(rnd()); g.beginPath(); g.ellipse(64 + Math.cos(a) * r * 46, 78 + Math.sin(a) * r * 60, 9, 11, a, 0, 7); g.fill(); }
+    const rnd = random(4);
+    g.fillStyle = '#000'; g.globalAlpha = 0.78; g.fillRect(61, 130, 6, 126);
+    g.lineWidth = 4; g.strokeStyle = '#000';
+    for (const dx of [-18, -8, 10, 20]) { g.beginPath(); g.moveTo(64, 148); g.lineTo(64 + dx, 98 + rnd() * 24); g.stroke(); }
+    g.globalAlpha = 0.92; g.filter = 'blur(1.2px)';
+    const patches = [[64, 78, 34], [40, 64, 24], [88, 66, 25], [46, 102, 22], [82, 100, 22], [64, 48, 22]];
+    for (let i = 0; i < 95; i++) {
+      const [px, py, pr] = patches[Math.floor(rnd() * patches.length)];
+      const a = rnd() * 6.283, r = Math.sqrt(rnd()) * pr;
+      g.beginPath(); g.ellipse(px + Math.cos(a) * r, py + Math.sin(a) * r, 5 + rnd() * 7, 4 + rnd() * 8, a, 0, 7); g.fill();
+    }
+    // Punched dappled sunlight pinholes inside the canopy shadow.
+    g.globalCompositeOperation = 'destination-out'; g.globalAlpha = 0.72;
+    for (let i = 0; i < 28; i++) {
+      const a = rnd() * 6.283, r = Math.sqrt(rnd()) * 42;
+      g.beginPath(); g.arc(64 + Math.cos(a) * r, 76 + Math.sin(a) * r * 1.15, 2 + rnd() * 3.5, 0, 7); g.fill();
+    }
   });
-  return shared = { material, shadow: new THREE.MeshBasicMaterial({ map: blot, transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -90 }) };
+  return shared = { material, shadow: new THREE.MeshBasicMaterial({ map: blot, transparent: true, opacity: 0.44, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -90 }), depth };
 }
 
 type Shape = { p: number[]; n: number[]; uv: number[]; c: number[] };
@@ -52,37 +162,120 @@ const build = ({ p, n, uv, c }: Shape) => { const g = new THREE.BufferGeometry()
 function card(s: Shape, [u0, v0]: number[], mid: THREE.Vector3, u: THREE.Vector3, v: THREE.Vector3, normal: THREE.Vector3, colour: THREE.Color) {
   for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) { s.p.push(mid.x + a * u.x + b * v.x, mid.y + a * u.y + b * v.y, mid.z + a * u.z + b * v.z); s.n.push(normal.x, normal.y, normal.z); s.uv.push(u0 + (a + 1) * 0.248 + 0.002, v0 + (b + 1) * 0.248 + 0.002); s.c.push(colour.r, colour.g, colour.b); }
 }
-function solid(g: THREE.BufferGeometry, colour: string) {
-  const o = g.index ? g.toNonIndexed() : g, n = o.getAttribute('position').count, c = new THREE.Color(colour), k = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.toArray(k, i * 3);
-  o.setAttribute('color', new THREE.BufferAttribute(k, 3)); o.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2).map((_, i) => BARK[i % 2]), 2));
+/** Maps cylinder UVs into the BARK quadrant with subtle root AO darkening at the bottom. */
+function barked(g: THREE.BufferGeometry, colour: string, rootAO = false) {
+  const o = g.index ? g.toNonIndexed() : g, pos = o.getAttribute('position'), uv = o.getAttribute('uv'), n = pos.count;
+  const base = new THREE.Color(colour), k = new Float32Array(n * 3), buv = new Float32Array(n * 2);
+  let minY = Infinity, maxY = -Infinity;
+  for (let i = 0; i < n; i++) { const y = pos.getY(i); if (y < minY) minY = y; if (y > maxY) maxY = y; }
+  const span = Math.max(0.1, maxY - minY);
+  for (let i = 0; i < n; i++) {
+    const shade = rootAO ? 0.62 + 0.38 * Math.min(1, (pos.getY(i) - minY) / (span * 0.32)) : 1.0;
+    k[i * 3] = base.r * shade; k[i * 3 + 1] = base.g * shade; k[i * 3 + 2] = base.b * shade;
+    const u = uv ? uv.getX(i) : 0.5, v = uv ? uv.getY(i) : 0.5;
+    buv[i * 2] = 0.506 + ((u % 1 + 1) % 1) * 0.488;
+    buv[i * 2 + 1] = 0.006 + ((v % 1 + 1) % 1) * 0.488;
+  }
+  o.setAttribute('color', new THREE.BufferAttribute(k, 3));
+  o.setAttribute('uv', new THREE.BufferAttribute(buv, 2));
   return o;
 }
 
-/** A broad crown of leaf clumps around a dark core. 9.4 m high and 4.4 m from trunk to edge; `clumps` decides how close one can go. */
+/** Asymmetrical branching canopy of layered alpha-tested leaf cards around barked trunks and branches. */
 export function broadleaf(clumps: number) {
-  const s: Shape = { p: [], n: [], uv: [], c: [] }, rnd = random(5), out = new THREE.Vector3(), mid = new THREE.Vector3(), u = new THREE.Vector3(), v = new THREE.Vector3(), colour = new THREE.Color(), near = clumps > 20, size = near ? 1.5 : 2.5, tall = near ? 3 : 1.9;
-  for (let i = 0; i < clumps; i++) {
-    const y = 1 - ((i + 0.5) / clumps) * 1.5, r = Math.sqrt(1 - y * y), a = i * GOLD; out.set(Math.cos(a) * r, y, Math.sin(a) * r);
-    const spread = (4.2 - size * 0.55) * (1 + 0.13 * Math.sin(3 * a) + 0.08 * Math.cos(7 * a));
-    mid.set(out.x * spread, 6.3 + out.y * tall + 0.35 * Math.cos(5 * a), out.z * spread);
-    u.set(-out.z, rnd() * 0.5 - 0.25, out.x).normalize(); v.crossVectors(out, u).normalize(); const spin = rnd() * 6.283, w = u.clone(); u.multiplyScalar(Math.cos(spin)).addScaledVector(v, Math.sin(spin)); v.multiplyScalar(Math.cos(spin)).addScaledVector(w, -Math.sin(spin));
-    card(s, CLUMP, mid, u.multiplyScalar(size), v.multiplyScalar(size * 0.85), out.setY(out.y + 0.5).normalize(), colour.set(['#6d8a47', '#7d9a52', '#62803f'][i % 3]).multiplyScalar(0.67 + 0.42 * Math.max(0, y) + 0.1 * Math.sin(a * 5)));
+  const s: Shape = { p: [], n: [], uv: [], c: [] }, rnd = random(5), out = new THREE.Vector3(), mid = new THREE.Vector3(), u = new THREE.Vector3(), v = new THREE.Vector3(), colour = new THREE.Color();
+  const near = clumps > 20, parts: THREE.BufferGeometry[] = [];
+  if (near) {
+    // Near pit trees: flared tapered trunk, primary & secondary branches, NO solid sphere core.
+    const trunk = new THREE.CylinderGeometry(0.13, 0.31, 5.1, 8, 3, true);
+    const tp = trunk.getAttribute('position');
+    for (let i = 0; i < tp.count; i++) {
+      const y = tp.getY(i) + 2.55, t = y / 5.1;
+      const flare = y < 0.7 ? 1 + (0.7 - y) * 0.55 : 1;
+      tp.setX(i, tp.getX(i) * flare + Math.sin(t * 2.1) * 0.16);
+      tp.setZ(i, tp.getZ(i) * flare + Math.cos(t * 1.8) * 0.12);
+      tp.setY(i, y - 0.15);
+    }
+    trunk.computeVertexNormals();
+    parts.push(barked(trunk, '#6b5a45', true));
+
+    const branchDefs: [number, number, number, number, number, number][] = [
+      // [startY, yaw, tiltOut, len, rTop, rBot]
+      [3.3, 0.2, 0.88, 3.6, 0.04, 0.11],
+      [3.6, 1.55, 0.78, 3.3, 0.04, 0.10],
+      [3.9, 2.85, 0.92, 3.7, 0.04, 0.11],
+      [4.2, 4.15, 0.74, 3.2, 0.038, 0.095],
+      [4.4, 5.3, 0.86, 3.5, 0.04, 0.10],
+      [4.7, 0.9, 0.42, 2.8, 0.035, 0.09],
+    ];
+    const lobes: { center: THREE.Vector3; rad: number }[] = [{ center: new THREE.Vector3(0.15, 7.6, -0.1), rad: 2.3 }];
+    for (const [sy, yaw, tilt, len, rTop, rBot] of branchDefs) {
+      const dir = new THREE.Vector3(Math.sin(tilt) * Math.cos(yaw), Math.cos(tilt), Math.sin(tilt) * Math.sin(yaw)).normalize();
+      const b = new THREE.CylinderGeometry(rTop, rBot, len, 5, 1, true);
+      b.translate(0, len / 2, 0);
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+      b.applyQuaternion(q);
+      b.translate(0.08 * Math.cos(yaw), sy, 0.08 * Math.sin(yaw));
+      parts.push(barked(b, '#6b5a45', false));
+      const tip = dir.clone().multiplyScalar(len * 0.92).add(new THREE.Vector3(0, sy, 0));
+      lobes.push({ center: tip.clone().add(new THREE.Vector3(0, 0.65, 0)), rad: 1.95 + rnd() * 0.45 });
+    }
+    const total = Math.max(clumps, 58);
+    for (let i = 0; i < total; i++) {
+      const lobe = lobes[i % lobes.length];
+      const y = (rnd() * 1.65 - 0.55), r = Math.sqrt(Math.max(0.05, 1 - Math.min(1, y * y) * 0.55)), a = i * GOLD + (rnd() - 0.5) * 0.5;
+      const dist = lobe.rad * (0.35 + 0.72 * Math.sqrt(rnd()));
+      mid.set(lobe.center.x + Math.cos(a) * r * dist, lobe.center.y + y * lobe.rad * 0.58, lobe.center.z + Math.sin(a) * r * dist);
+      out.copy(mid).sub(new THREE.Vector3(0, 5.2, 0)).normalize();
+      u.set(-out.z, rnd() * 0.55 - 0.27, out.x).normalize();
+      v.crossVectors(out, u).normalize();
+      const spin = rnd() * 6.283, w = u.clone(), size = 1.44 + rnd() * 0.76;
+      u.multiplyScalar(Math.cos(spin)).addScaledVector(v, Math.sin(spin));
+      v.multiplyScalar(Math.cos(spin)).addScaledVector(w, -Math.sin(spin));
+      const isInner = dist < lobe.rad * 0.55;
+      const tone = isInner ? 0.48 + 0.16 * rnd() : 0.74 + 0.34 * Math.max(0, out.y) + 0.12 * rnd();
+      colour.set(['#5f7f3e', '#739448', '#81a052', '#567438'][i % 4]).multiplyScalar(tone);
+      card(s, CLUMP, mid, u.multiplyScalar(size), v.multiplyScalar(size * (0.8 + rnd() * 0.22)), out.setY(out.y + 0.45).normalize(), colour);
+    }
+    return mergeGeometries([build(s), ...parts]);
   }
-  const parts = [build(s), solid(new THREE.CylinderGeometry(near ? 0.12 : 0.2, near ? 0.24 : 0.42, 5.4, near ? 7 : 3, 1, true).translate(0, 2.4, 0), '#6b5a45'), solid(new THREE.OctahedronGeometry(2.7, near ? 1 : 0).scale(1, near ? 0.9 : 0.62, 1).translate(0, 6.2, 0), '#34472a')];
-  if (near) for (let i = 0; i < 4; i++) parts.push(solid(new THREE.CylinderGeometry(0.05, 0.1, 3.4, 5, 1, true).translate(0, 1.7, 0).rotateZ(0.75).rotateY(i * 1.6).translate(0, 3.6, 0), '#6b5a45'));
-  return mergeGeometries(parts);
+  // Mid/far world trees: asymmetrical multi-lobe cards + barked trunk (no chunky sphere core).
+  const farLobes: [number, number, number][] = [[0, 6.8, 0], [1.4, 5.8, 0.8], [-1.3, 6.0, -0.7]];
+  const total = Math.max(clumps, 14);
+  for (let i = 0; i < total; i++) {
+    const [lx, ly, lz] = farLobes[i % farLobes.length];
+    const y = 1 - ((i + 0.5) / total) * 1.45, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * GOLD;
+    out.set(Math.cos(a) * r, y, Math.sin(a) * r);
+    const spread = 2.0 + 0.85 * Math.sin(3 * a + i);
+    mid.set(lx + out.x * spread, ly + out.y * 1.65, lz + out.z * spread);
+    u.set(-out.z, rnd() * 0.5 - 0.25, out.x).normalize(); v.crossVectors(out, u).normalize();
+    const spin = rnd() * 6.283, w = u.clone(), size = 2.15 + rnd() * 0.7;
+    u.multiplyScalar(Math.cos(spin)).addScaledVector(v, Math.sin(spin)); v.multiplyScalar(Math.cos(spin)).addScaledVector(w, -Math.sin(spin));
+    card(s, CLUMP, mid, u.multiplyScalar(size), v.multiplyScalar(size * 0.88), out.setY(out.y + 0.55).normalize(), colour.set(['#648440', '#77974d', '#587639'][i % 3]).multiplyScalar(0.68 + 0.38 * Math.max(0, y) + 0.08 * Math.sin(a * 5)));
+  }
+  // Small dark crossed inner core cards instead of an opaque blob.
+  for (let i = 0; i < 2; i++) {
+    const ang = i * 1.57;
+    card(s, CLUMP, new THREE.Vector3(0, 5.9, 0), new THREE.Vector3(Math.cos(ang) * 2.1, 0, Math.sin(ang) * 2.1), new THREE.Vector3(0, 1.9, 0), new THREE.Vector3(0, 1, 0), colour.set('#384e2c'));
+  }
+  parts.push(barked(new THREE.CylinderGeometry(0.18, 0.38, 5.5, 4, 1, true).translate(0, 2.5, 0), '#6b5a45', true));
+  return mergeGeometries([build(s), ...parts]);
 }
 function palm() {
   const s: Shape = { p: [], n: [], uv: [], c: [] }, a = new THREE.Vector3(), b = new THREE.Vector3(), colour = new THREE.Color();
-  for (let i = 0; i < 10; i++) {
-    const turn = i * GOLD, up = i % 3 ? 0.25 : 0.75, c = Math.cos(turn), d = Math.sin(turn), at = (r: number, y: number, side: number) => new THREE.Vector3(c * r - d * side, y, d * r + c * side), line: [number, number][] = [[0, 8.2], [1.9, 8.2 + up * 1.5], [3.9, 8.2 + up * 1.2 - 1.7]];
-    colour.set(i % 2 ? '#7f9c4f' : '#6d8b45');
+  for (let i = 0; i < 11; i++) {
+    const turn = i * GOLD, up = i % 3 ? 0.25 : 0.75, c = Math.cos(turn), d = Math.sin(turn), at = (r: number, y: number, side: number) => new THREE.Vector3(c * r - d * side, y, d * r + c * side), line: [number, number][] = [[0, 8.2], [2.0, 8.2 + up * 1.6], [4.1, 8.2 + up * 1.2 - 1.85]];
+    colour.set(i % 2 ? '#7f9c4f' : '#6a8943');
     for (let k = 0; k < 2; k++) { // bent once: up from the crown, then hanging
-      const [r, y] = line[k], [r1, y1] = line[k + 1], w = 0.85, q = [at(r, y, -w), at(r1, y1, -w), at(r1, y1, w), at(r, y, w)], t = [[k / 2, 0], [(k + 1) / 2, 0], [(k + 1) / 2, 1], [k / 2, 1]], n = a.set(c * 0.35, 0.9, d * 0.35).normalize();
+      const [r, y] = line[k], [r1, y1] = line[k + 1], w = 0.88, q = [at(r, y, -w), at(r1, y1, -w), at(r1, y1, w), at(r, y, w)], t = [[k / 2, 0], [(k + 1) / 2, 0], [(k + 1) / 2, 1], [k / 2, 1]], n = a.set(c * 0.35, 0.9, d * 0.35).normalize();
       for (const j of [0, 1, 2, 0, 2, 3]) { b.copy(q[j]); s.p.push(b.x, b.y, b.z); s.n.push(n.x, n.y, n.z); s.uv.push(FROND[0] + 0.004 + t[j][0] * 0.49, FROND[1] + 0.13 + t[j][1] * 0.24); s.c.push(colour.r, colour.g, colour.b); }
     }
   }
-  return mergeGeometries([build(s), solid(new THREE.CylinderGeometry(0.15, 0.27, 8.6, 4, 1, true).translate(0, 4, 0), '#8f7d66')]);
+  const stem = new THREE.CylinderGeometry(0.14, 0.28, 8.6, 5, 3, true).translate(0, 4, 0);
+  const sp = stem.getAttribute('position');
+  for (let i = 0; i < sp.count; i++) sp.setX(i, sp.getX(i) + Math.sin(sp.getY(i) * 0.22) * 0.35);
+  stem.computeVertexNormals();
+  return mergeGeometries([build(s), barked(stem, '#8f7d66', true)]);
 }
 
 /** Shadows of trees that stand at x, y, z with a crown of radius `r` and a top at `high` above the ground. */
@@ -105,10 +298,10 @@ export function buildTrees(count: number) {
     const s = 0.6 + rnd() * 0.7, high = s * (0.85 + rnd() * 0.35), spin = rnd() * 6.283, tall = rnd() < 0.16, light = 0.8 + rnd() * 0.35;
     const lot = `${Math.floor(x / 1700)},${Math.floor(z / 1700)},${tall}`, cell = `${Math.round(x / CELL)},${Math.round(z / CELL)}`;
     if (!lots.has(lot)) lots.set(lot, []); if (!solidAt.has(cell)) solidAt.set(cell, []);
-    lots.get(lot)!.push({ palm: tall, matrix: new THREE.Matrix4().compose(at.set(x, h - 0.3, z), turn.setFromAxisAngle(up, spin), size.set(s, high, s)), shade: new THREE.Color(light * (0.9 + rnd() * 0.25), light, light * (0.8 + rnd() * 0.2)) });
+    lots.get(lot)!.push({ palm: tall, matrix: new THREE.Matrix4().compose(at.set(x, h - 0.3, z), turn.setFromAxisAngle(up, spin), size.set(s, high, s)), shade: new THREE.Color(light * (0.86 + rnd() * 0.30), light * (0.94 + rnd() * 0.14), light * (0.72 + rnd() * 0.28)) });
     solidAt.get(cell)!.push([x, z, (tall ? 2 : 3) * s, h + (tall ? 8.8 : 8.6) * high]); shadows.push({ x, y: h, z, r: (tall ? 2.6 : 3.8) * s, high: 8.6 * high }); placed++;
   }
-  const shapes = [broadleaf(11), palm()];
+  const shapes = [broadleaf(14), palm()];
   for (const lot of lots.values()) {
     const mesh = new THREE.InstancedMesh(shapes[Number(lot[0].palm)], material, lot.length);
     lot.forEach((t, i) => { mesh.setMatrixAt(i, t.matrix); mesh.setColorAt(i, t.shade); });
@@ -131,15 +324,28 @@ export function buildGrass(ground: THREE.Texture, count: number, reach: number, 
   const s: Shape = { p: [], n: [], uv: [], c: [] }, up = new THREE.Vector3(0, 1, 0), white = new THREE.Color(1, 1, 1);
   for (const a of [0, 1.9]) card(s, TUFT, new THREE.Vector3(0, 0.13, 0), new THREE.Vector3(Math.cos(a) * 0.42, 0, Math.sin(a) * 0.42), new THREE.Vector3(0, 0.15, 0), up, white);
   const base = foliage().material as THREE.MeshLambertMaterial, material = patch(new THREE.MeshLambertMaterial({ map: base.map, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide }), {
-    colour: 'diffuseColor.rgb = vSoil * (0.3 + 0.8 * diffuseColor.r / max(sampledDiffuseColor.a, 0.1));', head: 'varying vec3 vSoil;',
-    uniforms: { soil: { value: ground }, seconds: air.time, windXZ: air.wind }, vertexHead: 'uniform sampler2D soil; uniform float seconds; uniform vec2 windXZ; varying vec3 vSoil;',
+    colour: 'diffuseColor.rgb = vSoil * vTint * (0.34 + 0.78 * diffuseColor.r / max(sampledDiffuseColor.a, 0.1));', head: 'varying vec3 vSoil; varying vec3 vTint;',
+    uniforms: { soil: { value: ground }, seconds: air.time, windXZ: air.wind }, vertexHead: 'uniform sampler2D soil; uniform float seconds; uniform vec2 windXZ; varying vec3 vSoil; varying vec3 vTint;',
     vertex: `vec4 foot = instanceMatrix[3]; vSoil = texture2D(soil, vec2(foot.x, -foot.z) / ${(2 * HALF).toFixed(1)} + 0.5).rgb;
-      transformed *= 1.0 - smoothstep(0.55, 1.0, distance(foot.xz, cameraPosition.xz) / ${reach.toFixed(1)});
-      vec2 localWind = windXZ * mat2(instanceMatrix[0].xz, instanceMatrix[2].xz);
-      transformed.xz += localWind * (sin(seconds * 2.3 + foot.x * 0.6 + foot.z * 0.4) + 0.8) * 0.055 * position.y;`,
+      #ifdef USE_INSTANCING_COLOR
+        vTint = instanceColor;
+      #else
+        vTint = vec3(1.0);
+      #endif
+      transformed *= 1.0 - smoothstep(0.52, 1.0, distance(foot.xz, cameraPosition.xz) / ${reach.toFixed(1)});
+      vec2 windDir = normalize(windXZ + vec2(0.0001, 0.00005));
+      float gust = sin(seconds * 1.9 + dot(foot.xz, windDir) * 0.24) * 0.55 + sin(seconds * 3.1 + foot.x * 0.7 + foot.z * 0.45) * 0.45;
+      vec2 push = (windXZ + windDir * 0.45) * (0.55 + gust * 0.7);
+      vec2 localWind = push * mat2(instanceMatrix[0].xz, instanceMatrix[2].xz);
+      transformed.xz += localWind * 0.06 * max(0.0, position.y);`,
   });
   const cut = material.onBeforeCompile; material.onBeforeCompile = (sh, r) => { cut(sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'); };
-  const mesh = new THREE.InstancedMesh(build(s), material, count), rnd = random(9), spots = Array.from({ length: count }, () => ({ x: rnd() * 2 * reach, z: rnd() * 2 * reach, i: NaN, j: NaN, size: 0.6 + rnd() * 0.9, turn: rnd() * 6.283 })), o = new THREE.Object3D();
+  const mesh = new THREE.InstancedMesh(build(s), material, count), rnd = random(9), tint = new THREE.Color(), spots = Array.from({ length: count }, (_, k) => {
+    const sx = 0.72 + rnd() * 0.68, sy = 0.62 + rnd() * 0.88, warm = rnd();
+    tint.setRGB(0.86 + warm * 0.26, 0.90 + rnd() * 0.20, 0.72 + (1 - warm) * 0.28);
+    mesh.setColorAt(k, tint);
+    return { x: rnd() * 2 * reach, z: rnd() * 2 * reach, i: NaN, j: NaN, sx, sy, leanX: (rnd() - 0.5) * 0.22, leanZ: (rnd() - 0.5) * 0.22, turn: rnd() * 6.283 };
+  }), o = new THREE.Object3D();
   mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   return {
     mesh,
@@ -149,7 +355,9 @@ export function buildGrass(ground: THREE.Texture, count: number, reach: number, 
       spots.forEach((t, k) => {
         const i = Math.round((eye.x - t.x) / (2 * reach)), j = Math.round((eye.z - t.z) / (2 * reach)); if (i === t.i && j === t.j) return;
         t.i = i; t.j = j; moved = true; const x = t.x + i * 2 * reach, z = t.z + j * 2 * reach, y = groundHeight(x, z);
-        o.position.set(x, y - 0.03, z); o.rotation.y = t.turn; o.scale.setScalar(bare(x, z) || y < 0.3 || isWater(x, z) ? 0 : t.size); o.updateMatrix(); mesh.setMatrixAt(k, o.matrix);
+        o.position.set(x, y - 0.03, z); o.rotation.set(t.leanX, t.turn, t.leanZ);
+        if (bare(x, z) || y < 0.3 || isWater(x, z)) o.scale.set(0, 0, 0); else o.scale.set(t.sx, t.sy, t.sx);
+        o.updateMatrix(); mesh.setMatrixAt(k, o.matrix);
       });
       if (moved) mesh.instanceMatrix.needsUpdate = true;
     },

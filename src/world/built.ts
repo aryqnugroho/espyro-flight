@@ -63,21 +63,41 @@ export function buildHouses(table: Int16Array, limit: number) {
     if (vSkin.z < 0.5) {
       float room = floor(at.x / 3.1), pick = hash2(vec2(room, floor(at.y / 9.0) + 2.0)); vec2 q = vec2(fract(at.x / 3.1) * 3.1 - 1.55, at.y);
       float door = step(0.72, pick) * step(abs(q.x), 0.48) * step(q.y, 2.35), window = step(pick, 0.6) * step(abs(q.x), 0.62) * step(abs(q.y - 1.85), 0.55);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.11, 0.07), door * near); if (window * near > 0.0) {
+      // Recessed door jamb & lintel shadow.
+      float doorAO = step(0.72, pick) * step(abs(q.x), 0.58) * step(q.y, 2.48) * (1.0 - door);
+      diffuseColor.rgb *= 1.0 - 0.28 * doorAO * near;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.10, 0.06), door * near);
+      if (window * near > 0.0) {
         vec3 glass = vec3(0.05, 0.08, 0.10); if (open_ > 0.0) glass = mix(glass, roomAt(vec2(q.x + 1.55, at.y - 0.4), vec3(3.1, 2.6, 3.6), into, hash2(vec2(room, 7.0)), 0.5), open_);
         glass = mix(glass, min(skyAt(normalize(vec3(way.x, abs(way.y) + 0.02, way.z) - 2.0 * dot(way.xz, inward) * vec3(inward.x, 0.0, inward.y))), 1.2), 0.07 + 0.85 * pow(1.0 - into.z, 4.0));
-        float frame_ = max(step(abs(q.x), 0.03), max(step(0.55, abs(q.x)), step(0.48, abs(at.y - 1.85)))); diffuseColor.rgb = mix(diffuseColor.rgb, mix(glass, vec3(0.62, 0.58, 0.50), frame_ * open_), near);
+        float frame_ = max(step(abs(q.x), 0.03), max(step(0.55, abs(q.x)), step(0.48, abs(at.y - 1.85))));
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(glass, vec3(0.62, 0.58, 0.50), frame_ * open_), near);
+      } else {
+        // Subtle window sill & recessed frame AO.
+        float winAO = step(pick, 0.6) * step(abs(q.x), 0.72) * step(abs(q.y - 1.85), 0.65);
+        diffuseColor.rgb *= 1.0 - 0.26 * winAO * near;
       }
-      diffuseColor.rgb *= 1.0 - 0.32 * smoothstep(0.95, 0.3, at.y);
+      // Base wall grime and under-eave shadow band (residential wall top ~2.9m).
+      diffuseColor.rgb *= 1.0 - 0.34 * smoothstep(0.95, 0.25, at.y);
+      diffuseColor.rgb *= 1.0 - 0.22 * smoothstep(2.35, 2.95, at.y);
     } else if (vSkin.z < 1.5) {
-      float row = fract(at.y / 0.34), tile = fract(at.x / 0.26 + 0.5 * floor(at.y / 0.34)); diffuseColor.rgb *= 1.0 - fine * (0.3 * smoothstep(0.35, 0.0, row) + 0.12 * step(0.86, tile));
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.10, 0.08), 0.5 * smoothstep(0.55, 0.85, noise2(at * 0.55)));
+      float row = fract(at.y / 0.34), tile = fract(at.x / 0.26 + 0.5 * floor(at.y / 0.34));
+      diffuseColor.rgb *= 1.0 - fine * (0.34 * smoothstep(0.32, 0.0, row) + 0.14 * step(0.86, tile) - 0.08 * smoothstep(0.65, 1.0, row));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.10, 0.08), 0.52 * smoothstep(0.55, 0.85, noise2(at * 0.55)));
     } else if (vSkin.z < 2.5) {
-      diffuseColor.rgb *= 1.0 - 0.14 * fine * step(0.5, fract(at.x / 0.5)) - 0.1 * near * step(0.965, fract(at.x / 6.0)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.17, 0.09), 0.4 * smoothstep(0.62, 0.9, noise2(at * vec2(0.5, 0.12))));
+      float rib = sin(at.x * 12.566);
+      diffuseColor.rgb *= 1.0 + 0.11 * fine * rib - 0.12 * near * step(0.965, fract(at.x / 6.0));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.17, 0.09), 0.4 * smoothstep(0.62, 0.9, noise2(at * vec2(0.5, 0.12))));
+      // Morning sun sheen across corrugated metal roofs.
+      float sheen = pow(max(0.0, dot(reflect(way, vec3(0.0, 1.0, 0.0)), vec3(${SUN.toArray().map((v) => v.toFixed(4)).join()}))), 26.0);
+      diffuseColor.rgb += vec3(1.0, 0.92, 0.76) * 0.22 * sheen * (0.5 + 0.5 * rib * fine);
     } else {
       float bay = fract(at.x / 12.0) * 12.0; float number_ = hash2(vec2(floor(at.x / 12.0), 1.0)), gate = near * step(4.0, bay) * step(bay, 8.0) * step(at.y, 4.4) * step(0.45, number_);
       if (gate > 0.0) { vec3 inside = vec3(0.16, 0.24, 0.31); if (number_ > 0.62) inside = mix(vec3(0.09), roomAt(vec2(bay, at.y - 0.3), vec3(12.0, 6.0, 16.0), into, number_, 0.0) * 0.8, open_); diffuseColor.rgb = mix(diffuseColor.rgb, inside, gate); } // some doors stand open
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.10, 0.12), near * step(5.4, at.y) * step(at.y, 6.2)); diffuseColor.rgb *= 1.0 - 0.1 * fine * step(0.5, fract(at.x / 0.6));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.10, 0.12), near * step(5.4, at.y) * step(at.y, 6.2));
+      diffuseColor.rgb *= 1.0 + 0.06 * fine * sin(at.x * 10.47);
+      diffuseColor.rgb *= 1.0 - 0.28 * smoothstep(1.1, 0.2, at.y);
+      diffuseColor.rgb *= 1.0 - 0.2 * smoothstep(6.2, 7.05, at.y);
     }`,
   });
   for (const { p, c, skin } of lots.values()) {
