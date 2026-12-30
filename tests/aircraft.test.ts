@@ -41,10 +41,21 @@ describe('payload bay', () => {
   });
 });
 
-describe('baked model', () => {
-  const file = readFileSync('public/prigateir.glb'), length = file.readUInt32LE(12), gltf = JSON.parse(file.subarray(20, 20 + length).toString());
+/** Names, ranges and hinges of a baked file, read without a loader. */
+function model(path: string) {
+  const file = readFileSync(path), length = file.readUInt32LE(12), gltf = JSON.parse(file.subarray(20, 20 + length).toString());
   const node = (name: string) => gltf.nodes.find((n: { name: string }) => n.name === name);
   const range = (name: string) => gltf.accessors[gltf.meshes[node(name).mesh].primitives[0].attributes.POSITION] as { min: number[]; max: number[] };
+  /** How far a point of a part moves when the part turns by `angle` around its hinge. */
+  const moved = (name: string, point: THREE.Vector3, angle: number) => {
+    const [a, b] = node(name).extras.hinge.map((p: [number, number, number]) => new THREE.Vector3(...p)) as THREE.Vector3[];
+    return point.clone().sub(a).applyAxisAngle(b.clone().sub(a).normalize(), angle).add(a).sub(point);
+  };
+  return { node, range, moved, names: gltf.nodes.map((n: { name: string }) => n.name) as string[] };
+}
+
+describe('baked model', () => {
+  const { node, range } = model('public/prigateir.glb');
 
   it('has the size of the real airframe', () => {
     expect(range('wingL').max[2] - range('wingR').min[2]).toBeCloseTo(2020, -1);
@@ -56,5 +67,26 @@ describe('baked model', () => {
     const { min, max } = range(name), edge = name.startsWith('door') ? new THREE.Vector3((min[0] + max[0]) / 2, a.y, 0) : new THREE.Vector3(max[0], (a.y + b.y) / 2, (a.z + b.z) / 2);
     const turned = edge.clone().sub(a).applyAxisAngle(b.clone().sub(a).normalize(), angle).add(a);
     expect(Math.sign(turned.y - edge.y)).toBe(up); expect(Math.abs(turned.y - edge.y)).toBeGreaterThan(8);
+  });
+});
+
+describe('baked model of SADYA NADYANTARA', () => {
+  const { range, moved, names } = model('public/sadya.glb'), middle = (name: string, axis: number) => (range(name).min[axis] + range(name).max[axis]) / 2;
+
+  it('has the size of the STL of the team and its motor in front', () => {
+    expect(range('wingL').max[2] - range('wingR').min[2]).toBeCloseTo(2070, -1);
+    expect(range('tail').max[1]).toBeGreaterThan(250); expect(range('elevator').max[2]).toBeCloseTo(300, -1);
+    expect(range('body').min[0]).toBeLessThan(10); expect(range('fittings').min[0]).toBeLessThan(0);
+    expect(names).toEqual(expect.arrayContaining(['body', 'wingL', 'wingR', 'tail', 'bay', 'ailL', 'ailR', 'elevator', 'rudder', 'doorL', 'doorR', 'fittings', 'prop']));
+  });
+  // Positive lifts the trailing edge; a positive rudder takes the nose to the right, so its trailing edge goes right (-z).
+  for (const [name, angle] of [['ailL', 0.35], ['ailR', 0.35], ['elevator', 0.4]] as const) it(`lifts the trailing edge of ${name}`, () => {
+    expect(moved(name, new THREE.Vector3(range(name).max[0], middle(name, 1), middle(name, 2)), angle).y).toBeGreaterThan(8);
+  });
+  it('turns the rudder to the right', () => {
+    expect(moved('rudder', new THREE.Vector3(range('rudder').max[0], middle('rudder', 1), 0), 0.4).z).toBeLessThan(-8);
+  });
+  for (const [name, angle] of [['doorL', -1.75], ['doorR', 1.75]] as const) it(`opens ${name} downward`, () => {
+    expect(moved(name, new THREE.Vector3(middle(name, 0), middle(name, 1), 0), angle).y).toBeLessThan(-8);
   });
 });

@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:page": "node tests/game-page.mjs",
-    "bake": "node scripts/bake-aircraft.mjs"
+    "bake": "node scripts/bake-aircraft.mjs",
+    "bake:fw": "node scripts/bake-fixed-wing.mjs"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^6.0.1",
