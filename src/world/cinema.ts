@@ -7,7 +7,7 @@ const fragmentShader = `
 varying vec2 coord;
 uniform vec3 eye;
 uniform sampler2D picture, depths;
-uniform mat4 inverseVP, vp, previous;
+uniform mat4 inverseVP, previous;
 uniform vec2 px, centre;
 uniform float floorY, shutter;
 
@@ -16,20 +16,13 @@ vec3 worldAt(vec2 uv) {
   return p.xyz / p.w;
 }
 vec3 reflection(vec3 p, vec3 ray, vec3 base) {
-  vec3 dir = reflect(ray, vec3(0,1,0));
-  for(int i=1;i<=18;i++) {
-    float t = float(i);
-    vec3 samplePoint = p + dir * (0.03*t + 0.012*t*t);
-    vec4 q = vp * vec4(samplePoint,1.);
-    vec2 uv = q.xy / q.w * 0.5 + 0.5;
-    float edge = max(abs(uv.x-.5), abs(uv.y-.5));
-    if(q.w <= 0. || edge >= .5) break;
-    vec3 hit = worldAt(uv);
-    float gap = length(samplePoint-eye) - length(hit-eye);
-    if(gap > 0. && gap < .09+.025*t && hit.y > floorY+.04)
-      return mix(base, texture2D(picture,uv).rgb, (.06+.18*pow(1.-abs(ray.y),4.))*(1.-smoothstep(.38,.5,edge)));
-  }
-  return base;
+  // Broad reflection of the two shop lights on honed concrete. The mat
+  // and cloth are matte. No depth marching across thin shelf silhouettes.
+  vec2 local = p.xz - centre;
+  if (max(abs(local.x), abs(local.y)) < 1.51 || ray.y >= -.05) return base;
+  vec2 lamp = local + ray.xz * (2.46 / -ray.y);
+  vec2 d = max(abs(vec2(lamp.x - .2, abs(lamp.y) - 1.5)) - vec2(1.15,.07), 0.);
+  return base + vec3(.055,.062,.068) * exp(-dot(d,d)*1.35);
 }
 void main() {
   vec3 p = worldAt(coord);
@@ -45,11 +38,11 @@ void main() {
     vec3 light = texture2D(picture,coord+px*offset*1.6).rgb;
     glow += clamp(light-1.1,0.,4.);
     if(dist < 30.) {
-      vec3 delta = worldAt(coord+px*offset);
+      vec3 delta = worldAt(coord+px*offset) - p;
       ao += max(0.,dot(n,delta)/max(.001,length(delta))-.1)*(1.-smoothstep(.03,.46,length(delta)));
     }
   }
-  c *= 1.-.08*ao;
+  c *= 1.-min(.38,.075*ao);
   if(abs(p.y-floorY)<.024 && all(lessThan(abs(p.xz-centre),vec2(3.5))) && n.y>.92)
     c = reflection(p,ray,c);
   if(shutter>0. && dist>4.) {

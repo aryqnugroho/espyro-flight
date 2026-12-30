@@ -371,8 +371,10 @@ async function buildPit() {
 /** Joins the plain parts into one multi-material PBR mesh with world-scale box UVs, weathering, AO, and still ground shadow. */
 function join(parts: THREE.Object3D) {
   const shapes: THREE.BufferGeometry[] = [], out = new THREE.Group(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), fn = new THREE.Vector3();
+  let workshopShade: THREE.Texture | undefined;
   parts.updateMatrixWorld(true);
   parts.traverse((m) => {
+    if (m.userData.workshopShade) workshopShade = m.userData.workshopShade;
     if (!(m instanceof THREE.Mesh)) return;
     const material = m.material as THREE.MeshStandardMaterial;
     if (material.map) { const sign = m.clone(); m.matrixWorld.decompose(sign.position, sign.quaternion, sign.scale); out.add(sign); return; }
@@ -409,6 +411,7 @@ function join(parts: THREE.Object3D) {
   const solidMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1.0, metalness: 1.0, side: THREE.DoubleSide });
   solidMat.customProgramCacheKey = () => 'airfield-pbr-v1';
   solidMat.onBeforeCompile = (sh) => {
+    sh.uniforms.workshopShade = { value: workshopShade };
     sh.uniforms.groundY = { value: Y };
     sh.uniforms.hangarAt = { value: new THREE.Vector3(HANGAR.x, HANGAR.z, HANGAR.deep * 0.5) };
     sh.uniforms.hangarHalfW = { value: HANGAR.wide * 0.5 };
@@ -417,7 +420,7 @@ function join(parts: THREE.Object3D) {
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvWorldP = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvNormW = normalize(mat3(modelMatrix) * objectNormal);\nvTexM = uv;\nvMat = matInfo;`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-uniform float groundY; uniform vec3 hangarAt; uniform float hangarHalfW;
+uniform sampler2D workshopShade; uniform float groundY; uniform vec3 hangarAt; uniform float hangarHalfW;
 varying vec3 vWorldP; varying vec3 vNormW; varying vec2 vTexM; varying vec4 vMat;
 float afHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
 float afNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(afHash(i), afHash(i + vec2(1, 0)), f.x), mix(afHash(i + vec2(0, 1)), afHash(i + 1.0), f.x), f.y); }`)
@@ -457,7 +460,7 @@ if (afIsLamp < 0.5) {
     // Concrete slab & foundation.
     float speck = afNoise(vTexM * 26.0) - 0.5;
     float joint = max(smoothstep(0.975, 0.996, fract(vTexM.x / 1.75)), smoothstep(0.975, 0.996, fract(vTexM.y / 1.75)));
-    float centerOil = smoothstep(2.6, 0.4, length(vWorldP.xz - hangarAt.xy)) * 0.16;
+    float centerOil = (1.0 - smoothstep(0.4, 2.6, length(vWorldP.xz - hangarAt.xy))) * 0.16;
     diffuseColor.rgb *= (0.88 + 0.22 * n1 + 0.09 * speck * distFade) * (1.0 - joint * 0.22 * distFade) * (1.0 - centerOil);
     afRoughD += (n1 - 0.5) * 0.12 - centerOil * 0.45;
     afBumpU = (afNoise(vTexM * 18.0 + vec2(0.05, 0.0)) - afNoise(vTexM * 18.0)) * 0.8 * distFade;
@@ -465,9 +468,16 @@ if (afIsLamp < 0.5) {
   } else if (afKind > 4.5 && afKind < 5.5) {
     // Workbench timber grain.
     float grain = afNoise(vec2(vTexM.x * 26.0, vTexM.y * 3.5));
-    diffuseColor.rgb *= 0.84 + 0.28 * grain;
+    float growth = afNoise(vec2(vTexM.x * 88. + grain * 2., vTexM.y * 4.));
+    diffuseColor.rgb *= vec3(1.14, .95, .78) * (.68 + .38 * grain + .31 * growth);
     afRoughD += (grain - 0.5) * 0.18;
     afBumpU = (grain - 0.5) * 0.12 * distFade;
+  } else if (afKind > 6.5) {
+    // Powder-coated drawer fronts, with a recessed pull shadow.
+    vec2 p = vWorldP.xz - hangarAt.xy;
+    float dz = abs(mod(p.y + .875, 1.75) - .875);
+    float dy = min(abs(hAbove - .33), min(abs(hAbove - .57), abs(hAbove - .80)));
+    diffuseColor.rgb *= (.85 + .21*n2) * (1.0 - .48 * (1.0 - smoothstep(.0,.043,dy)) * (1.0 - smoothstep(.19,.26,dz)));
   } else if (afKind > 5.5) {
     // Perforated workshop pegboard hole grid.
     vec2 cell = fract(vTexM * 26.0) - 0.5;
@@ -478,14 +488,26 @@ if (afIsLamp < 0.5) {
     diffuseColor.rgb *= 0.96 + 0.08 * n1;
   }
   // Surface weathering: ground splash grime along lower walls, bases and hangar corners.
-  float grime = smoothstep(0.62, 0.0, hAbove) * (0.42 + 0.58 * n1);
+  float grime = (1.0 - smoothstep(0.0, 0.62, hAbove)) * (0.42 + 0.58 * n1);
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.58, 0.53, 0.46), grime * 0.52);
   vec2 inH = abs(vWorldP.xz - hangarAt.xy);
   if (inH.x < hangarAt.z + 0.35 && inH.y < hangarHalfW + 0.35 && hAbove < 3.85) {
+    vec2 local = vWorldP.xz - hangarAt.xy;
+    vec2 atlas = vec2(-1.);
+    if (afKind == 6.0) atlas = vec2(512. + local.y * 260., 8. + (2.32 - hAbove) * 220.);
+    if (afKind == 5.0 && vNormW.y > .9) atlas = vec2(512. + local.y * 190., 266. + (local.x - 2.67) * 145.);
+    float level = round((hAbove - .42) / .6);
+    if (afKind == 2.0 && local.y > 2.93 && local.x > .04 && local.x < 1.96 && vNormW.y > .9 && abs(hAbove - .42 - level * .6) < .002)
+      atlas = vec2((local.x - .05) * 500., 388. + level * 42. + (local.y - 2.94) * 76.);
+    if (atlas.x >= 0.) diffuseColor.rgb *= texture2D(workshopShade, vec2(atlas.x / 1024., 1. - atlas.y / 512.)).r;
+    // Skylight falls off towards the rear. Shelves shade the bins below them.
+    diffuseColor.rgb *= 1.0 - .20 * smoothstep(-1.,3.5,local.x);
+    if (local.y > 2.9 && local.x > .04 && local.x < 1.96 && hAbove < 1.6)
+      diffuseColor.rgb *= .86 - .34 * smoothstep(.03,.55,mod(hAbove-.42,.6));
     float wallDist = min(hangarAt.z - inH.x, hangarHalfW - inH.y);
     float edgeAO = 1.0 - smoothstep(0.0, 0.55, max(0.0, wallDist));
     float floorAO = 1.0 - smoothstep(0.05, 0.65, hAbove);
-    float roofAO = smoothstep(2.15, 2.75, hAbove) * smoothstep(0.5, 0.0, max(0.0, hangarHalfW - inH.y));
+    float roofAO = smoothstep(2.15, 2.75, hAbove) * (1.0 - smoothstep(0.0, 0.5, hangarHalfW - inH.y));
     float depthFade = smoothstep(-hangarAt.z * 0.8, hangarAt.z, vWorldP.x - hangarAt.x);
     diffuseColor.rgb *= 1.0 - clamp(edgeAO * floorAO * 0.32 + roofAO * 0.24 + depthFade * edgeAO * 0.16, 0.0, 0.48);
   }
@@ -504,6 +526,7 @@ if (afIsLamp < 0.5 && (abs(afBumpU) + abs(afBumpV)) > 0.001) {
   };
   const solid = new THREE.Mesh(whole, solidMat); solid.receiveShadow = true;
   const s = SUN, y = Y + 0.025, flat = new THREE.Mesh(whole, stillShadow(0.32));
+  flat.material.forceSinglePass = true;
   flat.matrixAutoUpdate = false; flat.frustumCulled = false; flat.renderOrder = 2; flat.matrix.set(1, -s.x / s.y, 0, (y * s.x) / s.y, 0, 0, 0, y, 0, -s.z / s.y, 1, (y * s.z) / s.y, 0, 0, 0, 1);
   return { group: out.add(solid, flat), solid };
 }
@@ -597,7 +620,11 @@ function buildContactAO() {
   add(hx + 1.0, fl, hz + hw / 2 - 0.32, 2.0, 0.72); // left shelf
   add(hx + 1.9, fl, hz - 2.1, 0.62, 0.62); // stool
   add(hx - 2.6, fl, hz - hw / 2 + 0.18, 0.44, 0.44); // extinguisher
-  for (const s of [-1, 1]) add(hx, Y + 0.095, hz + s * 0.3, 0.85, 0.22); // stand feet
+  add(hx, Y + .096, hz, 1.65, 1.4);
+  for (const s of [-1, 1]) {
+    add(hx, Y + .096, hz + s * .3, 1.0, .34);
+    for (const x of [-.34, .34]) add(hx + x, Y + .096, hz + s * .3, .25, .22);
+  } // stand feet
 
   // Pit tent canopy, corner poles, tables and banner posts.
   const { x: tx, z: tz, wide: tw, long: tl } = TENT;

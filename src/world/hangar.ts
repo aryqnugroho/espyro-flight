@@ -1,9 +1,25 @@
 import * as THREE from 'three';
+import { painted } from './shading';
 import { FIELD } from './terrain';
 
 const Y = FIELD.height, FLOOR = 0.08;
 /** The hangar stands beside the tent of the pit and opens toward the strip. Metres; `deep` runs along x. */
 export const HANGAR = { x: 34.5, z: -1.5, deep: 7, wide: 7, eaves: 2.7, high: 3.7 };
+// Conservative doorway bounds include the entire gable. Test the actual
+// off-centre frustum so orbiting towards the opening restores scenery in time.
+const doorX = HANGAR.x - HANGAR.deep / 2;
+const opening = new THREE.Box3(
+  new THREE.Vector3(doorX - .1, Y, HANGAR.z - HANGAR.wide / 2),
+  new THREE.Vector3(doorX + .1, Y + HANGAR.high, HANGAR.z + HANGAR.wide / 2),
+);
+const frustum = new THREE.Frustum(), projection = new THREE.Matrix4();
+export function enclosedView(camera: THREE.PerspectiveCamera) {
+  if (camera.position.x < doorX + camera.near || !inHangar(camera.position)) return false;
+  camera.updateMatrixWorld();
+  frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  return !frustum.intersectsBox(opening);
+}
+
 /** Centre of gravity of the aircraft on its stand, nose to the opening. */
 export const STAND = new THREE.Vector3(HANGAR.x, Y + FLOOR + 1.25, HANGAR.z);
 export const HANGAR_FLOOR = Y + FLOOR;
@@ -35,9 +51,9 @@ export function buildHangar(sign: THREE.Mesh) {
   const gable = () => new THREE.ShapeGeometry(new THREE.Shape([[-w / 2, 0], [w / 2, 0], [0, rise]].map(([a, b]) => new THREE.Vector2(a, b)))).rotateY(Math.PI / 2);
 
   // Concrete foundation slab with slightly stepped perimeter curb extending into the ground so nothing floats.
-  box(d + 0.44, FLOOR + 0.14, w + 0.44, CONCRETE_EDGE, 0, (FLOOR - 0.14) / 2, 0);
+  box(d + 0.44, FLOOR + 0.125, w + 0.44, CONCRETE_EDGE, 0, (FLOOR - 0.155) / 2, 0);
   box(d, FLOOR, w, CONCRETE, 0, FLOOR / 2, 0);
-  box(3, 0.01, 3, NAVY, 0, FLOOR + 0.005, 0);
+  box(3, 0.008, 3, NAVY, 0, FLOOR + 0.004, 0);
   box(0.28, 0.045, w + 0.44, CONCRETE_EDGE, x0 - 0.34, 0.02, 0);
 
   // Shell: navy corrugated base band below, light ribbed sheet above, with recessed clerestory vent frames.
@@ -98,6 +114,15 @@ export function buildHangar(sign: THREE.Mesh) {
     box(2.4, 0.04, 0.15, LAMP, 0.2, eaves - 0.12, z);
   }
 
+  const paper = paint('#ded9c8', .88), enamel = paint('#143964', .44, .23, 7);
+  // Louver blades and the deep return at the bottom of each vent.
+  for (const side of [-1, 1]) for (const cx of [-1.15, 1.15]) {
+    for (let i = 0; i < 4; i++) {
+      box(1.52, .018, .085, STEEL, cx, 2.14 + i * .08, side * (w / 2 - .05)).rotation.x = side * .42;
+    }
+    for (const x of [-.78, .78]) box(.035, .38, .085, STEEL_DARK, cx + x, 2.26, side * (w / 2 - .04));
+  }
+
   // ---- Workbench & cabinetry along back wall ----
   const bx = x1 - 0.45;
   box(0.76, 0.07, 5.1, WOOD, bx, 0.985, 0); // butcher-block slab
@@ -107,7 +132,10 @@ export function buildHangar(sign: THREE.Mesh) {
     box(0.62, 0.80, 1.44, NAVY, bx + 0.02, 0.56, z);
     // Recessed drawer fronts with chrome bar U-handles.
     for (const y of [0.33, 0.57, 0.80]) {
-      box(0.025, 0.18, 1.28, paint('#123d68', 0.55, 0.18, 0), bx - 0.295, y, z);
+      box(0.025, 0.18, 1.28, enamel, bx - 0.295, y, z);
+      box(.014, .06, .17, STEEL_DARK, bx - .313, y, z - .47);
+      box(.006, .037, .145, paper, bx - .323, y, z - .47);
+      box(.008, .024, .026, YELLOW, bx - .324, y, z - .52);
       box(0.02, 0.02, 0.46, CHROME, bx - 0.335, y, z);
       for (const hz of [-0.21, 0.21]) box(0.035, 0.018, 0.018, CHROME, bx - 0.315, y, z + hz);
     }
@@ -137,6 +165,7 @@ export function buildHangar(sign: THREE.Mesh) {
   // 3 screwdrivers / hex drivers (ribbed handle, ferrule collar, steel shaft).
   for (const [sz, len, mat] of [[-0.84, 0.26, YELLOW], [-0.65, 0.22, NAVY], [-0.47, 0.19, RED]] as const) {
     cyl(0.022, 0.020, 0.12, 8, mat, tx, 2.06, sz);
+    for (const y of [2.025, 2.085]) cyl(.023, .023, .009, 8, RUBBER, tx, y, sz);
     cyl(0.014, 0.018, 0.022, 8, STEEL_DARK, tx, 1.99, sz); // ferrule
     cyl(0.006, 0.006, len, 6, CHROME, tx, 1.98 - len / 2, sz); // shaft
     box(0.014, 0.018, 0.006, STEEL_DARK, tx, 1.98 - len, sz); // tip
@@ -179,6 +208,10 @@ export function buildHangar(sign: THREE.Mesh) {
   for (const lz of [-2.08, -1.76]) box(0.03, 0.075, 0.045, DARK, bx - 0.195, 1.17, lz);
   box(0.04, 0.04, 0.24, DARK, bx, 1.28, -1.92);
 
+  for (const z of [-2.02, -1.82]) box(.04, .05, .028, RUBBER, bx, 1.265, z);
+  box(.008, .062, .175, paper, bx - .194, 1.09, -1.92);
+  for (let i = 0; i < 7; i++) box(.006, .038, .005 + i % 2 * .008, DARK, bx - .2, 1.09, -1.98 + i * .02);
+
   // Smart LiPo battery charger with backlit display, heatsink fins, leads & battery pack.
   box(0.24, 0.095, 0.28, DARK, bx + 0.04, 1.068, -0.92);
   const disp = box(0.015, 0.055, 0.14, SCREEN_GLOW, bx - 0.08, 1.08, -0.92); disp.rotation.z = -0.35;
@@ -194,6 +227,10 @@ export function buildHangar(sign: THREE.Mesh) {
   const scrFace = box(0.006, 0.20, 0.34, paint('#0f3154', 0.22, 0.1, 0), bx + 0.098, 1.15, 0.10); scrFace.rotation.z = -0.2;
   const scrBar = box(0.008, 0.018, 0.26, SCREEN_GLOW, bx + 0.092, 1.21, 0.10); scrBar.rotation.z = -0.2;
 
+  for (let i = 0; i < 4; i++) {
+    box(.028, .004, .28, STEEL_DARK, bx - .11 + .036 * i, 1.047, .1);
+    box(.005, .007, .07 + i * .022, i === 2 ? YELLOW : STEEL, bx + .07 + i * .006, 1.09 + i * .028, .025).rotation.z = -.2;
+  }
   // RC Radio Transmitter with twin gimbals, sticks, carry handle & antenna.
   box(0.20, 0.055, 0.24, DARK, bx - 0.06, 1.048, 0.92);
   for (const gz of [0.85, 0.99]) {
@@ -216,16 +253,26 @@ export function buildHangar(sign: THREE.Mesh) {
   }
   for (const [x, y] of [[0.4, 0.4], [0.85, 0.4], [1.4, 1], [0.45, 1], [1.1, 1.6]]) {
     box(0.36, 0.26, 0.3, paint('#f4f6f8', 0.72, 0.0, 0), x, y + 0.15, w / 2 - 0.32);
-    box(0.37, 0.06, 0.31, YELLOW, x, y + 0.16, w / 2 - 0.32);
+    box(.38, .035, .33, paper, x, y + .268, w / 2 - .32);
+    box(.37, .045, .31, YELLOW, x, y + .16, w / 2 - .32);
+    box(.13, .041, .008, DARK, x, y + .215, w / 2 - .473);
+    for (const side of [-1, 1]) box(.025, .072, .014, STEEL_DARK, x + side * .132, y + .24, w / 2 - .489);
   }
   box(0.5, 0.3, 0.34, NAVY, 1.55, 0.57, w / 2 - 0.32);
   box(0.42, 0.24, 0.3, DARK, 1.6, 1.74, w / 2 - 0.32);
   add(new THREE.TorusGeometry(0.16, 0.026, 8, 18).rotateX(Math.PI / 2), YELLOW, 0.55, 1.66, w / 2 - 0.32); // coiled bungee launch cord
 
+  for (const [x, y, span] of [[1.55, .57, .5], [1.6, 1.74, .42]]) {
+    box(span + .015, .02, .355, STEEL_DARK, x, y + .065, w / 2 - .32);
+    box(.15, .038, .022, RUBBER, x, y, w / 2 - .50);
+    for (const side of [-1, 1]) box(.032, .078, .022, CHROME, x + side * span * .35, y + .062, w / 2 - .50);
+  }
+
   // ---- Realistic fire extinguisher (right wall) ----
   const ex = -2.6, ez = -w / 2 + 0.18;
   cyl(0.082, 0.082, 0.46, 14, RED, ex, 0.72, ez);
   add(new THREE.SphereGeometry(0.082, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), RED, ex, 0.95, ez); // shoulder dome
+  cyl(.084, .084, .13, 14, paper, ex, .745, ez);
   for (const by of [0.62, 0.86]) box(0.19, 0.03, 0.18, STEEL_DARK, ex, by, ez - 0.01); // mounting straps
   cyl(0.024, 0.028, 0.08, 10, BRASS, ex, 1.05, ez); // brass valve
   const lever = box(0.024, 0.018, 0.12, DARK, ex, 1.10, ez + 0.04); lever.rotation.x = -0.22;
@@ -247,8 +294,8 @@ export function buildHangar(sign: THREE.Mesh) {
   }
 
   // ---- Orange target sheet & upgraded aircraft maintenance stand ----
-  box(1.5, 0.01, 1.5, paint('#f0701a', 0.85, 0, 3), 0, FLOOR + 0.012, 0);
-  add(new THREE.RingGeometry(0.42, 0.52, 40).rotateX(-Math.PI / 2), LAMP, 0, FLOOR + 0.022, 0);
+  box(1.5, 0.006, 1.5, paint('#f0701a', 0.85, 0, 3), 0, FLOOR + 0.011, 0);
+  add(new THREE.RingGeometry(0.42, 0.52, 40).rotateX(-Math.PI / 2), LAMP, 0, FLOOR + 0.015, 0);
   const top = 1.25 + 0.027;
   for (const s of [-1, 1]) {
     box(0.038, top - 0.03, 0.038, STEEL, 0, FLOOR + (top - 0.03) / 2, s * 0.3);
@@ -261,6 +308,41 @@ export function buildHangar(sign: THREE.Mesh) {
     for (const fx of [-0.34, 0.34]) box(0.11, 0.018, 0.09, RUBBER, fx, FLOOR + 0.009, s * 0.3);
   }
   box(0.03, 0.03, 0.6, STEEL_DARK, 0, FLOOR + 0.28, 0); // central cross-tie
+  g.userData.workshopShade = workshopShade(g);
   g.position.set(HANGAR.x, Y, HANGAR.z);
   return g;
+}
+
+/** Project static tools onto the pegboard, worktop and three shelves once.
+ * The five strips share a single sampler in the airfield material. */
+function workshopShade(room: THREE.Group) {
+  return painted(1024, 512, g => {
+    const mask = document.createElement('canvas');
+    mask.width = 1024; mask.height = 512;
+    const ctx = mask.getContext('2d')!, v = new THREE.Vector3();
+    for (const mesh of room.children) {
+      if (!(mesh instanceof THREE.Mesh)) continue;
+      const { x, y, z } = mesh.position;
+      const peg = x > 3.33 && x < 3.41 && y > 1.25 && y < 2.3 && Math.abs(z) < 1.82;
+      const bench = x > 2.68 && x < 3.4 && y > 1.02 && y < 1.34 && Math.abs(z) < 2.55;
+      const shelf = z > 2.85 && x > .12 && x < 1.87 && y > .43 && y < 1.93;
+      if (!peg && !bench && !shelf) continue;
+      mesh.updateMatrix();
+      const geo = mesh.geometry, pos = geo.attributes.position, index = geo.index;
+      // Fill separately: front and back faces of closed meshes have opposite
+      // winding and would cancel out if filled together as a single path.
+      for (let i = 0; i < (index?.count ?? pos.count); i++) {
+        v.fromBufferAttribute(pos, index ? index.getX(i) : i).applyMatrix4(mesh.matrix);
+        const u = peg ? 512 + v.z * 260 : bench ? 512 + v.z * 190 : (v.x - .05) * 500;
+        const t = peg ? 8 + (2.32 - v.y) * 220 : bench ? 266 + (v.x - 2.67) * 145 :
+          388 + Math.round((y - .55) / .6) * 42 + (v.z - 2.94) * 76;
+        if (i % 3 === 0) { ctx.beginPath(); ctx.moveTo(u, t); }
+        else ctx.lineTo(u, t);
+        if (i % 3 === 2) ctx.fill();
+      }
+    }
+    g.fillStyle = 'white'; g.fillRect(0, 0, 1024, 512);
+    g.filter = 'blur(6px)'; g.globalAlpha = .55; g.drawImage(mask, 2, 4);
+    g.filter = 'blur(1.5px)'; g.globalAlpha = .52; g.drawImage(mask, 1, 2);
+  }, true);
 }

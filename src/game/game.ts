@@ -14,7 +14,7 @@ import { Sortie } from '../missions/sortie';
 import { bareAtTargets } from '../missions/targets';
 import { Glide, Race, Search, Survey } from '../missions/trials';
 import { Quality } from '../quality';
-import { STAND } from '../world/hangar';
+import { enclosedView, STAND } from '../world/hangar';
 import { ON_RAIL, bareAtField, blockedAtField, buildAirfield, whiteLamps } from '../world/airfield';
 import { FIELD, groundHeight, isWater, setGround } from '../world/terrain';
 import { Rays } from '../world/rays';
@@ -613,8 +613,11 @@ export async function startGame() {
       return;
     }
     renderer.info.reset();
+    // Only the main view can be enclosed. The gimbal may still see the strip.
+    world.exterior.visible = !hangar.on || !enclosedView(camera);
     if (hdr && settings.cinema) (cinema ??= new Cinema()).draw(renderer, scene, camera, settings.blur && playing && !still.matches);
     else renderer.render(scene, camera);
+    world.exterior.visible = true;
     if (!small && quality.scale === 1) rays.draw(renderer, camera); // the first thing to go when frames take too long
     if (hangar.on && !$('hangar').classList.contains('clean')) { hangar.label(camera, canvas.clientWidth, canvas.clientHeight); hangar.inset(renderer, scene); }
     if (playing && airborne > 1 && quality.feed(ms)) resize();

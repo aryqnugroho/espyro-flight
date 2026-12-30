@@ -4,7 +4,7 @@ import { buildBushes, buildGrass, buildTrees, foliage } from './plants';
 import { SKY, SUNLIGHT } from './atmosphere';
 import { SUN, air, painted, patch, random } from './shading';
 import { CELL, CELLS, HALF, coverMap, gridAt, gridHeight, groundHeight } from './terrain';
-import { buildTraffic } from './traffic';
+import { buildTraffic, buildTrain } from './traffic';
 
 const CHUNK = 40; // cells
 
@@ -227,7 +227,7 @@ function buildSky(noise: THREE.Texture) {
 export function buildWorld(renderer: THREE.WebGLRenderer, small: boolean, files: MapFiles, bare: (x: number, z: number) => boolean) {
   foliage(small);
   const noise = noisePicture(small ? 256 : 512, 8, 5), scene = new THREE.Scene(), sky = buildSky(noise), sea = buildSea(), houses = buildHouses(files.buildings, small ? 2500 : 9000), skyline = buildSkyline(files.features.skyline), roads = buildRoads(files.features.roads);
-  const traffic = buildTraffic(files.features.roads);
+  const traffic = buildTraffic(files.features.roads), train = buildTrain(files.features.roads);
   const foot = new THREE.Vector3();
   const trees = buildTrees(small ? 1300 : 4600, houses.gardens, (x, z) =>
     roads.paved(x, z, 3.8) || houses.hits(foot.set(x, groundHeight(x, z), z), 4) || bare(x, z));
@@ -250,11 +250,14 @@ export function buildWorld(renderer: THREE.WebGLRenderer, small: boolean, files:
   sun.castShadow = true; sun.shadow.mapSize.setScalar(small ? 512 : 1024); sun.shadow.radius = small ? 1.5 : 2.4; sun.shadow.normalBias = 0.015; sun.shadow.bias = -0.0004;
   Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 1 });
   const terrain = buildTerrain(files.ground, small, noise);
-  scene.add(sky, skyline.group, terrain, roads.mesh, houses.group, poles, traffic.mesh, sea, trees.group, bushes, grass.mesh, sun, sun.target);
+  const exterior = new THREE.Group();
+  exterior.add(skyline.group, terrain, roads.mesh, houses.group, poles, traffic.mesh, train.group, sea, trees.group, bushes, grass.mesh);
+  scene.add(sky, exterior, sun, sun.target);
 
   return {
-    // Only near-field detail is legible in the small hangar monitor.
-    monitor: [sky, terrain, roads.mesh, sea, bushes, grass.mesh, sun],
+    exterior,
+    // The inset does not need individual blades of grass.
+    monitor: [sky, terrain, roads.mesh, sea, bushes, sun],
     scene, sun, /** Daylight in the open, or through the cloth of the hangar. */ shine(indoors: boolean) { scene.environment = indoors ? roofed : open; scene.environmentIntensity = indoors ? 1.85 : 1.12; }, blocked: (p: THREE.Vector3) => trees.hits(p) || houses.hits(p),
     /** `mist` from 0 to 1 closes the view at the edge of the map; `zoom` is above 1 for a long lens. */
     update(dt: number, eye: THREE.Vector3, craft: THREE.Vector3, wind?: THREE.Vector3, mist = 0, zoom = 1) {
@@ -262,6 +265,7 @@ export function buildWorld(renderer: THREE.WebGLRenderer, small: boolean, files:
       air.drift.value.addScaledVector(air.wind.value, dt);
       air.mist.value = mist; fog.density = mist; skyline.material.opacity = Math.max(0, 1 - 1.4 * mist);
       traffic.update(air.time.value, eye);
+      train.update(air.time.value, eye);
       trees.show(eye, zoom); grass.update(eye);
       sky.position.copy(eye); skyline.group.position.set(eye.x, eye.y * 0.7, eye.z); sea.position.set(eye.x, 0, eye.z);
       sun.target.position.copy(craft); sun.position.copy(craft).addScaledVector(SUN, 20);
