@@ -83,6 +83,10 @@ describe('baked model of SADYA NADYANTARA', () => {
   for (const [name, angle] of [['ailL', 0.35], ['ailR', 0.35], ['elevator', 0.4]] as const) it(`lifts the trailing edge of ${name}`, () => {
     expect(moved(name, new THREE.Vector3(range(name).max[0], middle(name, 1), middle(name, 2)), angle).y).toBeGreaterThan(8);
   });
+  it('makes everything behind the fuselage one rudder over the full height of the fin', () => {
+    expect(range('rudder').min[0]).toBeLessThan(1103); expect(range('rudder').max[0]).toBeCloseTo(1176, 0);
+    expect(range('rudder').min[1]).toBeLessThan(50); expect(range('rudder').max[1]).toBeGreaterThan(257);
+  });
   it('turns the rudder to the right', () => {
     expect(moved('rudder', new THREE.Vector3(range('rudder').max[0], middle('rudder', 1), 0), 0.4).z).toBeLessThan(-8);
   });

@@ -10,7 +10,21 @@ import { MAPS, SIZES, livery } from './livery-sadya.mjs';
 const stl = readSoup(readFileSync(join(BASE, 'docs/sumber-internal/FW-2026.stl')));
 const turned = move(outerSkin(stl), ([x, y, z, a, b, c]) => [482 - z, y, x + 15.05, -c, b, a]);
 // Hull and cavity only meet in the holes of the motor plate. Without its 3 mm they are two bodies; the cavity stays out of the game, and the nose closes with a flat plate.
-const NOSE = 3.637, hull = outerSkin(surface(cut(turned, X, NOSE, 1)));
+const NOSE = 3.637; let hull = outerSkin(surface(cut(turned, X, NOSE, 1)));
+// The print has slots for carbon strips, 1 mm wide along the wing and 3 mm at the end of the fuselage. They are filled on the real aircraft
+// and would only show as thin lines, so both lips of a slot move to its middle and its walls go.
+function fill(slot, along, at, normal, height) {
+  hull = hull.flatMap((t) => { const v = t.slice(0, 3), hit = v.map(slot); return hit.every(Boolean) ? [] : [[...v.map((p, i) => { if (!hit[i]) return p; const q = [...p]; q[along] = at(p); if (normal && p[4] > 0.5) { q.splice(3, 3, ...normal); q[Y] = height(Math.abs(p[Z])); } return q; }), t[3]]]; });
+}
+const through = (points) => (z) => { let i = 0; while (i < points.length - 2 && z > points[i + 1][0]) i++; const [[a, p], [b, q]] = [points[i], points[i + 1]]; return p + (q - p) * (z - a) / (b - a); };
+// Height of the skin along both slots, half way between the lips, so that no crack stays.
+const FRONT = through([[60, 77.26], [541.6, 73.67], [662.7, 72.76], [787.3, 71.81], [912.4, 70.85], [1035, 69.91]]), REAR = through([[60, 74.13], [303.2, 71.88], [547.7, 69.53], [791.3, 67.08], [1035, 64.48]]);
+for (const [x, slant, deep, tilt, line] of [[361.3 - 0.1 * 8.375, 0.008375, 62, -9, FRONT], [461, 0.0003, 58, 9.4, REAR]]) {
+  const from = (z) => x + slant * Math.abs(z), a = tilt * Math.PI / 180;
+  fill((v) => Math.abs(v[Z]) > 59.9 && v[Y] > deep && v[X] > from(v[Z]) - 0.35 && v[X] < from(v[Z]) + 1.35, X, (v) => from(v[Z]) + 0.5, [Math.sin(a), Math.cos(a), 0], line);
+}
+fill((v) => v[X] > 1002.9 && v[Y] > 20 && v[Y] < 23.4, Y, () => 21.7);
+fill((v) => v[X] > 1002.9 && v[X] < 1103.1 && v[Y] > 29 && v[Y] < 47.2 && v[Z] > 1 && v[Z] < 1.6, Z, () => 1.3); // beside the foot of the fin
 // hull.js could round the facets, but it also bows the straight panels between two bends of the fuselage. The export is fine enough as it is.
 let shell = uncapped(box(hull, [[X, NOSE + 0.2, 1]]));
 const whole = volume(shell);
@@ -35,12 +49,34 @@ for (const [n, s] of [['L', 1], ['R', -1]]) {
   const { x, from, to } = AILERON, end = (z) => sweep(-1)([x, middle(x, s * z, sweep(1)), s * z]);
   free(`ail${n}`, (g) => [[Z, s * (from - g), s], [Z, s * (to + g), -s], [X, x - g, 1]], [end(from), end(to)].sort((a, b) => a[2] - b[2]), sweep(1), sweep(-1));
 }
-const ELEVATOR = { x: 1140.037, under: 261.437, rise: 0.139 }, RUDDER = { x: 1125.037, top: 243.037 };
-free('rudder', (g) => [[X, RUDDER.x - g, 1], [Y, RUDDER.top + g, -1]], [[RUDDER.x, 47, 0], [RUDDER.x, RUDDER.top, 0]]); // axis upward: a positive angle turns the nose right
-{ // The elevator needs room below it, so the fin ends in front of its hinge there.
-  // Its underside climbs toward the trailing edge, so the cut is made in a frame that climbs with it.
-  const lean = (k) => (v) => [v[0], v[1] - k * ELEVATOR.rise * (v[0] - ELEVATOR.x), ...v.slice(2)];
-  const room = carve(move(shell, lean(1)), [[X, ELEVATOR.x - 4, 1], [Y, RUDDER.top - 8, 1], [Y, ELEVATOR.under, -1]]); shell = move([...room.rest, ...uncapped(room.walls)], lean(-1));
+// ---- Rudder: everything of the fin behind the end of the fuselage, over its full height ----
+// It turns around a round nose of its own thickness, which sits in a hollow of the fin, so nothing opens when it moves.
+const ELEVATOR = { x: 1140.037, under: 261.437 }, RUDDER = { x: 1104.437, lip: 1103.637, foot: 48, bend: 1136 };
+{
+  const under = (x) => (x < RUDDER.bend ? 257.8 + 0.0895 * (x - RUDDER.lip) : 260.7 + 0.1405 * (x - RUDDER.bend)); // just below the stabiliser
+  const top = (x) => (x < RUDDER.bend ? under(x) - 1.1 : 259.6 - 0.236 * (x - RUDDER.bend)); // falls away where the elevator comes down
+  const lean = (f, k) => (v) => [v[0], v[1] - k * f(v[0]), ...v.slice(2)], split = (soup, x) => [...surface(cut(soup, X, x, 1)), ...surface(cut(soup, X, x, -1))];
+  const width = (x, y) => { const z = surface(cut(cut(shell, Y, y, 1), X, x, 1)).flatMap((t) => t.slice(0, 3)).filter((v) => Math.abs(v[X] - x) < 0.01 && Math.abs(v[Y] - y) < 0.01).map((v) => v[Z]); return [Math.min(...z), Math.max(...z)]; };
+  /** Half a round column along the edge of the fin: rows of [height, right edge, left edge]. `out` is +1 for the nose, -1 for the hollow. */
+  const column = (x, deep, rows, out) => {
+    const N = 10, soup = [], point = ([y, a, b], i) => { const t = Math.PI * i / N, m = (a + b) / 2, r = (b - a) / 2; return [x - (r + deep) * Math.sin(t), y, m - r * Math.cos(t), -out * Math.sin(t), 0, -out * Math.cos(t)]; };
+    const add = (a, b, c, n) => { const t = [a, b, c].map((v) => [...v.slice(0, 3), ...(n ?? v.slice(3))]), u = [0, 1, 2].map((i) => b[i] - a[i]), w = [0, 1, 2].map((i) => c[i] - a[i]), m = t[0].slice(3).map((_, i) => t[0][3 + i] + t[1][3 + i] + t[2][3 + i]);
+      soup.push([...((u[1] * w[2] - u[2] * w[1]) * m[0] + (u[2] * w[0] - u[0] * w[2]) * m[1] + (u[0] * w[1] - u[1] * w[0]) * m[2] < 0 ? [t[0], t[2], t[1]] : t), false]); };
+    for (let k = 0; k + 1 < rows.length; k++) for (let i = 0; i < N; i++) { const [a, b, c, d] = [point(rows[k], i), point(rows[k], i + 1), point(rows[k + 1], i), point(rows[k + 1], i + 1)]; add(a, b, c); add(b, d, c); }
+    for (const [row, up] of [[rows[0], -out], [rows.at(-1), out]]) for (let i = 1; i < N; i++) add(point(row, 0), point(row, i), point(row, i + 1), [0, up, 0]);
+    return soup;
+  };
+  const heights = [60, 100, 150, 200, 250], fin = split(shell, RUDDER.bend);
+  const rows = (x, low, high) => [[low, 60], ...heights.map((y) => [y, y]), [high, 255]].map(([y, from]) => [y, ...width(x, from + 0.013)]);
+  const nose = column(RUDDER.x, 0, rows(RUDDER.x, RUDDER.foot, top(RUDDER.x)), 1), hollow = column(RUDDER.lip, 1, rows(RUDDER.lip, 47, under(RUDDER.lip)), -1);
+  const flat = move(box(move(fin, lean(top, 1)), [[X, RUDDER.x, 1], [Z, -12, 1], [Z, 12, -1], [Y, 0, -1]]), lean(top, -1));
+  const blade = box(flat, [[Y, RUDDER.foot, 1]]).filter((t) => !(t[3] && t[0][3] < -0.9));
+  const hole = carve(move(fin, lean(under, 1)), [[X, RUDDER.lip, 1], [Z, -12, 1], [Z, 12, -1], [Y, 0, -1]]);
+  moving.rudder = { soup: [...blade, ...nose], hinge: [[RUDDER.x, 47, 0], [RUDDER.x, 257, 0]] }; // axis upward: a positive angle turns the nose right
+  shell = [...move([...hole.rest, ...uncapped(hole.walls.filter((t) => t[0][3] < 0.9))], lean(under, -1)), ...hollow];
+}
+// ---- Elevator: one piece over the whole span of the stabiliser ----
+{
   const y = middle(ELEVATOR.x, 150.037, same);
   free('elevator', (g) => [[X, ELEVATOR.x - g, 1], [Y, ELEVATOR.under - 8, 1]], [[ELEVATOR.x, y, -300], [ELEVATOR.x, y, 300]]);
 }
@@ -63,10 +99,10 @@ if (lost < 0 || lost * 1e6 / whole > 0.004) fail('the cuts did not close');
 if (!inside([200.1, -20, 0.2], airframe) || inside([386.1, -70, 0.2], airframe)) fail('the inside test is wrong');
 const TRAVEL = { ailL: [-0.35, 0.35], ailR: [-0.35, 0.35], elevator: [-0.4, 0.4], rudder: [-0.4, 0.4], doorL: [-1.75], doorR: [1.75] };
 for (const [name, m] of Object.entries(moving)) clears(name, m, TRAVEL[name], airframe);
-// Elevator down and rudder over at the same time must not meet either.
+// Elevator and rudder may both go to their ends at the same time.
 {
   const at = ({ soup, hinge: [a, b] }, angle) => { const o = new THREE.Vector3(...a), axis = new THREE.Vector3(...b).sub(o).normalize(), v = new THREE.Vector3(); return move(soup, (p) => { v.set(p[0], p[1], p[2]).sub(o).applyAxisAngle(axis, angle).add(o); return [v.x, v.y, v.z, ...p.slice(3)]; }); };
-  const low = Math.min(...at(moving.elevator, -0.4).flatMap((t) => t.slice(0, 3)).map((v) => v[Y])); if (low < RUDDER.top + 1) fail(`the elevator meets the rudder at ${low.toFixed(1)}`);
+  for (const e of [-0.4, 0, 0.4]) { const elevator = at(moving.elevator, e); for (const r of [-0.4, 0, 0.4]) for (const p of at(moving.rudder, r).flatMap((t) => t.slice(0, 3))) if (inside([p[0] + 0.013, p[1] + 0.8, p[2] + 0.017], elevator)) fail(`the rudder meets the elevator at ${e}, ${r}: ${p.slice(0, 3).map(Math.round)}`); }
 }
 
 // ---- Model file ----
