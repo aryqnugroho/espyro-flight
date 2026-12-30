@@ -95,8 +95,8 @@
           <span class="vf-tag">GIMBAL CAM</span>
           <span class="vf-live"><i class="live-dot" aria-hidden="true"></i>LIVE</span>
         </div>
-        <div id="crafts" role="group" aria-label="Aircraft"></div>
-        <p id="craft-note" role="status" hidden></p>
+        <div class="crafts" role="group" aria-label="Aircraft"></div>
+        <p class="craft-note" role="status" hidden></p>
         <div class="sheet">
           <label><span>Gimbal Tilt</span><output id="tilt-now">0°</output><input id="tilt-set" type="range" min="0" max="90" step="any" value="0"></label>
           <label><span>Yaw</span><output id="yaw-now">0%</output><input id="yaw-set" type="range" min="-100" max="100" value="0"></label>
@@ -206,8 +206,14 @@
             <button aria-keyshortcuts="3" id="open-gcs" type="button" data-do="gcs"><span class="nav-idx">03</span><span class="nav-lbl"><span class="gcs-long">Ground Station</span><span class="gcs-short">GCS</span><small aria-hidden="true">Susun jalur AUTO</small></span><svg class="nav-icon" width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v13H3zM8 21h8m-4-4v4M7 12l3-3 3 3 4-5"/></svg></button>
             <button aria-keyshortcuts="4" type="button" data-open="settings"><span class="nav-idx">04</span><span class="nav-lbl">Settings<small aria-hidden="true">Atur kontrol, grafis, dan audio</small></span><svg class="nav-icon" width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11M8 4h4v4H8zM14 10h4v4h-4zM6 16h4v4H6z"/></svg></button>
           </nav>
-          <p class="home-foot"><span id="home-craft">PRIGATEIR</span> · ESP-FW · RACI</p>
+          <p class="home-foot">ESPYRO · <span id="home-craft">PRIGATEIR</span> · RACI</p>
         </div>
+
+        <section class="home-crafts" aria-labelledby="crafts-title">
+          <p class="craft-note" role="status" hidden></p>
+          <h2 id="crafts-title" class="eyebrow">Choose Aircraft <kbd class="keys-only" aria-hidden="true">←</kbd><kbd class="keys-only" aria-hidden="true">→</kbd></h2>
+          <div class="crafts" role="group" aria-labelledby="crafts-title"></div>
+        </section>
 
         <aside class="home-brief" aria-label="Active mission">
           <div class="home-brief-head">

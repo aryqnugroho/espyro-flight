@@ -23,6 +23,7 @@ import { buildWorld, type MapFiles } from '../world/world';
 import { Binoculars } from './binoculars';
 import { Board, stars } from './board';
 import { Compass } from './compass';
+import { Crafts } from './crafts';
 import { Gcs } from './gcs';
 import { BENCH_CAMERA, Hangar } from './hangar';
 import { advice, crashed, distance, hint, landed, whole } from './hints';
@@ -79,7 +80,7 @@ export async function startGame() {
   const ground: Ground = { height: groundHeight, water: isWater, blocked: (p) => blockedAtField(p) || world.blocked(p), wind: (p, above, time, out) => { windAt(p, above, time, settings.wind, out); } };
   const flight = new Flight(ground), autopilot = new Autopilot(ground), sortie = new Sortie(scene, craft, flight, ground, renderer), sound = new Sound(), input = new Input($('zone'), $('stick'), $('gas'));
   const still = matchMedia('(prefers-reduced-motion: reduce)'), views = new Views(camera, canvas, () => still.matches, craft.eye), quality = new Quality(), link = new Link(), rays = new Rays(), progress = new Progress(), breeze = new THREE.Vector3(), sight = new THREE.Vector3();
-  const hangar = new Hangar(scene, canvas, craft, input, () => still.matches, (cue) => sound.cue(cue), (id) => void choose(id));
+  const hangar = new Hangar(scene, canvas, craft, input, () => still.matches, (cue) => sound.cue(cue));
   const floor = (x: number, z: number) => Math.max(0, groundHeight(x, z));
   let playing = false, launched = false, airborne = 0, over = 0, prop = Math.PI / 2, clock = 0, notice = '', noticed = 0, judged = 0, was = flight.phase, warned = false, from: 'launcher' | 'air' = 'launcher', ending = 0, record = false;
   let autoPlan: AutoCommand[] | null = null, usedAuto = false, gcsAssist = false, gcsFromMenu = false, trailTick = 0, gcsYaw = 0;
@@ -97,7 +98,10 @@ export async function startGame() {
   };
   menu.addEventListener('keydown', (event) => {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey ||
-        $('home-stage').hidden || $('sweep').matches(':popover-open') || !/^[1-4]$/.test(event.key)) return;
+        $('home-stage').hidden || $('sweep').matches(':popover-open')) return;
+    const step = ['ArrowLeft', 'ArrowRight'].indexOf(event.key) * 2 - 1, ids = Object.keys(AIRFRAMES) as AirframeId[];
+    if (step >= -1) { event.preventDefault(); void choose(ids[(ids.indexOf(wanted) + step + ids.length) % ids.length]); return; }
+    if (!/^[1-4]$/.test(event.key)) return;
     event.preventDefault();
     menu.querySelector<HTMLButtonElement>(`.home-nav [aria-keyshortcuts="${event.key}"]`)?.click();
   });
@@ -337,18 +341,19 @@ export async function startGame() {
   for (const e of $('settings').querySelectorAll<HTMLInputElement>('input')) e.onchange = () => { if (e.name === 'mode') settings.assisted = e.value === 'assisted'; else settings[e.name as Switch] = e.checked; apply(); saveSettings(settings); };
   const board = new Board(progress, (id) => { settings.mission = id; saveSettings(settings); usedAuto = false; sortie.ghost = progress.ghost; sortie.begin(plan()); offer(); draw(); });
   // ---- The aircraft of the player ----
-  let wanted: AirframeId = settings.craft;
+  let wanted: AirframeId = settings.craft; const crafts = new Crafts((id) => void choose(id));
   /** Changes everything that belongs to one aircraft: shape, flight model, stars, records and names. */
   function become(id: AirframeId) {
-    craft.use(id); flight.change(AIRFRAMES[id]); progress.open(id); hangar.show(flight.model); write($('home-craft'), flight.model.name);
+    wanted = id; craft.use(id); flight.change(AIRFRAMES[id]); progress.open(id); hangar.show(flight.model); crafts.show(id); write($('home-craft'), flight.model.name);
     board.show(settings.mission); board.refresh(); sortie.ghost = progress.ghost; sortie.begin(plan());
   }
-  /** From the tab in the hangar. The files come at the first choice; until they are here, or when they fail, the present aircraft stays. */
+  const prepare = async (id: AirframeId) => { await craft.load(id); await craft.warm(id, renderer, scene, camera); };
+  /** From the home screen or the hangar. Until the files are here, or when they fail, the present aircraft stays. */
   async function choose(id: AirframeId) {
-    wanted = id; hangar.note(''); if (id === flight.model.id) { settings.craft = id; saveSettings(settings); return; }
-    const { name } = AIRFRAMES[id], waits = () => wanted === id && hangar.on; if (!craft.ready(id)) hangar.note(`Memuat ${name}…`);
-    try { await craft.load(id); } catch { if (wanted === id) hangar.note(hangar.on ? `${name} gagal dimuat. Periksa koneksi, lalu pilih lagi.` : ''); return; }
-    if (!waits()) { if (wanted === id) { wanted = flight.model.id; hangar.note(''); } return; }
+    wanted = id; sound.cue('click'); crafts.note(''); if (id === flight.model.id) { settings.craft = id; saveSettings(settings); return; }
+    const { name } = AIRFRAMES[id], waits = () => wanted === id && !!place; if (!craft.ready(id)) crafts.note(`Memuat ${name}…`);
+    try { await prepare(id); } catch { if (wanted === id) { wanted = flight.model.id; crafts.note(place ? `${name} gagal dimuat. Periksa koneksi, lalu pilih lagi.` : ''); } return; }
+    if (!waits()) { if (wanted === id) { wanted = flight.model.id; crafts.note(''); } return; }
     become(id); settings.craft = id; saveSettings(settings);
   }
   apply(); become(craft.ready(settings.craft) ? settings.craft : 'prigateir'); // without its files the saved choice waits for the next visit
@@ -682,6 +687,7 @@ export async function startGame() {
   stage(4, 'Menyiapkan tampilan penerbangan…');
   await renderer.compileAsync(scene, camera);
   settle('missions');
+  setTimeout(() => { for (const id of Object.keys(AIRFRAMES) as AirframeId[]) if (id !== flight.model.id) prepare(id).catch(() => {}); }, 1500); // the other aircraft (360 kB), so that the choice answers at once
   Object.assign(window, { espyro: { craft, hangar, flight, input, link, autopilot, gcs, sortie, views, sound, progress, rays, renderer, scene, camera, setAutoPlan: (p: AutoCommand[] | null) => { autoPlan = p; } } }); // for the page test and for measuring
   requestAnimationFrame((now) => { before = now; frame(now); });
 }

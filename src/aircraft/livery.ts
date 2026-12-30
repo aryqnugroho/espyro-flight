@@ -59,7 +59,7 @@ const AIRFRAMES: Record<AirframeId, { folder: string; art: [string, string]; wea
 
 export type Skin = 'body' | 'tail' | 'wingL' | 'wingR';
 
-export async function loadSkins(small: boolean, id: AirframeId = 'prigateir'): Promise<Record<Skin, THREE.Material>> {
+export async function loadSkins(small: boolean, id: AirframeId = 'prigateir'): Promise<{ skins: Record<Skin, THREE.Material>; pictures: THREE.Texture[] }> {
   const loader = new THREE.TextureLoader(), { folder, art, weave, ink } = AIRFRAMES[id], front = id === 'prigateir' ? 'front' : 'body';
   const names = ['wingL', 'wingR', front, ...art], files = Object.fromEntries(await Promise.all(names.map(async (name) => {
     const t = await loader.loadAsync(`${import.meta.env.BASE_URL}${folder}${name}${small ? '-s' : ''}.webp`);
@@ -103,5 +103,6 @@ export async function loadSkins(small: boolean, id: AirframeId = 'prigateir'): P
     };
     return m;
   };
-  return { body: paint('BODY', files[front]), tail: paint('TAIL', files[front]), wingL: paint('WING', files.wingL), wingR: paint('WING', files.wingR) };
+  const skins = { body: paint('BODY', files[front]), tail: paint('TAIL', files[front]), wingL: paint('WING', files.wingL), wingR: paint('WING', files.wingR) };
+  return { skins, pictures: [finish, ...Object.values(files)] };
 }

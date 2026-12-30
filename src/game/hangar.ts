@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Aircraft } from '../aircraft/aircraft';
 import { Bay } from '../aircraft/bay';
 import { TILT_MAX } from '../aircraft/gimbal';
-import { AIRFRAMES, type AirframeId, type FlightModel } from '../flight/airframes';
+import type { FlightModel } from '../flight/airframes';
 import { approach, mix, servos } from '../flight/mixer';
 import type { Input } from '../input/input';
 import { HANGAR_FLOOR, INSIDE, STAND } from '../world/hangar';
@@ -26,10 +26,10 @@ export class Hangar {
   /** Where the camera of the game should be. */ readonly view = new THREE.PerspectiveCamera(45, 1, 0.05, 100);
   private orbit: OrbitControls; private bay = new Bay(); private surfaces = mix({ roll: 0, pitch: 0, yaw: 0 }); private tilt = 0; private angle = Math.PI / 2; private fall = 0;
   private fallen: THREE.Object3D; private lens = new THREE.PerspectiveCamera(62, 16 / 9, 0.02, 9500); private place = 0; private goal: { eye: THREE.Vector3; at: THREE.Vector3; fov: number } | null = null; private free = { x: 1, y: 1 };
-  private tags: { id: (typeof SURFACES)[number]; e: HTMLElement; label: Element; now: Element }[]; private tail: FlightModel['tail'] = 'v'; private crafts: [AirframeId, HTMLButtonElement][]; private buttons: HTMLButtonElement[]; private spot = new THREE.Vector3(); private gaze = new THREE.Euler(0, Math.PI / 2, 0, 'YXZ');
+  private tags: { id: (typeof SURFACES)[number]; e: HTMLElement; label: Element; now: Element }[]; private tail: FlightModel['tail'] = 'v'; private buttons: HTMLButtonElement[]; private spot = new THREE.Vector3(); private gaze = new THREE.Euler(0, Math.PI / 2, 0, 'YXZ');
   private yawInput = $<HTMLInputElement>('yaw-set'); private tiltInput = $<HTMLInputElement>('tilt-set'); private door = $<HTMLButtonElement>('door'); private release = $<HTMLButtonElement>('release');
 
-  constructor(scene: THREE.Scene, canvas: HTMLElement, private craft: Aircraft, private input: Input, private still: () => boolean, cue: (name: 'doors' | 'release' | 'click') => void, choose: (id: AirframeId) => void) {
+  constructor(scene: THREE.Scene, canvas: HTMLElement, private craft: Aircraft, private input: Input, private still: () => boolean, cue: (name: 'doors' | 'release' | 'click') => void) {
     this.orbit = new OrbitControls(this.view, canvas); Object.assign(this.orbit, { enableDamping: true, enablePan: false, minDistance: 0.45, maxDistance: 7, enabled: false }); this.orbit.addEventListener('start', () => { this.goal = null; this.mark(-1); });
     this.lens.layers.set(BENCH_CAMERA);
     this.fallen = craft.payload.clone(); this.fallen.traverse(o => o.layers.enable(BENCH_CAMERA)); this.fallen.scale.setScalar(0.001); this.fallen.visible = false; scene.add(this.fallen);
@@ -40,18 +40,14 @@ export class Hangar {
       $('tags').append(e);
       return { id, e, label, now };
     });
-    this.crafts = Object.values(AIRFRAMES).map(({ id, name }) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.onclick = () => { cue('click'); choose(id); }; $('crafts').append(b); return [id, b]; });
     this.yawInput.addEventListener('pointerup', () => { this.yawInput.value = '0'; }); // springs back like the stick; from the keyboard it stays
     this.door.onclick = () => { this.bay.toggle(); cue('doors'); }; this.release.onclick = () => { if (this.bay.drop()) cue('doors'); }; this.dropped = () => cue('release');
   }
-  /** Another aircraft stands here: names its surfaces, marks its button and closes the bay. */
-  show({ id, tail }: FlightModel) {
-    this.tail = tail; this.surfaces = mix({ roll: 0, pitch: 0, yaw: 0 }, tail); this.bay = new Bay(); this.fallen.visible = false; this.note('');
+  /** Another aircraft stands here: names its surfaces and closes the bay. */
+  show({ tail }: FlightModel) {
+    this.tail = tail; this.surfaces = mix({ roll: 0, pitch: 0, yaw: 0 }, tail); this.bay = new Bay(); this.fallen.visible = false;
     for (const t of this.tags) { const [name, short] = TAGS[tail][t.id]; write(t.label, name); t.e.dataset.short = short; }
-    for (const [i, b] of this.crafts) b.setAttribute('aria-pressed', String(i === id));
   }
-  /** Tells how the download of another aircraft goes. */
-  note(text: string) { write($('craft-note'), text); $('craft-note').hidden = !text; }
   private dropped = () => {};
   private mark(i: number) { this.place = i; this.buttons.forEach((b, n) => b.setAttribute('aria-pressed', String(n === i))); }
   private look(i: number, now = this.still()) {

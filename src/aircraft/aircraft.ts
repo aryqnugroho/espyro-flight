@@ -40,10 +40,10 @@ export function buildPackage() {
 
 /** Shapes and livery of one aircraft. */
 async function fetchModel(id: AirframeId, small: boolean) {
-  const { file, named } = AIRCRAFT[id], [gltf, skins] = await Promise.all([new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}${file}`), loadSkins(small, id)]);
+  const { file, named } = AIRCRAFT[id], [gltf, { skins, pictures }] = await Promise.all([new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}${file}`), loadSkins(small, id)]);
   const meshes = Object.fromEntries([...Object.keys(SKIN), 'bay', 'fittings', 'prop'].map((name) => [name, gltf.scene.getObjectByName(named[name] ?? name) as THREE.Mesh]));
   for (const m of Object.values(meshes)) m.geometry.computeBoundingBox();
-  return { meshes, skins };
+  return { meshes, skins, pictures };
 }
 
 /** The aircraft of the player. `use` gives the same meshes another shape and livery, so whoever holds one of them never notices the change. */
@@ -72,8 +72,16 @@ export async function loadAircraft(small: boolean) {
   const payload = buildPackage(); frame.add(payload);
 
   /** Fetches the files of an aircraft once. After a failure the next call tries again. */
-  async function load(id: AirframeId) { models[id] ??= await fetchModel(id, small); }
+  const loads: Partial<Record<AirframeId, Promise<void>>> = {};
+  const load = (id: AirframeId) => loads[id] ??= models[id] ? Promise.resolve() : fetchModel(id, small).then((m) => { models[id] = m; }).catch((e) => { delete loads[id]; throw e; });
   const ready = (id: AirframeId) => !!models[id];
+  /** Sends the pictures and shaders of a fetched aircraft to the graphics card, or the first frame with it would stand still. */
+  async function warm(id: AirframeId, renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
+    const { skins, pictures } = models[id]!, sample = new THREE.Group();
+    for (const t of pictures) renderer.initTexture(t);
+    for (const m of Object.values(skins)) { const o = new THREE.Mesh(models[id]!.meshes.body.geometry, m); o.castShadow = o.receiveShadow = true; sample.add(o); }
+    await renderer.compileAsync(sample, camera, scene);
+  }
   /** Becomes an aircraft that `load` has fetched. Not in flight, and not while a part has broken off. */
   function use(id: AirframeId) {
     const { meshes, skins } = models[id]!, a = AIRCRAFT[id];
@@ -90,7 +98,7 @@ export async function loadAircraft(small: boolean) {
   use('prigateir');
 
   return {
-    root, payload, frame, parts, load, ready, use,
+    root, payload, frame, parts, load, warm, ready, use,
     setSurfaces(s: Surfaces) { hinges.ailL.turn(s.ailL); hinges.ailR.turn(s.ailR); hinges.rudL.turn(s.rudL); hinges.rudR.turn(s.rudR); },
     setDoors(open: number) { hinges.doorL.turn(-open * DOOR_OPEN); hinges.doorR.turn(open * DOOR_OPEN); },
     /** Tilt of the camera ball against the airframe, in radians. */
