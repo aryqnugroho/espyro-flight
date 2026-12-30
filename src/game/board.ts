@@ -1,4 +1,5 @@
-import { PLANS, tell, type Plan } from '../missions/missions';
+import { AIRFRAMES } from '../flight/airframes';
+import { PLANS, planFor, tell } from '../missions/missions';
 import { goals } from '../missions/trials';
 import type { Progress } from './progress';
 
@@ -46,11 +47,11 @@ export class Board {
     }).observe(list);
     // Wiping asks a second time, in the same place.
     const wipe = document.getElementById('wipe') as HTMLButtonElement, calm = () => { wipe.textContent = 'Reset Progress'; wipe.classList.remove('sure'); };
-    wipe.onclick = () => { if (!wipe.classList.contains('sure')) { wipe.classList.add('sure'); wipe.textContent = 'Ya, hapus semua bintang dan rekor'; return; } progress.clear(); calm(); this.refresh(); document.querySelector<HTMLElement>('#settings [data-close]')!.focus(); }; wipe.onblur = calm;
+    wipe.onclick = () => { if (!wipe.classList.contains('sure')) { wipe.classList.add('sure'); wipe.textContent = `Ya, hapus bintang dan rekor ${AIRFRAMES[progress.craft].name}`; return; } progress.clear(); calm(); this.refresh(); document.querySelector<HTMLElement>('#settings [data-close]')!.focus(); }; wipe.onblur = calm;
   }
   /** Marks the chosen mission and tells what it is about, what it asks for, and how it went so far. */
   show(id: string) {
-    const plan: Plan | null = PLANS.find((p) => p.id === id) ?? null, set = (name: string, text: string) => { document.getElementById(name)!.textContent = text; }, best = plan && this.progress.best[plan.id];
+    const plan = planFor(this.progress.craft, id), set = (name: string, text: string) => { document.getElementById(name)!.textContent = text; }, best = plan && this.progress.best[plan.id];
     const name = plan?.name ?? 'Free Flight', text = plan?.text ?? 'Terbang sesuka hati. Dekati bintang kuning untuk memulai misi.', bestText = best ? `Best ${tell(plan, best.value)}` : '';
     this.id = plan ? id : 'bebas'; const { input } = this.rows.get(this.id)!, list = input.closest('.list')!;
     input.checked = true;

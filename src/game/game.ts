@@ -5,11 +5,12 @@ import { loadAircraft } from '../aircraft/aircraft';
 import { HOUSING, TILT_MAX } from '../aircraft/gimbal';
 import { Sound } from '../audio/sound';
 import { Autopilot, type AutoCommand } from '../flight/auto';
+import { AIRFRAMES, type AirframeId } from '../flight/airframes';
 import { Flight, type Ground } from '../flight/flight';
 import { LOST, Link, WEAK, homeward, signalAt } from '../flight/link';
 import { FROM, edge, windAt } from '../flight/wind';
 import { Input } from '../input/input';
-import { Delivery, PLANS, clock as timed, type Start, type Verdict } from '../missions/missions';
+import { Delivery, PLANS, clock as timed, planFor, type Start, type Verdict } from '../missions/missions';
 import { Sortie } from '../missions/sortie';
 import { bareAtTargets } from '../missions/targets';
 import { Glide, Race, Search, Survey } from '../missions/trials';
@@ -63,8 +64,9 @@ export async function startGame() {
   const world = buildWorld(renderer, small, files, (x, z) => bareAtField(x, z) || bareAtTargets(x, z)), { scene } = world, camera = new THREE.PerspectiveCamera(56, 1, 0.4, 12000), gcsCamera = new THREE.PerspectiveCamera(62, 16 / 9, 0.4, 12000);
   camera.layers.enable(HOUSING);
   gcsCamera.layers.disable(HOUSING); // onboard live cam never sees its own housing
-  stage(3, 'Memuat PRIGATEIR dan perlengkapan lapangan…');
-  const [craft, field] = await Promise.all([loadAircraft(small), buildAirfield(renderer)]), compass = new Compass($('compass'));
+  const settings = loadSettings();
+  stage(3, `Memuat ${AIRFRAMES[settings.craft].name} dan perlengkapan lapangan…`);
+  const [craft, field] = await Promise.all([loadAircraft(small).then((c) => c.load(settings.craft).then(() => c, () => c)), buildAirfield(renderer)]), compass = new Compass($('compass'));
   craft.root.traverse((o) => { if (o.layers.isEnabled(HOUSING)) o.castShadow = false; }); // a few centimetres, but a dozen draw calls
   const impact = new ImpactView(scene, craft);
   const pilotInset = new Binoculars($('pilot-inset'), craft, world.sun, small);
@@ -74,10 +76,10 @@ export async function startGame() {
   let cinema: Cinema | undefined;
   const hdr = renderer.extensions.has('EXT_color_buffer_float');
   $('cinema-option').hidden = $('blur-option').hidden = !hdr;
-  const settings = loadSettings(), ground: Ground = { height: groundHeight, water: isWater, blocked: (p) => blockedAtField(p) || world.blocked(p), wind: (p, above, time, out) => { windAt(p, above, time, settings.wind, out); } };
+  const ground: Ground = { height: groundHeight, water: isWater, blocked: (p) => blockedAtField(p) || world.blocked(p), wind: (p, above, time, out) => { windAt(p, above, time, settings.wind, out); } };
   const flight = new Flight(ground), autopilot = new Autopilot(ground), sortie = new Sortie(scene, craft, flight, ground, renderer), sound = new Sound(), input = new Input($('zone'), $('stick'), $('gas'));
   const still = matchMedia('(prefers-reduced-motion: reduce)'), views = new Views(camera, canvas, () => still.matches, craft.eye), quality = new Quality(), link = new Link(), rays = new Rays(), progress = new Progress(), breeze = new THREE.Vector3(), sight = new THREE.Vector3();
-  const hangar = new Hangar(scene, canvas, craft, input, () => still.matches, (cue) => sound.cue(cue));
+  const hangar = new Hangar(scene, canvas, craft, input, () => still.matches, (cue) => sound.cue(cue), (id) => void choose(id));
   const floor = (x: number, z: number) => Math.max(0, groundHeight(x, z));
   let playing = false, launched = false, airborne = 0, over = 0, prop = Math.PI / 2, clock = 0, notice = '', noticed = 0, judged = 0, was = flight.phase, warned = false, from: 'launcher' | 'air' = 'launcher', ending = 0, record = false;
   let autoPlan: AutoCommand[] | null = null, usedAuto = false, gcsAssist = false, gcsFromMenu = false, trailTick = 0, gcsYaw = 0;
@@ -105,7 +107,7 @@ export async function startGame() {
     if (pick) { setPicker(pick.dataset.pick === 'open'); return; }
     if (e.target === $('mission-picker')) setPicker(false);
   });
-  const plan = () => PLANS.find((p) => p.id === settings.mission) ?? null, dead = () => sortie.mission instanceof Glide || flight.battery.empty;
+  const plan = () => planFor(flight.model.id, settings.mission), dead = () => sortie.mission instanceof Glide || flight.battery.empty;
   function batteryAlert() {
     if (flight.battery.empty) return 'Baterai habis. Mendarat tanpa motor.';
     if (link.landing) return 'Baterai kritis. RTL dan Land aktif.';
@@ -334,7 +336,22 @@ export async function startGame() {
   };
   for (const e of $('settings').querySelectorAll<HTMLInputElement>('input')) e.onchange = () => { if (e.name === 'mode') settings.assisted = e.value === 'assisted'; else settings[e.name as Switch] = e.checked; apply(); saveSettings(settings); };
   const board = new Board(progress, (id) => { settings.mission = id; saveSettings(settings); usedAuto = false; sortie.ghost = progress.ghost; sortie.begin(plan()); offer(); draw(); });
-  apply(); board.show(settings.mission); board.refresh(); sortie.ghost = progress.ghost; sortie.begin(plan());
+  // ---- The aircraft of the player ----
+  let wanted: AirframeId = settings.craft;
+  /** Changes everything that belongs to one aircraft: shape, flight model, stars, records and names. */
+  function become(id: AirframeId) {
+    craft.use(id); flight.change(AIRFRAMES[id]); progress.open(id); hangar.show(flight.model); write($('home-craft'), flight.model.name);
+    board.show(settings.mission); board.refresh(); sortie.ghost = progress.ghost; sortie.begin(plan());
+  }
+  /** From the tab in the hangar. The files come at the first choice; until they are here, or when they fail, the present aircraft stays. */
+  async function choose(id: AirframeId) {
+    wanted = id; hangar.note(''); if (id === flight.model.id) { settings.craft = id; saveSettings(settings); return; }
+    const { name } = AIRFRAMES[id], waits = () => wanted === id && hangar.on; if (!craft.ready(id)) hangar.note(`Memuat ${name}…`);
+    try { await craft.load(id); } catch { if (wanted === id) hangar.note(hangar.on ? `${name} gagal dimuat. Periksa koneksi, lalu pilih lagi.` : ''); return; }
+    if (!waits()) { if (wanted === id) { wanted = flight.model.id; hangar.note(''); } return; }
+    become(id); settings.craft = id; saveSettings(settings);
+  }
+  apply(); become(craft.ready(settings.craft) ? settings.craft : 'prigateir'); // without its files the saved choice waits for the next visit
   const modeSelect = $('mode-select'), modes = $('modes'), focusView = $('focus-view');
   const expandModes = (open: boolean) => {
     modes.classList.toggle('expanded', open);

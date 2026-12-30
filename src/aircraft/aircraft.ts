@@ -1,11 +1,17 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import type { AirframeId } from '../flight/airframes';
 import type { Surfaces } from '../flight/mixer';
-import { buildGimbal } from './gimbal';
+import { HOUSING, buildGimbal } from './gimbal';
 import { loadSkins, type Skin } from './livery';
 
-/** Centre of gravity in airframe coordinates (mm): the origin of the aircraft in the game. */
-const CG = new THREE.Vector3(458, 20, 0);
+/** What differs from one aircraft to the next, in airframe coordinates (mm). `cg` is the origin of the aircraft in the game, `gimbal` moves the camera away from its place on PRIGATEIR,
+ *  `skids` keep it off the ground, and `puller` has the propeller in front, where it turns the other way round. A T-tail keeps its elevator in slot `rudL` and its rudder in `rudR`. */
+const AIRCRAFT: Record<AirframeId, { file: string; cg: Vec; payload: Vec; gimbal: Vec; skids: boolean; puller: boolean; named: Record<string, string> }> = {
+  prigateir: { file: 'prigateir.glb', cg: [458, 20, 0], payload: [455, 0, 0], gimbal: [0, 0, 0], skids: true, puller: false, named: {} },
+  sadya: { file: 'sadya.glb', cg: [386, 9, 0], payload: [386, -65, 0], gimbal: [-22, -52, 0], skids: false, puller: true, named: { rudL: 'elevator', rudR: 'rudder' } },
+};
+type Vec = [number, number, number];
 const DOOR_OPEN = 1.75; // rad
 const PROP_RADIUS = 177.8; // mm, 14 inch
 
@@ -32,43 +38,69 @@ export function buildPackage() {
   return g;
 }
 
+/** Shapes and livery of one aircraft. */
+async function fetchModel(id: AirframeId, small: boolean) {
+  const { file, named } = AIRCRAFT[id], [gltf, skins] = await Promise.all([new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}${file}`), loadSkins(small, id)]);
+  const meshes = Object.fromEntries([...Object.keys(SKIN), 'bay', 'fittings', 'prop'].map((name) => [name, gltf.scene.getObjectByName(named[name] ?? name) as THREE.Mesh]));
+  for (const m of Object.values(meshes)) m.geometry.computeBoundingBox();
+  return { meshes, skins };
+}
+
+/** The aircraft of the player. `use` gives the same meshes another shape and livery, so whoever holds one of them never notices the change. */
 export async function loadAircraft(small: boolean) {
-  const [gltf, skins] = await Promise.all([new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}prigateir.glb`), loadSkins(small)]);
+  const models: Partial<Record<AirframeId, Awaited<ReturnType<typeof fetchModel>>>> = { prigateir: await fetchModel('prigateir', small) };
   // Airframe: mm, nose toward -x. Game: metres, nose toward -z, right wing toward +x.
   const root = new THREE.Group(), frame = new THREE.Group();
   frame.scale.setScalar(0.001); frame.rotation.y = -Math.PI / 2;
-  frame.position.copy(CG).multiplyScalar(-0.001).applyEuler(frame.rotation);
   root.add(frame);
 
   const fittings = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.45 });
   const blades = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, transparent: true });
-  const parts = Object.fromEntries([...Object.keys(SKIN), 'bay', 'fittings', 'prop'].map((name) => [name, gltf.scene.getObjectByName(name) as THREE.Mesh]));
+  const parts = Object.fromEntries(Object.keys(models.prigateir!.meshes).map((name) => [name, new THREE.Mesh()]));
   for (const [name, m] of Object.entries(parts)) {
-    m.material = SKIN[name] ? skins[SKIN[name]] : name === 'bay' ? new THREE.MeshStandardMaterial({ color: '#39434f', roughness: 0.9 }) : name === 'prop' ? blades : fittings;
+    m.name = name; m.material = name === 'bay' ? new THREE.MeshStandardMaterial({ color: '#39434f', roughness: 0.9 }) : name === 'prop' ? blades : fittings;
     m.castShadow = m.receiveShadow = true;
     frame.add(m);
   }
-  const hinges = Object.fromEntries(['ailL', 'ailR', 'rudL', 'rudR', 'doorL', 'doorR'].map((n) => [n, new Hinge(parts[n])]));
+  let hinges: Record<string, Hinge> = {}, turns = 1;
 
   const { prop } = parts;
   const disc = new THREE.Mesh(new THREE.RingGeometry(16, PROP_RADIUS, 64).rotateY(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#b9cde0', transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
-  disc.position.copy(prop.position); frame.add(disc);
+  frame.add(disc);
 
   const gimbal = buildGimbal(); frame.add(gimbal.group);
-  const payload = buildPackage(); payload.position.set(455, 0, 0); frame.add(payload);
+  const payload = buildPackage(); frame.add(payload);
+
+  /** Fetches the files of an aircraft once. After a failure the next call tries again. */
+  async function load(id: AirframeId) { models[id] ??= await fetchModel(id, small); }
+  const ready = (id: AirframeId) => !!models[id];
+  /** Becomes an aircraft that `load` has fetched. Not in flight, and not while a part has broken off. */
+  function use(id: AirframeId) {
+    const { meshes, skins } = models[id]!, a = AIRCRAFT[id];
+    for (const [name, m] of Object.entries(parts)) {
+      m.geometry = meshes[name].geometry; m.userData = meshes[name].userData; m.position.copy(meshes[name].position); m.quaternion.identity();
+      if (SKIN[name]) m.material = skins[SKIN[name]];
+    }
+    hinges = Object.fromEntries(['ailL', 'ailR', 'rudL', 'rudR', 'doorL', 'doorR'].map((n) => [n, new Hinge(parts[n])]));
+    frame.position.set(...a.cg).multiplyScalar(-0.001).applyEuler(frame.rotation); payload.position.set(...a.payload);
+    gimbal.group.position.set(...a.gimbal); gimbal.skids.visible = a.skids;
+    disc.position.copy(prop.position); turns = a.puller ? -1 : 1;
+    for (const o of [prop, disc]) { o.layers[a.puller ? 'enable' : 'disable'](HOUSING); o.layers[a.puller ? 'disable' : 'enable'](0); } // the cameras on board look past a propeller in front, or it would flicker over every target
+  }
+  use('prigateir');
 
   return {
-    root, payload, frame, parts,
+    root, payload, frame, parts, load, ready, use,
     setSurfaces(s: Surfaces) { hinges.ailL.turn(s.ailL); hinges.ailR.turn(s.ailR); hinges.rudL.turn(s.rudL); hinges.rudR.turn(s.rudR); },
     setDoors(open: number) { hinges.doorL.turn(-open * DOOR_OPEN); hinges.doorR.turn(open * DOOR_OPEN); },
     /** Tilt of the camera ball against the airframe, in radians. */
     setTilt(tilt: number) { gimbal.ball.rotation.z = tilt; },
-    /** Blade angle in radians and speed from 0 to 1. Fast blades give way to a disc. */
+    /** Blade angle in radians, growing with time, and speed from 0 to 1. Fast blades give way to a disc. */
     setProp(angle: number, speed: number) {
-      prop.rotation.x = angle; blades.opacity = 1 - 0.75 * speed; blades.depthWrite = speed < 0.3; disc.material.opacity = 0.2 * speed; disc.visible = speed > 0.02;
+      prop.rotation.x = turns * angle; blades.opacity = 1 - 0.75 * speed; blades.depthWrite = speed < 0.3; disc.material.opacity = 0.2 * speed; disc.visible = speed > 0.02;
     },
     /** Middle of a part in the world. */
-    spot(name: keyof Surfaces, out: THREE.Vector3) { const g = parts[name].geometry; if (!g.boundingBox) g.computeBoundingBox(); return parts[name].localToWorld(g.boundingBox!.getCenter(out)); },
+    spot(name: keyof Surfaces, out: THREE.Vector3) { return parts[name].localToWorld(parts[name].geometry.boundingBox!.getCenter(out)); },
     /** Position of the camera eye in the world. */
     eye: (out: THREE.Vector3) => gimbal.eye.getWorldPosition(out),
   };

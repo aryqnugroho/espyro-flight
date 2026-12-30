@@ -221,6 +221,30 @@ async function hangar(page) {
   const eye = () => page.evaluate(() => window.espyro.camera.position.toArray()), first = await eye(); await page.mouse.move(700, 300); await page.mouse.down(); await page.mouse.move(900, 330, { steps: 5 }); await page.mouse.up(); await page.waitForTimeout(200); const then = await eye(); ok(Math.hypot(...first.map((v, i) => v - then[i])) > 0.3, 'dragging does not turn the view');
   await page.keyboard.press('Escape'); await menu(page); await page.getByRole('button', { name: 'Launcher Start' }).click(); await closed(page); ok((await state(page)).phase === 'rail' && (await state(page)).throttle === 0, 'no way back to the launcher'); ok((await page.evaluate(() => window.espyro.craft.root.position.distanceTo(window.espyro.flight.position))) < 0.1, 'the aircraft stays in the hangar');
 }
+/** The second aircraft: chosen in the hangar, kept after a reload, flown with its own numbers, and with stars of its own. */
+async function crafts(page) {
+  const now = () => page.evaluate(() => { const { craft, flight, progress } = window.espyro; return { id: flight.model.id, mass: flight.mass, stars: progress.stars, foot: document.getElementById('home-craft').textContent, skids: craft.frame.children.some((o) => o.children.some((c) => c.visible && c.children.length === 2)) }; });
+  const pick = (name) => page.locator('#crafts').getByRole('button', { name }).click(), flies = (id) => page.waitForFunction((id) => window.espyro.flight.model.id === id, id);
+  await menu(page); const meshes = await page.evaluateHandle(() => ({ ...window.espyro.craft.parts })); await stand(page, (b) => b.click());
+  // Without the files the present aircraft stays, and the player may try again.
+  await page.route('**/sadya.glb', (r) => r.fulfill({ status: 200, contentType: 'model/gltf-binary', body: 'broken' })); await pick('SADYA'); await page.waitForFunction(() => document.getElementById('craft-note').textContent.includes('gagal dimuat'));
+  ok((await now()).id === 'prigateir' && await page.locator('#crafts').getByRole('button', { name: 'PRIGATEIR', pressed: true }).isVisible(), 'a failed download changes the aircraft'); await shot(page, 'game-crafts-failed'); await page.unroute('**/sadya.glb');
+  await pick('SADYA'); await flies('sadya'); ok(await page.locator('#craft-note').isHidden(), 'the message stays after the download'); ok(await page.evaluate((m) => Object.entries(window.espyro.craft.parts).every(([k, v]) => m[k] === v), meshes), 'the aircraft got new meshes, so the other views lose it');
+  const near = await page.evaluate(() => window.espyro.craft.parts.wingL.geometry.boundingBox.max.z); ok(near > 1030 && near < 1040, `the shape is not that of SADYA: ${near}`);
+  ok((await page.locator('#tags').innerText()).includes('Elevator') && !(await page.locator('#tags').innerText()).includes('Ruddervator'), 'the surfaces have the wrong names'); await fits(page, 'hangar, SADYA'); await shot(page, 'game-crafts');
+  // Elevator and rudder are apart, so both have their full travel at once.
+  await page.keyboard.down('s'); await page.keyboard.down('e'); await surface(page, 2, '23° up'); await surface(page, 3, '23° right'); await page.locator('#views').getByRole('button', { name: 'Tail' }).click(); await page.waitForTimeout(900); await shot(page, 'game-crafts-tail'); await page.keyboard.up('s'); await page.keyboard.up('e');
+  await page.locator('#release').click(); await page.waitForFunction(() => document.getElementById('release').disabled); await page.waitForFunction(() => !document.getElementById('release').disabled);
+  await page.keyboard.press('Escape'); await menu(page); await page.reload(); await menu(page); const kept = await now(); ok(kept.id === 'sadya' && kept.foot === 'SADYA NADYANTARA' && Math.abs(kept.mass - 5.183) < 0.001, `the choice is lost after a reload: ${JSON.stringify(kept)}`);
+  // From the launcher into the air, one package, and into the ground.
+  await page.getByRole('button', { name: 'Launcher Start' }).click(); await closed(page); await page.waitForTimeout(300); await page.keyboard.press('Space'); await page.waitForTimeout(60); await until(page, "f.phase === 'air' && f.above > 15", 20000); await shot(page, 'game-crafts-flight'); ok((await state(page)).speed > 13, 'SADYA leaves the launcher below its stall');
+  await page.keyboard.press('v'); await page.waitForTimeout(150); ok(await page.evaluate(() => { const { camera, craft } = window.espyro; return !craft.parts.prop.layers.test(camera.layers) && craft.parts.body.layers.test(camera.layers); }), 'the propeller stands in the FPV picture'); await shot(page, 'game-crafts-fpv');
+  await page.evaluate(() => { const { sortie } = window.espyro; sortie.drop(); }); await until(page, 'f.mass < 4.7'); await page.keyboard.press('v');
+  await page.keyboard.press('m'); await page.evaluate(() => { const { flight: f, input } = window.espyro; f.toAir(f.position.clone().set(40, 24, 300), 0, 25, 0.2); input.throttle = 0.2; f.attitude.set(-0.5, 0, 0, 0.866); f.velocity.set(0, 0, -25).applyQuaternion(f.attitude); }); await until(page, "f.phase === 'crashed'"); await page.waitForTimeout(500); ok(await page.evaluate(() => { const { craft, flight } = window.espyro; return flight.impact.part === 'nose' && craft.parts.prop.parent !== craft.frame; }), 'the propeller stays on after a dive into the ground'); await shot(page, 'game-crafts-crash'); await opened(page, 'result');
+  // Its stars are its own.
+  await page.evaluate(() => { localStorage.setItem('espyro-flight-progress', JSON.stringify({ best: { dekat: { stars: 3, value: 60 } }, ghost: null })); }); await page.reload(); await menu(page); ok((await now()).stars === 0, 'the stars of PRIGATEIR count for SADYA');
+  await stand(page, (b) => b.click()); await pick('PRIGATEIR'); await flies('prigateir'); await page.keyboard.press('Escape'); await menu(page); const back = await now(); ok(back.stars === 3 && back.foot === 'PRIGATEIR' && Math.abs(back.mass - 4.3) < 0.001 && back.skids, `the way back to PRIGATEIR is not whole: ${JSON.stringify(back)}`); await shot(page, 'game-crafts-back');
+}
 /** The camera on the airframe: the horizon tilts with the wings, while the gimbal keeps it level. */
 async function fpv(page) {
   await menu(page); await airborne(page);
@@ -618,6 +642,7 @@ try {
     ['game-link', standard, link],
     ['game-modes', standard, modes],
     ['game-hangar', wide, hangar],
+    ['game-crafts', wide, crafts],
     ['game-crash', standard, crash],
     ['game-landscape', phone(844, 390), (page) => thumbs(page, 'game-landscape')],
     ['game-portrait', phone(390, 844), (page) => thumbs(page, 'game-portrait')],

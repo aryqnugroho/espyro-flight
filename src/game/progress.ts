@@ -9,9 +9,11 @@ const real = (x: unknown): x is number => typeof x === 'number' && Number.isFini
 /** Stars and records of this browser, apart for each aircraft: their times do not compare. PRIGATEIR keeps the name from when it was the only one. What is read back is checked, because anyone can change it and older versions may have written it. */
 export class Progress {
   best: Record<string, Best> = {}; ghost: Ghost | null = null;
-  private store: string;
-  constructor(craft: AirframeId = 'prigateir') {
-    this.store = craft === 'prigateir' ? STORE : `${STORE}-${craft}`;
+  private store = STORE;
+  constructor(public craft: AirframeId = 'prigateir') { this.open(craft); }
+  /** Turns to the page of another aircraft. */
+  open(craft: AirframeId) {
+    this.craft = craft; this.best = {}; this.ghost = null; this.store = craft === 'prigateir' ? STORE : `${STORE}-${craft}`;
     try {
       const saved = JSON.parse(localStorage.getItem(this.store) ?? '{}'); for (const { id } of PLANS) { const b = saved?.best?.[id]; if (b && real(b.value) && b.value >= 0 && [1, 2, 3].includes(b.stars)) this.best[id] = { stars: b.stars, value: b.value }; }
       const g = saved?.ghost, gates = PLANS.find((p) => p.kind === 'race')!.gates.length; if (g && this.best.gerbang && reals(g.splits) && reals(g.path) && g.splits.length === gates && g.path.length % 7 === 0) this.ghost = { splits: g.splits, path: g.path };

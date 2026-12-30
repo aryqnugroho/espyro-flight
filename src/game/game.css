@@ -121,6 +121,12 @@ button kbd { margin-left: 6px; }
 .sheet label { display: grid; grid-template-columns: 1fr auto; font-weight: 600; font-size: 13px; }
 .sheet output { color: var(--signal); font: 500 12.5px/1.3 var(--mono); }
 .sheet input { grid-column: 1 / -1; }
+#crafts { display: flex; border-bottom: 1px solid var(--hud-line); background: var(--glass-dense); }
+#crafts button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 6px; border: 0; border-right: 1px solid var(--hud-divider); border-radius: 0; background: transparent; color: #fff; font: 500 11.5px/1.2 var(--mono); letter-spacing: 0.02em; }
+#crafts button:last-child { border-right: 0; }
+#crafts button:hover { background: rgb(255 255 255 / 0.12); color: #fff; }
+#crafts [aria-pressed="true"], #crafts [aria-pressed="true"]:hover { background: var(--signal); color: var(--ink); font-weight: 600; }
+#craft-note { padding: 8px 16px; border-bottom: 1px solid var(--hud-line); background: var(--glass-dense); color: #fff; font-size: 12.5px; }
 #tags { position: absolute; inset: 0; overflow: hidden; } #hangar #tags { pointer-events: none; }
 #tags p { position: absolute; left: 0; top: 0; padding: 4px 9px; border: 1px solid var(--hud-line); border-radius: 0; background: var(--glass-dense); color: #fff; font: 500 11px/1.2 var(--mono); white-space: nowrap; }
 #tags p::after { content: ""; position: absolute; left: 50%; top: 100%; width: 1px; height: var(--stem, 12px); margin-left: -0.5px; background: var(--hud-line); }
@@ -416,6 +422,7 @@ label { cursor: pointer; }
   #views { width: 100%; display: grid; grid-template-columns: repeat(4, 1fr); }
   #views button { padding: 0 6px; font-size: 11.5px; }
   #bench { left: 12px; right: 12px; bottom: calc(196px + env(safe-area-inset-bottom)); width: auto; display: grid; grid-template-columns: minmax(0, 1fr) max(194px, 56%); }
+  #crafts, #craft-note { grid-column: 1 / -1; order: -1; }
   #game:has(#hangar:not([hidden])) #gas { left: auto; right: calc(24px + env(safe-area-inset-right)); }
   #eye { border-bottom: 0; border-right: 1px solid var(--hud-line); aspect-ratio: auto; }
   .vf-live { display: none; }
@@ -502,7 +509,7 @@ label { cursor: pointer; }
   #views { grid-column: auto; } #views button { padding: 0 11px; font-size: 11.5px; }
   #game:has(#hangar:not([hidden])) #gas { left: calc(176px + env(safe-area-inset-left)); bottom: calc(16px + env(safe-area-inset-bottom)); height: 108px; }
   #bench { width: 266px; } .sheet { gap: 0; padding: 6px 12px 10px; } .sheet input { margin-top: -8px; } .sheet .pair button { font-size: 12px; padding: 0 6px; }
-  #eye { aspect-ratio: auto; height: clamp(72px, 100dvh - 222px, 148px); }
+  #eye { aspect-ratio: auto; height: clamp(72px, 100dvh - 267px, 148px); }
 
   dialog { padding: 16px 18px; gap: 8px; } dialog h2 { font-size: 19px; } #paused[open] { padding: 14px; grid-template-columns: 330px 1fr; } #paused > div:first-child { gap: 8px; } #paused-text { margin: 0; } #paused .primary, #choices .primary { min-height: 46px; } #paused canvas { min-height: 0; } #won svg { width: 28px; height: 28px; } .columns { gap: 16px 28px; }
 }
