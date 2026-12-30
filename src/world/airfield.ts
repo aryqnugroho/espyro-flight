@@ -3,10 +3,13 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RAIL } from '../flight/flight';
 import { buildHangar, inHangar, HANGAR } from './hangar';
 import { broadleaf, foliage, treeShadows } from './plants';
-import { SUN, stillShadow } from './shading';
+import { SUN, mineralTile, painted, random, stillShadow } from './shading';
 import { FIELD, TOUCHDOWN } from './terrain';
 
 const Y = FIELD.height, SOUTH = FIELD.z + FIELD.length / 2, NORTH = FIELD.z - FIELD.length / 2;
+const MARKERS = Array.from({ length: 18 }, (_, i) => [
+  FIELD.x + (i % 2 ? 1 : -1) * (FIELD.width / 2 + 1.05), NORTH + (SOUTH - NORTH) * Math.floor(i / 2) / 8,
+]);
 /** Low end of the launcher, beside the strip on the side of the pit. It points along the strip. */
 const LAUNCHER = new THREE.Vector3(11, Y, 16);
 const LOW = 0.95, HIGH = 1.5713, RUN = 4.3817, WIDE = 0.23, TUBE = 0.039; // metres, from the team's drawing
@@ -119,7 +122,7 @@ function buildStrip(anisotropy: number) {
     g.save(); g.translate(padX + w / 2, padZ + 16.5); g.rotate(Math.PI); g.scale(0.95, 1.4); g.fillText('19', 0, 0); g.restore();
     g.restore();
   };
-  const strip = patch(pw, pl, 10, anisotropy, (g) => {
+  const strip = patch(pw, pl, 18, anisotropy, (g) => {
     // Crushed dusty gravel shoulder tapering softly to alpha = 0 so edges blend into grass turf.
     g.clearRect(0, 0, pw, pl);
     const sx = g.createLinearGradient(0, 0, pw, 0);
@@ -179,6 +182,18 @@ function buildStrip(anisotropy: number) {
       g.fillStyle = Math.random() < 0.6 ? `rgba(110,102,82,${between(0.28, 0.65)})` : `rgba(82,98,52,${between(0.35, 0.72)})`;
       g.beginPath(); g.arc(side ? padX + between(-0.25, 0.28) : padX + w - between(-0.25, 0.28), between(padZ, padZ + l), between(0.07, 0.32), 0, 7); g.fill();
     }
+    // Project the folded profile onto the same shoulder texture, so it never flickers.
+    for (const [x, z] of MARKERS) {
+      g.save(); g.translate(x + pw / 2, z + pl / 2);
+      g.fillStyle = 'rgba(16,21,24,.66)';
+      const dx = -.385 * SUN.x / SUN.y, dz = -.385 * SUN.z / SUN.y;
+      g.beginPath();
+      g.moveTo(-.5, .28); g.lineTo(.5, .28); g.lineTo(.5, -.28);
+      g.lineTo(dx + .5, dz); g.lineTo(dx - .5, dz); g.closePath(); g.fill();
+      g.fillStyle = 'rgba(9,12,15,.8)';
+      for (const side of [-1, 1]) g.fillRect(-.53, side * .25 - .07, 1.06, .14);
+      g.restore();
+    }
   }, {
     density: 6, normalStrength: 1.05,
     roughness(g) {
@@ -211,6 +226,18 @@ function buildStrip(anisotropy: number) {
       for (let i = 0; i < 24; i++) { let x = between(padX + 0.4, padX + w - 0.4), z = between(padZ + 2, padZ + l - 2); g.beginPath(); g.moveTo(x, z); for (let k = 0; k < 4; k++) g.lineTo(x += between(-0.7, 0.7), z += between(-0.9, 0.9)); g.stroke(); }
     },
   });
+  // Keep millimetre-scale stone independent of the full-length markings map.
+  strip.material.onBeforeCompile = shader => {
+    shader.uniforms.aggregate = { value: mineralTile() };
+    shader.fragmentShader = 'uniform sampler2D aggregate;\n' + shader.fragmentShader.replace('#include <map_fragment>', `
+      #include <map_fragment>
+      vec2 metres = (vMapUv - .5) * vec2(${pw.toFixed(2)}, ${pl.toFixed(2)});
+      vec2 rock = texture2D(aggregate, metres / 2.4).rg - vec2(.50,.46);
+      float verge = smoothstep(${(w/2-.12).toFixed(2)}, ${(w/2+.12).toFixed(2)}, abs(metres.x) + rock.g * .55);
+      diffuseColor.rgb *= 1.0 + mix(rock.r * .98 + rock.g * .27, rock.g * 1.48, verge);
+      diffuseColor.a = clamp(diffuseColor.a + verge * rock.g * diffuseColor.a * (1.0 - diffuseColor.a), 0.0, 1.0);
+    `);
+  };
   strip.position.set(FIELD.x, Y + 0.03, FIELD.z);
   return strip;
 }
@@ -295,7 +322,7 @@ function buildPitTrees() {
   return g.add(trees, treeShadows(PIT_TREES.map(([x, z, r]) => ({ x, y: Y, z, r: r * 0.9, high: treeHeight(r) * 0.92 }))));
 }
 /** Where no grass grows: asphalt runway, launcher, path, tent and bare pit soil. */
-export const bareAtField = (x: number, z: number) => (Math.abs(x - FIELD.x) < FIELD.width / 2 + 0.65 && Math.abs(z - FIELD.z) < FIELD.length / 2 + 0.65) || (x > 4 && x < 40 && Math.abs(z + 11.4) < 1.1) || Math.hypot((x - 31) / 8, (z + 20) / 14) < 1 || Math.hypot((x - 32) / 8, (z + 2) / 8) < 1 || (Math.abs(x - TENT.x) < 4 && Math.abs(z - TENT.z) < 3) || (Math.abs(x - HANGAR.x + 1) < 5.5 && Math.abs(z - HANGAR.z) < 4);
+export const bareAtField = (x: number, z: number) => (Math.abs(x - FIELD.x) < FIELD.width / 2 + 1.85 && Math.abs(z - FIELD.z) < FIELD.length / 2 + 0.65) || (x > 4 && x < 40 && Math.abs(z + 11.4) < 1.1) || Math.hypot((x - 31) / 8, (z + 20) / 14) < 1 || Math.hypot((x - 32) / 8, (z + 2) / 8) < 1 || (Math.abs(x - TENT.x) < 4 && Math.abs(z - TENT.z) < 3) || (Math.abs(x - HANGAR.x + 1) < 5.5 && Math.abs(z - HANGAR.z) < 4);
 
 function buildLauncher() {
   const g = new THREE.Group(), steel = paint('#aeb8c2', 0.34, 0.74, 2), t = TUBE / 2, foot = paint('#5d6976', 0.48, 0.62, 2);
@@ -649,12 +676,50 @@ function buildContactAO() {
   return mesh;
 }
 
+// Folded low-profile marker with two reflective faces and a recessed dark base.
+// The end profile and exposed lip remain visible from the side of the launcher.
+function buildMarkers() {
+  const map = painted(256, 128, g => {
+    const rnd = random(401);
+    const coat = g.createLinearGradient(0, 0, 0, 128);
+    coat.addColorStop(0, '#ffcf16'); coat.addColorStop(.7, '#eaa307'); coat.addColorStop(1, '#956008');
+    g.fillStyle = coat; g.fillRect(0, 0, 256, 128);
+    for (const x of [35, 198]) {
+      g.fillStyle = '#473b24'; g.fillRect(x - 2, 4, 27, 118);
+      g.fillStyle = '#ece9d8'; g.fillRect(x, 5, 23, 115);
+    }
+    g.fillStyle = '#ffdf61'; g.fillRect(0, 0, 256, 5);
+    g.fillStyle = '#483719'; g.fillRect(0, 119, 256, 9);
+    for (let i = 0; i < 2200; i++) {
+      g.fillStyle = i % 3 ? 'rgba(54,34,12,.21)' : 'rgba(255,248,183,.44)';
+      g.fillRect(rnd() * 256, 125 * Math.sqrt(rnd()), rnd() * 2, 1);
+    }
+    for (const x of [13, 243]) for (const y of [15, 106]) {
+      g.fillStyle = '#473821'; g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill();
+      g.fillStyle = '#c9c6b5'; g.beginPath(); g.arc(x + .6, y - 1, 2.6, 0, 7); g.fill();
+    }
+  });
+  const parts = [];
+  for (const side of [-1, 1]) {
+    const face = new THREE.BoxGeometry(.98, .44, .025);
+    const uv = face.attributes.uv;
+    for (let i = 0; i < 16; i++) uv.setXY(i, .5, i < 8 ? .36 : .93);
+    face.rotateX(side * -.64).translate(0, .21, side * .131);
+    parts.push(face);
+    const foot = new THREE.BoxGeometry(1.02, .045, .108).translate(0, .053, side * .25);
+    for (let i = 0; i < foot.attributes.uv.count; i++) foot.attributes.uv.setXY(i, .5, .035);
+    parts.push(foot);
+  }
+  const boards = new THREE.InstancedMesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ map, roughness: .56 }), MARKERS.length);
+  const matrix = new THREE.Matrix4();
+  MARKERS.forEach(([x,z], i) => boards.setMatrixAt(i, matrix.makeTranslation(x, Y, z)));
+  boards.receiveShadow = true;
+  return boards;
+}
+
 export async function buildAirfield(renderer: THREE.WebGLRenderer) {
   const group = new THREE.Group(), papi = buildPapi(), guide = buildGuide(), sock = buildSock(), still = new THREE.Group();
-  // Low-profile aviation gable runway edge marker boards (white/yellow triangular prism).
-  const markerGeo = new THREE.CylinderGeometry(0.28, 0.42, 0.34, 3).rotateY(Math.PI / 6).scale(0.65, 1, 1.75);
-  const boards = new THREE.InstancedMesh(markerGeo, paint('#f2c900', 0.55, 0.05, 0), 18), o = new THREE.Object3D();
-  for (let i = 0; i < 18; i++) { o.position.set(FIELD.x + (i % 2 ? 1 : -1) * (FIELD.width / 2 + 1.05), Y + 0.17, NORTH + ((SOUTH - NORTH) * Math.floor(i / 2)) / 8); o.updateMatrix(); boards.setMatrixAt(i, o.matrix); }
+  const boards = buildMarkers();
   // Alternating red/white windsock pole with concrete base collar.
   const poleGroup = new THREE.Group();
   poleGroup.add(box(0.32, 0.18, 0.32, paint('#7c848c', 0.88, 0, 4), sock.at.x, Y + 0.09, sock.at.z));

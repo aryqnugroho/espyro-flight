@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { WIDTH, roadNetwork } from './roads';
+import { WIDTH, roadNetwork, roadPoints } from './roads';
 import { SKY } from './atmosphere';
-import { SUN, painted, patch, random, stillShadow } from './shading';
+import { SUN, mineralTile, painted, patch, random, stillShadow } from './shading';
 import { FIELD, groundHeight } from './terrain';
 
 /** Outline of a set of points, for the shadow of a house: its footprint and its top moved away from the sun. */
@@ -183,36 +183,49 @@ export function buildPoles(candidates: [number, number, number][], occupied: (p:
 /** Roads and the railway from OpenStreetMap, as ribbons on the ground with their markings, rails and worn edges. */
 export function buildRoads(roads: number[][]) {
   const COLOUR = ['#646567', '#57595b', '#676867', '#8d8981', '#a08c6b', '#7d7468'].map((c) => new THREE.Color(c)), position: number[] = [], colour: number[] = [], lane: number[] = [], index: number[] = [];
-  for (const [kind, ...line] of roads) {
-    const points: [number, number][] = []; let along = 0;
-    for (let i = 0; i + 3 < line.length; i += 2) { const [x, z, u, v] = line.slice(i, i + 4), parts = Math.ceil(Math.hypot(u - x, v - z) / 24); for (let k = 0; k < parts; k++) points.push([x + ((u - x) * k) / parts, z + ((v - z) * k) / parts]); }
-    points.push([line.at(-2)!, line.at(-1)!]);
-    points.forEach(([x, z], i) => {
-      const [a, b] = points[Math.max(0, i - 1)], [c, d] = points[Math.min(points.length - 1, i + 1)], l = Math.hypot(c - a, d - b) || 1, w = WIDTH[kind] / 2, nx = (-(d - b) / l) * w, nz = ((c - a) / l) * w, k = position.length / 3, step = i ? Math.hypot(x - a, z - b) : 0; along += step;
-      for (const s of [1, -1]) { position.push(x + nx * s, Math.max(groundHeight(x, z), groundHeight(x + nx * s, z + nz * s)) + 0.12, z + nz * s); COLOUR[kind].toArray(colour, colour.length); lane.push(s * w, along, kind); }
+  const network = roadNetwork(roads);
+  // Paint minor roads first, then the through lanes and finally the rails.
+  const priority = (r: number[]) => r[0] === 5 ? -1 : r[0];
+  for (const road of [...roads].sort((a, b) => priority(b) - priority(a))) {
+    const kind = road[0], points = roadPoints(road, network.cuts.get(road));
+    points.forEach(([x, z, along, left, right], i) => {
+      const [a, b] = points[Math.max(0, i - 1)], [c, d] = points[Math.min(points.length - 1, i + 1)];
+      // Bisect unit tangents so a short segment cannot skew a long neighbour.
+      const l = Math.hypot(x - a, z - b) || 1, r = Math.hypot(c - x, d - z) || 1;
+      const tx = (x - a) / l + (c - x) / r, tz = (z - b) / l + (d - z) / r;
+      const w = WIDTH[kind] / 2, k = position.length / 3;
+      const span = w / Math.max(.65, i ? (tx * (x - a) + tz * (z - b)) / l : 1);
+      const nx = -tz * span, nz = tx * span;
+      for (const s of [1, -1]) { position.push(x + nx * s, Math.max(groundHeight(x, z), groundHeight(x + nx * s, z + nz * s)) + 0.12, z + nz * s); COLOUR[kind].toArray(colour, colour.length); lane.push(s * w, along, kind, s === 1 ? left : right); }
       if (i) index.push(k - 2, k, k - 1, k - 1, k, k + 1);
     });
   }
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(colour, 3)); geo.setAttribute('lane', new THREE.Float32BufferAttribute(lane, 3)); geo.setIndex(index); geo.computeVertexNormals();
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(colour, 3)); geo.setAttribute('lane', new THREE.Float32BufferAttribute(lane, 4)); geo.setIndex(index); geo.computeVertexNormals();
   const mesh = new THREE.Mesh(geo, patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -30 }), {
-    vertexHead: 'attribute vec3 lane; varying vec3 vLane;', vertex: 'vLane = lane;', head: 'varying vec3 vLane;', colour: `
+    uniforms: { aggregate: { value: mineralTile() } },
+    vertexHead: 'attribute vec4 lane; varying vec4 vLane;', vertex: 'vLane = lane;', head: 'uniform sampler2D aggregate; varying vec4 vLane;', colour: `
     float px = max(length(dFdx(vLane.xy)), length(dFdy(vLane.xy))), near = 1.0 - smoothstep(0.12, 0.5, px), side = abs(vLane.x), kind = floor(vLane.z + 0.5);
     float half_ = kind < 0.5 ? 5.5 : kind < 1.5 ? 4.25 : kind < 2.5 ? 3.5 : kind < 3.5 ? 2.1 : kind < 4.5 ? 1.5 : 1.7, rough_ = noise2(vWorld.xz * 0.9);
     diffuseColor.rgb *= 0.88 + 0.24 * noise2(vWorld.xz * vec2(0.23, 0.19)) + (rough_ - 0.5) * 0.12 * near;
+    vec2 grain = texture2D(aggregate, vWorld.xz / 2.4).rg - vec2(.50,.46);
     if (kind < 2.5) {
+      float stripe = smoothstep(.15, .85, vLane.w);
       float aa = clamp(px * 0.52, 0.015, 0.35);
       float edge = 1.0 - smoothstep(0.08 - aa, 0.08 + aa, abs(side - half_ + 0.56));
       float dash = (1.0 - smoothstep(0.08 - aa, 0.08 + aa, side)) * step(fract(vLane.y / 8.0), 0.45);
       float shoulder = smoothstep(half_ - 0.47, half_ - 0.16, side + 0.19 * (rough_ - 0.5));
+      float seam = 1.0 - smoothstep(.01, .055 + aa, abs(side - half_ * .68 + .04 * rough_));
+      diffuseColor.rgb *= 1.0 + .94 * grain.r + .32 * (rough_ - .5) - .17 * seam * near * stripe;
       float rubber = abs(abs(side - half_ * 0.46) - 0.79);
-      diffuseColor.rgb *= 1.0 - 0.19 * (1.0 - smoothstep(0.08, 0.46, rubber)) * near;
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24,0.205,0.15) * (0.65 + rough_), shoulder);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78,0.76,0.66), near * (0.6 + 0.35 * rough_) * max(edge, dash));
+      diffuseColor.rgb *= 1.0 - 0.24 * (1.0 - smoothstep(0.08, 0.46, rubber)) * near * stripe;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24,0.205,0.15) * (.6 + .8 * rough_ + grain.g), shoulder * stripe);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78,0.76,0.66), near * (0.62 + 0.28 * rough_ + 0.24 * grain.r) * max(edge * stripe, dash * smoothstep(.08,.38,vLane.w)));
     } else if (kind > 4.5) {
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.21, 0.18), near * step(side, 1.0) * step(fract(vLane.y / 0.65), 0.4)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.35, 0.30), (1.0 - smoothstep(0.2, 0.8, px)) * step(abs(side - 0.55), 0.06));
-    } else if (kind > 3.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.27, 0.12), 0.6 * near * smoothstep(0.45, 0.1, side + 0.3 * rough_));
+    } else if (kind > 3.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.27, 0.12), 0.6 * near * (1.0 - smoothstep(0.1, 0.45, side + 0.3 * rough_)));
+    if (kind > 2.5) diffuseColor.rgb *= .96 + grain.g + .35 * grain.r;
     diffuseColor.a *= 1.0 - smoothstep(half_ - 0.35 - (kind < 1.5 ? 0.0 : 0.9 * rough_), half_, side);`,
   })); mesh.receiveShadow = true; mesh.renderOrder = 1;
   mesh.material.forceSinglePass = true;
-  return { mesh, ...roadNetwork(roads) };
+  return { mesh, paved: network.paved, poles: network.poles };
 }

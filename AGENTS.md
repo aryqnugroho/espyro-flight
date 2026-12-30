@@ -50,6 +50,8 @@ The owner has judged and accepted the present look (2026-12-27) and does not wan
 
 - Broadleaf crowns share the existing plant atlas. Keep pit trees at or below 1,051 triangles each and distant trees at 32. The nearby tree batch replaces up to 14 desktop or 6 mobile instances within 42 m, with a 4 m retention margin. After building, run `node tests/trees-page.mjs` separately from other GPU tests to inspect the pit, underside, crown, overhead and village views.
 
+- Foliage and its shadow pass use the same wind displacement in metres, driven by `air.wind` and `air.drift`. Keep calm air still. Road openings are computed from the spatial grid in `roads.ts`, preserving the opposite shoulder at T junctions. The airstrip and roads share `mineralTile()` with the ground. Run `node tests/surfaces-page.mjs` after building to check the runway, junctions and pit on both viewport sizes.
+
 ## Before a commit
 
 Run `pnpm build`, `pnpm test` and `pnpm test:page`, and look at the pictures in `tests/out/`. One local commit per finished task, with Why, Changed, Verified and Open. Never push or add a remote unless the owner asks: `origin` is a public GitHub repository, and every push to `main` is built and deployed to the live site by Cloudflare Workers Builds (`wrangler.jsonc` serves `dist/`).

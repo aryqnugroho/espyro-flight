@@ -120,20 +120,23 @@ export function foliage(small = false) {
   const map = plants(small);
   const windVertex = `
     #ifdef USE_INSTANCING
-      vec2 stand = instanceMatrix[3].xz;
-      float swayH = smoothstep(1.2, 8.2, position.y);
-      float outR = length(position.xz);
-      float swing = sin(seconds * 1.55 + stand.x * 0.21 + stand.y * 0.13) + 0.45 * sin(seconds * 3.4 + stand.x * 0.4 + position.x * 0.7);
-      float flutter = sin(seconds * 4.8 + position.x * 1.9 + position.z * 1.7 + stand.y * 0.3) * 0.018 * min(1.0, outR / 3.0);
-      vec2 windDir = normalize(windXZ + vec2(0.0001, 0.00005));
-      vec2 push = (windXZ + windDir * 0.5) * (0.55 + 0.65 * swing) * 0.0008 + windDir * flutter;
-      vec2 localWind = push * mat2(instanceMatrix[0].xz, instanceMatrix[2].xz);
-      transformed.xz += localWind * swayH * position.y * 1.4;
+      // Advect gusts with integrated wind, independent of tree rotation and size.
+      mat2 basis = mat2(instanceMatrix[0].xz, instanceMatrix[2].xz);
+      vec2 stand = instanceMatrix[3].xz - windTravel;
+      vec2 branch = basis * position.xz;
+      float height = position.y * instanceMatrix[1].y;
+      float crown = smoothstep(1.8, 10.0, height);
+      float gust = .82 + .19 * sin(dot(stand, vec2(.21,.44))) + .11 * sin(dot(stand, vec2(-.57,.27)));
+      float tips = smoothstep(.25, 3.8, length(branch)) * smoothstep(.1, 2.5, height);
+      float rustle = .63 + .24 * sin(dot(stand + branch, vec2(.83,1.47)) + height * .38);
+      vec2 push = windXZ * (.043 * crown * crown * gust + .016 * tips * rustle);
+      // Invert the orthogonal scaled instance basis. Roots stay fixed in calm air and gusts.
+      transformed.xz += (push * basis) / max(vec2(dot(basis[0],basis[0]), dot(basis[1],basis[1])), vec2(.0001));
     #endif`;
   const material = patch(new THREE.MeshLambertMaterial({ map, vertexColors: true, alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide }), {
     colour: `if (vMapUv.x < 0.5 || vMapUv.y > 0.5) diffuseColor.rgb /= max(sampledDiffuseColor.a, 0.1);`,
-    uniforms: { seconds: air.time, windXZ: air.wind },
-    vertexHead: 'uniform float seconds; uniform vec2 windXZ; varying vec3 vPlantN;',
+    uniforms: { windTravel: air.drift, windXZ: air.wind },
+    vertexHead: 'uniform vec2 windTravel; uniform vec2 windXZ; varying vec3 vPlantN;',
     vertex: `vPlantN = normalize(inverseTransformDirection(transformedNormal, viewMatrix));\n${windVertex}`,
     head: 'varying vec3 vPlantN;',
   });
@@ -168,9 +171,9 @@ export function foliage(small = false) {
   // Alpha-tested depth material for dappled real-time shadows when enabled on near trees.
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: 0.45, side: THREE.DoubleSide });
   depth.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { seconds: air.time, windXZ: air.wind });
+    Object.assign(s.uniforms, { windTravel: air.drift, windXZ: air.wind });
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float seconds; uniform vec2 windXZ;')
+      .replace('#include <common>', '#include <common>\nuniform vec2 windTravel; uniform vec2 windXZ;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${windVertex}`);
   };
 
@@ -522,7 +525,7 @@ export function buildGrass(ground: THREE.Texture, count: number, reach: number, 
   for (const a of [0, 1.9]) card(s, TUFT, new THREE.Vector3(0, 0.075, 0), new THREE.Vector3(Math.cos(a) * 0.32, 0, Math.sin(a) * 0.32), new THREE.Vector3(0, 0.095, 0), up, white);
   const base = foliage().material as THREE.MeshLambertMaterial, material = patch(new THREE.MeshLambertMaterial({ map: base.map, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide }), {
     colour: 'diffuseColor.rgb = vSoil * vTint * (0.48 + 0.64 * diffuseColor.r / max(sampledDiffuseColor.a, 0.1));', head: 'varying vec3 vSoil; varying vec3 vTint;',
-    uniforms: { soil: { value: ground }, seconds: air.time, windXZ: air.wind }, vertexHead: 'uniform sampler2D soil; uniform float seconds; uniform vec2 windXZ; varying vec3 vSoil; varying vec3 vTint;',
+    uniforms: { soil: { value: ground }, windTravel: air.drift, windXZ: air.wind }, vertexHead: 'uniform sampler2D soil; uniform vec2 windTravel; uniform vec2 windXZ; varying vec3 vSoil; varying vec3 vTint;',
     vertex: `vec4 foot = instanceMatrix[3]; vSoil = texture2D(soil, vec2(foot.x, -foot.z) / ${(2 * HALF).toFixed(1)} + 0.5).rgb;
       #ifdef USE_INSTANCING_COLOR
         vTint = instanceColor;
@@ -530,10 +533,9 @@ export function buildGrass(ground: THREE.Texture, count: number, reach: number, 
         vTint = vec3(1.0);
       #endif
       transformed *= 1.0 - smoothstep(0.52, 1.0, distance(foot.xyz, cameraPosition) / ${reach.toFixed(1)});
-      vec2 windDir = normalize(windXZ + vec2(0.0001, 0.00005));
-      float gust = sin(seconds * 1.9 + dot(foot.xz, windDir) * 0.24) * 0.55 + sin(seconds * 3.1 + foot.x * 0.7 + foot.z * 0.45) * 0.45;
-      vec2 push = (windXZ + windDir * 0.45) * (0.55 + gust * 0.7);
-      vec2 localWind = push * mat2(instanceMatrix[0].xz, instanceMatrix[2].xz);
+      float gust = .65 + .25 * sin(dot(foot.xz - windTravel, vec2(.83,1.47)));
+      mat2 basis = mat2(instanceMatrix[0].xz, instanceMatrix[2].xz);
+      vec2 localWind = (windXZ * gust * basis) / max(vec2(.001), vec2(dot(basis[0],basis[0]), dot(basis[1],basis[1])));
       transformed.xz += localWind * 0.06 * max(0.0, position.y);`,
   });
   const cut = material.onBeforeCompile; material.onBeforeCompile = (sh, r) => { cut(sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'); };

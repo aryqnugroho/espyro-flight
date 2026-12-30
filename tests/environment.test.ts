@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { Line3, PerspectiveCamera, Quaternion, Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import { Chase } from '../src/game/chase';
-import { roadNetwork, WIDTH } from '../src/world/roads';
+import { roadNetwork, roadPoints, WIDTH } from '../src/world/roads';
 import { buildTraffic, carriageways } from '../src/world/traffic';
 
 const { roads }: { roads: number[][] } = JSON.parse(readFileSync('public/map/features.json', 'utf8'));
@@ -60,4 +60,25 @@ test('chase zoom damps a speed step independently of frame rate and honours calm
   expect(lens(60)).toBeLessThan(60);
   expect(lens(60)).toBeCloseTo(lens(30));
   expect(lens(60, true)).toBeCloseTo(58.8);
+});
+
+
+test('T junctions open just the connecting side, regardless of branch direction or input order', () => {
+  const main = [1, -48, 0, 48, 0];
+  for (const spur of [[2, 0, 0, 0, 20], [2, 0, 20, 0, 0]]) {
+    for (const input of [[main, spur], [spur, main]]) {
+      const { cuts } = roadNetwork(input);
+      const points = roadPoints(main, cuts.get(main));
+      expect(points.find(p => p[0] === 0)?.slice(3)).toEqual([0, 1]);
+      expect(points[0].slice(3)).toEqual([1, 1]);
+      expect(roadPoints(spur, cuts.get(spur)).find(p => p[1] === 0)?.slice(3)).toEqual([0, 0]);
+    }
+  }
+});
+
+test('crossings clear both edges while parallel lanes and rails retain their markings', () => {
+  const main = [1, -48, 0, 48, 0], cross = [2, 0, -24, 0, 24];
+  const { cuts } = roadNetwork([main, cross]);
+  expect(roadPoints(main, cuts.get(main)).find(p => p[0] === 0)?.slice(3)).toEqual([0, 0]);
+  expect(roadNetwork([main, [1, -48, 8, 48, 8], [5, 0, -10, 0, 10]]).cuts.size).toBe(0);
 });

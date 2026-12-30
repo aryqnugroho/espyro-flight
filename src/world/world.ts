@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { buildHouses, buildPoles, buildRoads } from './built';
 import { buildBushes, buildGrass, buildTrees, foliage } from './plants';
 import { SKY, SUNLIGHT } from './atmosphere';
-import { SUN, air, painted, patch, random } from './shading';
+import { SUN, air, mineralTile, painted, patch, random } from './shading';
 import { CELL, CELLS, HALF, coverMap, gridAt, gridHeight, groundHeight } from './terrain';
 import { trafficShadows } from './traffic-shadows';
 import { buildTraffic, buildTrain } from './traffic';
@@ -47,15 +47,15 @@ function stubble(small: boolean) {
     g.fillStyle = '#787878'; g.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 14500; i++) {
       const x = rnd() * 512, y = rnd() * 512, angle = rnd() * 6.28 + Math.sin(y * .04);
-      const length = 3 + rnd() * 14, dx = Math.cos(angle) * length, dy = Math.sin(angle) * length;
+      const length = 2 + rnd() * 10, dx = Math.cos(angle) * length, dy = Math.sin(angle) * length;
       const v = Math.floor(83 + rnd() * 152);
-      g.lineWidth = .65 + rnd() * 1.65;
+      g.lineWidth = .55 + rnd() * 1.25;
       for (const u of [x, x + (x < 256 ? 512 : -512)]) {
         if (u < -18 || u > 530) continue;
         for (const t of [y, y + (y < 256 ? 512 : -512)]) {
           if (t < -18 || t > 530) continue;
           for (const off of [-1.5, 0]) {
-            g.strokeStyle = off ? 'rgba(20,20,20,.52)' : `rgb(${v},${v},${v})`;
+            g.strokeStyle = off ? 'rgba(20,20,20,.37)' : `rgb(${v},${v},${v})`;
             g.beginPath(); g.moveTo(u + off, t); g.lineTo(u + dx + off, t + dy); g.stroke();
           }
         }
@@ -80,10 +80,10 @@ function buildTerrain(ground: THREE.Texture, small: boolean, noise: THREE.Textur
   cover.minFilter = cover.magFilter = THREE.LinearFilter; cover.needsUpdate = true; plots.wrapS = plots.wrapT = THREE.RepeatWrapping; plots.anisotropy = 8;
   // One pixel of the satellite picture is 10 m. Plots, banks and tufts add what it cannot show; near the ground they also show the speed.
   const material = patch(new THREE.MeshLambertMaterial({ map: ground }), {
-    uniforms: { stems: { value: stubble(small) }, coverMap: { value: cover }, plotMap: { value: plots }, noiseMap: { value: noise }, drift: air.drift, ...SKY.uniforms },
+    uniforms: { aggregate: { value: mineralTile() }, stems: { value: stubble(small) }, coverMap: { value: cover }, plotMap: { value: plots }, noiseMap: { value: noise }, drift: air.drift, ...SKY.uniforms },
     vertexHead: `varying vec3 vWorldN;`,
     vertex: `vWorldN = normalize(mat3(modelMatrix) * objectNormal);`,
-    head: `uniform sampler2D stems, coverMap, plotMap, noiseMap; uniform vec2 drift; varying vec3 vWorldN; ${SKY.glsl}`,
+    head: `uniform sampler2D aggregate, stems, coverMap, plotMap, noiseMap; uniform vec2 drift; varying vec3 vWorldN; ${SKY.glsl}`,
     colour: `
     vec2 at = vWorld.xz; float broad = texture2D(noiseMap, at / 410.0).r, middle = texture2D(noiseMap, at / 67.0).r, fine = texture2D(noiseMap, mat2(0.8, 0.6, -0.6, 0.8) * at / 11.0).r * 0.6 + texture2D(noiseMap, mat2(0.28, 0.96, -0.96, 0.28) * at / 29.0).r * 0.4;
     vec2 bend = vec2(textureLod(noiseMap, at / 4100.0, 5.0).r, textureLod(noiseMap, at.yx / 4700.0 + 0.3, 5.0).r) - 0.5; // so smooth that plots stay plots
@@ -94,21 +94,25 @@ function buildTerrain(ground: THREE.Texture, small: boolean, noise: THREE.Textur
     float tuft = texture2D(noiseMap, mat2(0.6, 0.8, -0.8, 0.6) * at / 2.3).r;
     float grit = texture2D(noiseMap, mat2(0.92, -0.39, 0.39, 0.92) * at / 0.85).r;
     vec3 soil = mix(vec3(grey), diffuseColor.rgb, 0.86), land = soil * (0.50 + 0.36 * middle + 0.28 * fine + 0.18 * tuft + 0.05 * grit);
-    vec3 blades = texture2D(stems, at * 0.25).rgb;
+    vec3 blades = texture2D(stems, at * .25 + .16 * vec2(fine, middle)).rgb;
+    vec2 stones = texture2D(aggregate, at / 2.4).rg - vec2(.50,.46);
+    float patches = texture2D(noiseMap, at / 5.7 + .08 * vec2(tuft, middle)).r;
+    float exposed = smoothstep(.54, .73, .54 * patches + .32 * fine + .14 * grit);
     float straw = smoothstep(0.52, 0.81, 0.42 * middle + 0.32 * fine + 0.26 * tuft);
     land *= mix(vec3(0.86, 1.02, 0.88), vec3(1.42, 1.08, 0.68), straw);
-    land *= 1.0 + (blades.r - 0.49) * 1.38 + 0.24 * (tuft - 0.5);
+    land *= 1.0 + (blades.r - 0.49) * 1.05 + 0.33 * (tuft - 0.5) + .52 * (patches - .5);
+    land = mix(land, vec3(.188,.132,.074) * (.9 + stones.g + .45 * stones.r), exposed * .68);
     // Variation at the scale of a field, then soft mowed grass stripes beside the runway.
     land *= mix(vec3(0.76, 0.85, 0.78), vec3(1.26, 1.13, 0.92), broad);
     float verge = (1.0 - smoothstep(6.0, 28.0, abs(at.x))) * (1.0 - smoothstep(74.0, 120.0, abs(at.y)));
-    land *= 1.0 + verge * (0.075 * sin(2.4 * at.x + middle * 0.4) + 0.18 * (fine - 0.5));
+    land *= 1.0 + verge * (0.12 * sin(2.4 * at.x + middle * 0.4) + 0.18 * (fine - 0.5));
     // Subtle dirt & gravel splatting hugging strip shoulders, pit apron, and steeper slopes.
     float stripEdge = (1.0 - smoothstep(4.6, 7.0 + 1.5 * middle, abs(at.x))) * (1.0 - smoothstep(72.0, 77.0, abs(at.y)));
     float pitZone = (1.0 - smoothstep(10.0, 28.0, length(at - vec2(32.0, -4.0)))) * smoothstep(0.4, 0.78, fine + 0.25 * broad - 0.1);
     float slopeMask = (1.0 - smoothstep(0.86, 0.975, abs(vWorldN.y))) * (1.0 - wet);
-    vec3 gravel = vec3(0.28, 0.26, 0.19) * (0.76 + 0.32 * fine + 0.14 * grit);
-    vec3 dryEarth = vec3(0.24, 0.22, 0.15) * (0.78 + 0.26 * tuft + 0.12 * grit);
-    land = mix(land, gravel, clamp(stripEdge * (0.22 + 0.32 * fine) + slopeMask * 0.55, 0.0, 0.42));
+    vec3 gravel = vec3(0.28, 0.26, 0.19) * (0.66 + 0.46 * fine + 0.19 * grit + 1.2 * stones.g);
+    vec3 dryEarth = vec3(0.24, 0.22, 0.15) * (0.72 + 0.34 * tuft + 0.18 * grit + stones.g);
+    land = mix(land, gravel, clamp(stripEdge * (0.22 + 0.32 * fine + .34 * (patches - .5)) + slopeMask * 0.55, 0.0, 0.42));
     land = mix(land, dryEarth, clamp(pitZone * 0.26, 0.0, 0.26));
     // Richer agricultural plot variety and crisper irrigation bunds/ditches.
     vec3 crop = land * (0.22 + 1.58 * plot.r); crop = mix(crop, crop.g * vec3(1.36, 1.14, 0.48), 0.78 * plot.g); crop = mix(crop, land * vec3(0.84, 0.76, 0.58), 0.94 * plot.b);
@@ -140,7 +144,7 @@ function buildTerrain(ground: THREE.Texture, small: boolean, noise: THREE.Textur
       float distCam = length(vWorld - cameraPosition);
       float bumpFade = (1.0 - smoothstep(24.0, 120.0, distCam)) * (1.0 - wet);
       if (bumpFade > 0.005) {
-        vec2 relief = (blades.gb - vec2(128.0 / 255.0)) * 0.65;
+        vec2 relief = (blades.gb - vec2(128.0 / 255.0)) * 0.43;
         vec3 wSlope = vec3(relief.x, 0.0, relief.y) * bumpFade;
         normal = normalize(normal + mat3(viewMatrix) * wSlope);
       }

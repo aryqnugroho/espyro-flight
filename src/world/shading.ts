@@ -37,3 +37,32 @@ export const stillShadow = (opacity: number) => new THREE.MeshBasicMaterial({
   color: '#0c191c', transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -90,
   stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
 });
+
+// A single repeating aggregate tile shared by the strip, roads and exposed soil.
+// Red holds fine asphalt grain, green holds larger gravel with a sunlit rim.
+let aggregate: THREE.Texture | undefined;
+export function mineralTile() {
+  if (aggregate) return aggregate;
+  const tile = painted(256, 256, g => {
+    const rnd = random(739), pixels = g.createImageData(256, 256);
+    const data = pixels.data;
+    for (let i = 0; i < data.length; i += 4) {
+      data[i] = 38 + 91 * (rnd() + rnd());
+      data[i + 1] = 62 + 92 * rnd();
+      data[i + 3] = 255;
+    }
+    for (let i = 0; i < 1800; i++) {
+      const cx = Math.floor(256 * rnd()), cy = Math.floor(256 * rnd());
+      const radius = .8 + 3.4 * rnd() ** 3, shade = 78 + 115 * rnd();
+      for (let y = -4; y <= 4; y++) for (let x = -5; x <= 5; x++) {
+        const d = (x + y * .34) ** 2 + 1.6 * y * y;
+        if (d > radius * radius) continue;
+        const index = 4 * (((cy + y) & 255) * 256 + ((cx + x) & 255));
+        data[index + 1] = shade + 58 * (x - y * .4) / radius;
+      }
+    }
+    g.putImageData(pixels, 0, 0);
+  }, true);
+  tile.wrapS = tile.wrapT = THREE.RepeatWrapping;
+  return aggregate = tile;
+}
