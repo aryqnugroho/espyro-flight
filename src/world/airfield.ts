@@ -16,14 +16,9 @@ export const ON_RAIL = new THREE.Vector3(LAUNCHER.x, Y + LOW + 0.9 * Math.tan(RA
 const TENT = { x: 36, z: -13, wide: 6, long: 4, high: 3 };
 /** Trees between the pit and the access road, traced from the owner's picture: x, z and radius of the crown in metres. */
 const PIT_TREES = [[47.7, -60.1, 9.8], [45.8, -51.2, 7.6], [46.3, -33.8, 8.6], [54.7, -35.6, 6.4], [49.1, -15.1, 8.8], [50.5, -1.9, 6.6], [43.8, 10.9, 7.4], [49.5, 13.1, 7.4], [47.3, 25.6, 8.4], [46.5, 40.4, 7.4], [51.9, 43, 7.4], [49.5, 55.7, 4.6]];
-/** Eyes of the pilot: behind the launcher and a few steps to the side, clear of the rail, with the strip and the way in on the left. */
-export const PILOT = new THREE.Vector3(LAUNCHER.x + 4, Y + 1.7, LAUNCHER.z + 4);
+// Fixed eye point on the west shoulder, clear of the launcher and pit trees.
+export const PILOT = new THREE.Vector3(FIELD.x - FIELD.width / 2 - 2.5, Y + 1.72, FIELD.z + 39);
 const treeHeight = (r: number) => 5 + r * 0.75;
-/** True when the row of pit trees stands between the pilot and the aircraft. The row counts as closed, or the camera would bob at every gap. */
-export function behindTrees(p: THREE.Vector3) {
-  const row = 44, t = (row - PILOT.x) / (p.x - PILOT.x); if (p.x <= row) return false;
-  const z = PILOT.z + (p.z - PILOT.z) * t; return z > -76 && z < 68 && PILOT.y + (p.y - PILOT.y) * t < Y + 14;
-}
 export function blockedAtField(p: THREE.Vector3) {
   if (p.y < Y + TENT.high && Math.abs(p.x - TENT.x) < TENT.wide / 2 + 0.3 && Math.abs(p.z - TENT.z) < TENT.long / 2 + 0.3) return true;
   if (inHangar(p, 0.3)) return true;

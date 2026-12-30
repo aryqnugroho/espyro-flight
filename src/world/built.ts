@@ -25,6 +25,44 @@ const furniture = () => painted(1024, 512, (g) => {
 });
 
 const WALL = 0, TILES = 1, METAL = 2, HALL = 3, TRIM = 4, GABLE = 5, LOUVER = 6; // what the shader draws on a face
+// Partition static, opaque triangles once. Keep one draw per lot and
+// only upload the active indices when a block crosses a frustum plane.
+// Bounds include all three vertices, including overhangs and cast shadows.
+export function visibleBlocks(geo: THREE.BufferGeometry) {
+  const position = geo.getAttribute('position'), point = new THREE.Vector3();
+  const cells = new Map<number, { box: THREE.Box3; ids: number[] }>();
+  for (let i = 0; i < position.count; i += 3) {
+    const key = Math.floor(position.getX(i) / 144) * 1024 + Math.floor(position.getZ(i) / 144);
+    let cell = cells.get(key);
+    if (!cell) {
+      cell = { box: new THREE.Box3(), ids: [] };
+      cells.set(key, cell);
+    }
+    cell.ids.push(i, i + 1, i + 2);
+    for (let j = i; j < i + 3; j++) cell.box.expandByPoint(point.fromBufferAttribute(position, j));
+  }
+  const Index = position.count >= 65535 ? Uint32Array : Uint16Array;
+  const index = new THREE.BufferAttribute(new Index(position.count), 1).setUsage(THREE.DynamicDrawUsage);
+  const blocks = Array.from(cells.values(), c => ({ box: c.box.expandByScalar(.5), ids: new Index(c.ids), visible: false }));
+  geo.setIndex(index); geo.setDrawRange(0, 0);
+  return (frustum: THREE.Frustum) => {
+    let changed = false;
+    for (const block of blocks) {
+      const visible = frustum.intersectsBox(block.box);
+      if (block.visible !== visible) { block.visible = visible; changed = true; }
+    }
+    if (!changed) return;
+    let count = 0;
+    for (const block of blocks) if (block.visible) {
+      index.array.set(block.ids, count);
+      count += block.ids.length;
+    }
+    geo.setDrawRange(0, count);
+    index.clearUpdateRanges();
+    if (count) { index.addUpdateRange(0, count); index.needsUpdate = true; }
+  };
+}
+
 /** Real footprints with a guessed height: the open data has no heights here. Rows of x, z (0.2 m), width, length (0.1 m), angle (0.001 rad) and roof. */
 export function buildHouses(table: Int16Array, limit: number) {
   const group = new THREE.Group(), ROOF = ['#a8654c', '#cfd3d3', '#5d7fa8', '#8f8f8b'].map((c) => new THREE.Color(c)), PAINT = ['#dcd6c8', '#d8d2c4', '#e3ddcf', '#c9d2cd', '#d9c9a8', '#bfcdd0'].map((c) => new THREE.Color(c)), rnd = random(11), colour = new THREE.Color();
@@ -265,8 +303,14 @@ export function buildHouses(table: Int16Array, limit: number) {
     group.add(new THREE.Mesh(geo, material));
   }
   const flat = new THREE.BufferGeometry(); flat.setAttribute('position', new THREE.Float32BufferAttribute(shade, 3)); const shadow = new THREE.Mesh(flat, stillShadow(0.50)); shadow.material.forceSinglePass = true; shadow.renderOrder = 2; group.add(shadow);
+  const frustum = new THREE.Frustum(), projection = new THREE.Matrix4();
+  const blocks = group.children.map(mesh => visibleBlocks((mesh as THREE.Mesh).geometry));
+  const cull = (camera: THREE.Camera) => {
+    frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const update of blocks) update(frustum);
+  };
   const hits = (q: THREE.Vector3, margin = 0) => (solid.get(key(q.x, q.z)) ?? []).some(([x, z, a, b, cos, sin, top]) => { const dx = q.x - x, dz = q.z - z; return q.y < top && Math.abs(dx * cos + dz * sin) < a + margin && Math.abs(dz * cos - dx * sin) < b + margin; });
-  return { group, hits, gardens };
+  return { group, hits, gardens, cull };
 }
 
 /** Roadside concrete/steel utility poles with horizontal crossarms along major roads (1 InstancedMesh, clear of airfield). */

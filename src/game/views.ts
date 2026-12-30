@@ -1,6 +1,6 @@
 import { Euler, MathUtils, Vector3, type PerspectiveCamera, type Quaternion } from 'three';
 import { HOUSING, TILT_MAX } from '../aircraft/gimbal';
-import { PILOT, behindTrees } from '../world/airfield';
+import { PILOT } from '../world/airfield';
 import { Chase } from './chase';
 
 const { clamp, lerp } = MathUtils, NORMAL = Math.tan(MathUtils.degToRad(28)), LIFT = 0.26, AWAY = 4.6, SETTLE = 1.4; // rad, m, s from looking around to following
@@ -9,7 +9,7 @@ const VIEWS = [
   { id: 'fpv', name: 'FPV', text: 'FPV Camera. Gambar ikut miring bersama pesawat.' },
   { id: 'gimbal', name: 'Gimbal', text: 'Gimbal Camera. Seret layar untuk tilt.' },
   { id: 'free', name: 'Free', text: 'Free Camera. Seret layar untuk memutar.' },
-  { id: 'pilot', name: 'Pilot', text: 'Pilot Camera, dari samping launcher.' },
+  { id: 'pilot', name: 'Pilot', text: 'Pilot Camera' },
 ] as const;
 export type View = (typeof VIEWS)[number]['id'];
 const angle = (x: number) => Math.atan2(Math.sin(x), Math.cos(x));
@@ -17,7 +17,7 @@ const angle = (x: number) => Math.atan2(Math.sin(x), Math.cos(x));
 /** The five ways to see the flight. None of them changes what the stick does. On the launcher the first one can look around too. */
 export class Views {
   private now = 0; private turn = 0; private lift = LIFT; private away = AWAY; private at = new Vector3(); private chase: Chase;
-  private around = 0; private waiting = false; private raised = 0; private eye = new Vector3();
+  private around = 0; private waiting = false; binoculars = false; private eye = new Vector3();
   /** Tilt of the gimbal below the horizon in radians, and where the player wants it. It is stabilised, so banking and climbing do not move it. */
   tilt = 0.6; private wanted = 0.6; private yaw = 0; private gaze = new Euler(0, 0, 0, 'YXZ');
   constructor(private camera: PerspectiveCamera, private canvas: HTMLElement, calm: () => boolean, private lens: (out: Vector3) => Vector3) {
@@ -39,7 +39,7 @@ export class Views {
   snap(attitude: Quaternion, heading: number) { this.chase.snap(attitude); this.behind(heading); this.around = 0; this.yaw = heading; }
   /** Goes to a view and returns its name for the screen. */
   show(id: View, heading: number) {
-    this.now = VIEWS.findIndex((v) => v.id === id); this.behind(heading); this.around = this.raised = 0; this.yaw = heading;
+    this.now = VIEWS.findIndex((v) => v.id === id); this.behind(heading); this.around = 0; this.binoculars = false; this.yaw = heading;
     if (this.onboard) this.camera.layers.disable(HOUSING); else this.camera.layers.enable(HOUSING); // the camera does not see its own housing
     return VIEWS[this.now].text;
   }
@@ -47,8 +47,9 @@ export class Views {
 
   /** `waiting` is true until the launch. */
   update(dt: number, position: Vector3, attitude: Quaternion, heading: number, speed: number, waiting: boolean, floor: (x: number, z: number) => number) {
-    const { camera, at, eye } = this; this.waiting = waiting; this.chase.update(dt, position, attitude, speed, floor); // it keeps following, so changing back does not swing
-    this.canvas.style.cursor = this.turnable ? 'grab' : '';
+    const { camera, at, eye } = this; this.waiting = waiting; this.chase.update(dt, position, attitude, speed, floor, this.id === 'chase'); // it keeps following, so changing back does not swing
+    const cursor = this.turnable ? 'grab' : '';
+    if (this.canvas.style.cursor !== cursor) this.canvas.style.cursor = cursor;
     let fov = 56; this.tilt += (this.wanted - this.tilt) * (1 - Math.exp(-9 * dt)); this.yaw += angle(heading - this.yaw) * (1 - Math.exp(-12 * dt));
     if (this.id === 'fpv') {
       // Fixed to the airframe: every bank and every climb shows, unlike the gimbal, which holds the horizon.
@@ -56,10 +57,15 @@ export class Views {
     } else if (this.id === 'gimbal') {
       this.lens(camera.position); camera.up.set(0, 1, 0); camera.quaternion.setFromEuler(this.gaze.set(-this.tilt, -this.yaw, 0)); fov = camera.aspect < 1 ? 74 : 62;
     } else if (this.id === 'pilot') {
-      // The pilot stands on the ground. When the trees of the pit hide the aircraft, the camera rises above them for that time.
-      this.raised += (Number(behindTrees(position)) - this.raised) * (1 - Math.exp(-5 * dt)); camera.position.copy(PILOT); camera.position.y += 13.5 * this.raised;
-      const away = camera.position.distanceTo(position), rise = Math.asin(clamp((position.y - camera.position.y) / away, 0, 1));
-      fov = clamp(56 * (16 / away) ** 0.95, 0.9, 56); camera.up.set(0, 1, 0); camera.lookAt(at.copy(position)); const half = MathUtils.degToRad(fov / 2); camera.rotateX(-Math.min(rise, half * 0.45) * (1 - MathUtils.smoothstep(rise, half * 1.3, half * 2.2))); // a little above the middle while that brings the horizon in
+      // Track the aircraft from eye height. Only the explicit optical
+      // toggle changes the field of view, never range or elevation.
+      camera.position.copy(PILOT); camera.up.set(0, 1, 0); camera.lookAt(position);
+      const wide = camera.aspect < 1 ? 78 : 56;
+      fov = this.binoculars ? MathUtils.radToDeg(2 * Math.atan(Math.tan(MathUtils.degToRad(wide / 2)) / 16)) : wide;
+      if (!this.binoculars) {
+        const rise = Math.atan2(position.y - PILOT.y, Math.hypot(position.x - PILOT.x, position.z - PILOT.z));
+        camera.rotateX(-clamp(rise * .55 + .065, 0, .2));
+      }
     } else {
       if (this.id === 'chase') {
         if (waiting) this.around = 1;

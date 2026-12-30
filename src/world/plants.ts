@@ -545,19 +545,34 @@ export function buildGrass(ground: THREE.Texture, count: number, reach: number, 
     mesh.setColorAt(k, tint);
     return { x: rnd() * 2 * reach, z: rnd() * 2 * reach, i: NaN, j: NaN, sx, sy, leanX: (rnd() - 0.5) * 0.22, leanZ: (rnd() - 0.5) * 0.22, turn: rnd() * 6.283 };
   }), o = new THREE.Object3D();
+  // Tufts wrap around the viewer but never change their rotation or scale.
+  // Cache the basis and only write translations on a camera jump.
+  spots.forEach((t, k) => {
+    o.rotation.set(t.leanX, t.turn, t.leanZ);
+    o.scale.set(t.sx, t.sy, t.sx);
+    o.updateMatrix(); mesh.setMatrixAt(k, o.matrix);
+  });
+  const matrices = mesh.instanceMatrix.array, basis = matrices.slice();
+  let lastX = Infinity, lastZ = Infinity;
   mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   return {
     mesh,
     update(eye: THREE.Vector3) {
       mesh.visible = eye.y - groundHeight(eye.x, eye.z) < reach; if (!mesh.visible) return;
+      if (Math.abs(eye.x - lastX) < .25 && Math.abs(eye.z - lastZ) < .25) return;
+      lastX = eye.x; lastZ = eye.z;
       let moved = false;
-      spots.forEach((t, k) => {
-        const i = Math.round((eye.x - t.x) / (2 * reach)), j = Math.round((eye.z - t.z) / (2 * reach)); if (i === t.i && j === t.j) return;
-        t.i = i; t.j = j; moved = true; const x = t.x + i * 2 * reach, z = t.z + j * 2 * reach, y = groundHeight(x, z);
-        o.position.set(x, y - 0.03, z); o.rotation.set(t.leanX, t.turn, t.leanZ);
-        if (bare(x, z) || y < 0.3 || isWater(x, z)) o.scale.set(0, 0, 0); else o.scale.set(t.sx, t.sy, t.sx);
-        o.updateMatrix(); mesh.setMatrixAt(k, o.matrix);
-      });
+      for (let k = 0; k < count; k++) {
+        const t = spots[k], i = Math.round((eye.x - t.x) / (2 * reach)), j = Math.round((eye.z - t.z) / (2 * reach));
+        if (i === t.i && j === t.j) continue;
+        t.i = i; t.j = j; moved = true;
+        const x = t.x + i * 2 * reach, z = t.z + j * 2 * reach, y = groundHeight(x, z), offset = k * 16;
+        if (y < .3 || isWater(x, z) || bare(x, z)) matrices.fill(0, offset, offset + 12);
+        else if (!matrices[offset + 5]) {
+          for (let m = offset; m < offset + 12; m++) matrices[m] = basis[m];
+        }
+        matrices[offset + 12] = x; matrices[offset + 13] = y - .03; matrices[offset + 14] = z;
+      }
       if (moved) mesh.instanceMatrix.needsUpdate = true;
     },
   };

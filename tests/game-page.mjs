@@ -11,6 +11,12 @@ const ok = (value, text) => { if (!value) throw new Error(text); };
 /** Changes something in the settings, from the pause or from the menu. */
 const set = async (page, work) => { await page.locator('dialog[open]').getByRole('button', { name: 'Settings' }).click(); await opened(page, 'settings'); await work(page.locator('#settings')); await page.getByRole('button', { name: 'Done' }).click(); await page.waitForFunction(() => !document.getElementById('settings').open); };
 /** `node tests/game-page.mjs mission` runs only the flights with that word in their name. */
+// Isolate frame-timed input tests when several WebGL contexts share a GPU.
+async function batch(flights) {
+  if (process.env.ESPYRO_SERIAL === '1') {
+    for (const args of flights) await run(...args);
+  } else await Promise.all(flights.map(args => run(...args)));
+}
 async function run(name, options, work) {
   if (process.argv[2] && !name.includes(process.argv[2])) return;
   const context = await browser.newContext(options), page = await context.newPage(), errors = [], began = Date.now();
@@ -145,7 +151,13 @@ async function link(page) {
   const reads = (text) => page.waitForFunction((t) => document.getElementById('hint').textContent.includes(t), text), lens = () => page.evaluate(() => { const { camera, flight } = window.espyro; return { fov: camera.fov, away: camera.position.distanceTo(flight.position), x: camera.position.x }; });
   await page.keyboard.press('c'); await reads('FPV Camera'); await page.keyboard.press('c'); await reads('Gimbal Camera'); await page.keyboard.press('c'); await reads('Free Camera'); await page.waitForTimeout(100); const before = await lens(); await page.mouse.move(500, 500); await page.mouse.down(); await page.mouse.move(250, 480, { steps: 5 }); await page.mouse.up(); await page.mouse.wheel(0, 600); await page.waitForTimeout(100);
   const after = await lens(); ok(after.away > before.away * 1.3 && Math.abs(after.x - before.x) > 2, 'the free camera does not turn or zoom');
-  await page.keyboard.press('Escape'); await opened(page, 'paused'); await page.keyboard.press('Escape'); await closed(page); await page.getByRole('button', { name: 'Next camera' }).click(); await reads('Pilot Camera'); await page.waitForTimeout(100); const pilot = await lens(); ok(pilot.away > 500 && pilot.fov < 6, 'the pilot camera does not zoom in'); await page.keyboard.press('c'); await reads('Chase Camera');
+  await page.keyboard.press('Escape'); await opened(page, 'paused'); await page.keyboard.press('Escape'); await closed(page); await page.getByRole('button', { name: 'Next camera' }).click(); await reads('Pilot Camera'); await page.waitForTimeout(100); const pilot = await lens(); ok(pilot.away > 500 && pilot.fov === 56 && pilot.x < -5, 'pilot moved off the shoulder or auto-zoomed');
+  await page.keyboard.press('b');
+  await page.waitForFunction(() => window.espyro.camera.fov < 4);
+  await shot(page, 'game-binoculars');
+  await page.getByRole('button', { name: 'Binoculars' }).click();
+  await page.waitForFunction(() => window.espyro.camera.fov === 56);
+  await page.keyboard.press('c'); await reads('Chase Camera');
   await page.keyboard.press('h'); await reads('RTL aktif'); await until(page, 'Math.abs(f.bank) < 1 && f.phase === "air"'); await shot(page, 'game-rtl'); await page.keyboard.down('a'); await reads('Kendali kembali'); await page.keyboard.up('a'); ok((await page.locator('#rtl').getAttribute('aria-pressed')) === 'false', 'RTL stays on');
   await place(page, -4330, 200, 0, 27, 0.5); await reads('RTL aktif dalam'); ok((await page.locator('#link').textContent()) === 'NO LINK' && (await page.locator('#bars .on').count()) === 0, 'the link bars do not show the loss'); await shot(page, 'game-edge'); await fits(page, 'edge'); await page.waitForFunction(() => window.espyro.link.pilot === 'failsafe', null, { timeout: 14000 }); await reads('RTL membawa');
   await until(page, '(f.velocity.x > 15)'); await place(page, -1500, 200, 0, 27, 0.5); await reads('Kendali kembali');
@@ -334,6 +346,18 @@ async function thumbs(page, name) {
   await page.getByRole('button', { name: 'Show Controls' }).tap();
   await shot(page, `${name}-hangar`); await fits(page, `${name} hangar`); { const b = await page.locator('#stick').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2, t = await page.context().newCDPSession(page), send = (type, ...p) => t.send('Input.dispatchTouchEvent', { type, touchPoints: p }); await send('touchStart', { x, y }); await send('touchMove', { x: x + 60, y }); await surface(page, 1, '20° up'); await send('touchEnd'); await surface(page, 1, '0°'); } await page.getByRole('button', { name: 'Back to menu' }).tap(); await menu(page);
   await page.getByRole('button', { name: 'Launcher Start' }).tap(); await closed(page); await page.waitForTimeout(200); await shot(page, `${name}-rail`); await fits(page, name);
+  const cameraButton = page.locator('#cam');
+  const view = id => page.waitForFunction(id => window.espyro.views.id === id, id);
+  await cameraButton.tap(); await cameraButton.tap(); await view('gimbal');
+  await page.getByRole('button', { name: 'Chase Camera' }).tap(); await view('chase');
+  await cameraButton.tap(); await cameraButton.tap(); await view('gimbal');
+  await page.locator('#free-camera').tap(); await view('free');
+  await cameraButton.tap(); await view('pilot');
+  await shot(page, name + '-pilot');
+  await page.locator('#binoculars').tap();
+  await page.waitForFunction(() => window.espyro.camera.fov < 6);
+  await cameraButton.tap(); await view('chase');
+  ok(!await page.evaluate(() => window.espyro.views.binoculars), 'binoculars stayed active after leaving pilot');
   { const b = await page.locator('#launch').boundingBox(); ok(Math.abs(b.x + b.width / 2 - page.viewportSize().width / 2) < 2, 'Launch is not in the middle'); }
   await page.getByRole('button', { name: 'Launch' }).tap(); await until(page, "f.phase === 'air' && f.position.y > 26");
   // Two thumbs at once: the stick held right and down, the throttle pulled to the bottom.
@@ -582,16 +606,17 @@ try {
   });
   await run('game-compact', phone(320, 568), compactPhone);
   await run('game-battery', phone(360, 640), batteryReturn);
-  await Promise.all([run('game-keyboard', wide, keyboard), run('game-landing', wide, landing), run('game-mission', wide, mission)]);
-  await Promise.all([run('game-fpv', { viewport: { width: 1000, height: 700 } }, fpv), run('game-trials', { viewport: { width: 1000, height: 700 } }, trials), run('game-gcs', wide, gcs)]);
-  await Promise.all([
-    run('game-link', { viewport: { width: 1000, height: 700 } }, link),
-    run('game-modes', { viewport: { width: 1000, height: 700 } }, modes),
-    run('game-hangar', wide, hangar),
-    run('game-crash', { viewport: { width: 1000, height: 700 } }, crash),
-    run('game-landscape', phone(844, 390), (page) => thumbs(page, 'game-landscape')),
-    run('game-portrait', phone(390, 844), (page) => thumbs(page, 'game-portrait')),
-    run('game-nowebgl', { viewport: { width: 1000, height: 700 } }, (page) => page.getByText('tidak bisa menampilkan 3D').waitFor()),
+  const standard = { viewport: { width: 1000, height: 700 } };
+  await batch([['game-keyboard', wide, keyboard], ['game-landing', wide, landing], ['game-mission', wide, mission]]);
+  await batch([['game-fpv', standard, fpv], ['game-trials', standard, trials], ['game-gcs', wide, gcs]]);
+  await batch([
+    ['game-link', standard, link],
+    ['game-modes', standard, modes],
+    ['game-hangar', wide, hangar],
+    ['game-crash', standard, crash],
+    ['game-landscape', phone(844, 390), (page) => thumbs(page, 'game-landscape')],
+    ['game-portrait', phone(390, 844), (page) => thumbs(page, 'game-portrait')],
+    ['game-nowebgl', standard, (page) => page.getByText('tidak bisa menampilkan 3D').waitFor()],
   ]);
 } finally { await browser.close(); await server.close(); }
 process.exit(0);

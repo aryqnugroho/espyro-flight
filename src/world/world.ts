@@ -259,6 +259,10 @@ export function buildWorld(renderer: THREE.WebGLRenderer, small: boolean, files:
   const exterior = new THREE.Group();
   exterior.add(skyline.group, terrain, roads.mesh, houses.group, poles, traffic.mesh, train.group, shadows.mesh, sea, trees.group, bushes, grass.mesh);
   scene.add(sky, exterior, sun, sun.target);
+  // Three has updated the active camera here, including the GCS feed.
+  scene.onBeforeRender = (_renderer, _scene, camera) => {
+    if (exterior.visible && houses.group.visible) houses.cull(camera);
+  };
 
   return {
     exterior,

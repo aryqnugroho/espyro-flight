@@ -212,7 +212,16 @@ export async function startGame() {
     if (!playing || (link.landing && link.strength < LOST)) return; if (link.pilot === 'failsafe') { say('Sinyal hilang. RTL selesai begitu sinyal pulih.'); return; }
     if (link.pilot === 'rtl') link.toggle(); if (link.pilot === 'auto') link.setAuto(false); settings.assisted = assisted; apply(); saveSettings(settings); sound.cue('click'); say(assisted ? 'FBWA: sayap rata sendiri dan stall dicegah.' : 'Manual: stik mengatur laju putar, awas stall.');
   };
-  const look = (to?: View) => { if (playing) { say(to ? views.show(to, flight.heading) : views.next(flight.heading)); apply(); } };
+  const binoculars = () => {
+    if (!playing || views.id !== 'pilot') return;
+    views.binoculars = !views.binoculars;
+    say(views.binoculars ? 'Binoculars 16×' : 'Pilot Camera');
+  };
+  const look = (to?: View) => {
+    if (!playing) return;
+    const message = to ? views.show(to, flight.heading) : views.next(flight.heading);
+    say(views.id === 'pilot' ? (touch ? 'Pilot Camera · Binoculars 16×' : 'Pilot Camera · Binoculars [B]') : message);
+  };
   const drop = () => { if (playing && sortie.drop()) sound.cue('doors'); };
   const report = () => {
     if (!playing || flight.phase !== 'air' || !sortie.mission?.subject) return;
@@ -226,7 +235,7 @@ export async function startGame() {
     record = usedAuto ? false : progress.add(m); sortie.ghost = progress.ghost; if (m instanceof Glide) return; sound.cue('done');
     if (m instanceof Delivery) say(usedAuto ? 'Misi selesai dengan AUTO, tanpa bintang dan rekor.' : record ? 'Misi selesai dengan rekor baru.' : 'Misi selesai.'); else { ending = 3; if (m instanceof Race || m instanceof Survey) judge({ title: timed(m.time), text: usedAuto ? 'AUTO, tanpa rekor' : record ? 'Rekor baru' : m.label, good: true }); }
   };
-  for (const [id, work] of [['pause', pause], ['launch', launch], ['rtl', turnHome], ['fbwa', () => setMode(true)], ['manual', () => setMode(false)], ['auto', () => setAuto(link.pilot !== 'auto')], ['cam', () => look()], ['drop', drop], ['report', report], ['to-gimbal', () => look('gimbal')]] as const) $(id).onclick = (e) => { if (e.detail) $(id).blur(); work(); }; // after a click Space must launch or drop, not press the same button again
+  for (const [id, work] of [['pause', pause], ['launch', launch], ['rtl', turnHome], ['fbwa', () => setMode(true)], ['manual', () => setMode(false)], ['auto', () => setAuto(link.pilot !== 'auto')], ['cam', () => look(touch && views.id === 'gimbal' ? 'chase' : undefined)], ['free-camera', () => look('free')], ['binoculars', binoculars], ['drop', drop], ['report', report], ['to-gimbal', () => look('gimbal')]] as const) $(id).onclick = (e) => { if (e.detail) $(id).blur(); work(); }; // after a click Space must launch or drop, not press the same button again
   for (const type of ['click', 'keydown', 'pointerup']) addEventListener(type, () => sound.start());
   const openGcs = (tab: 'plan' | 'fly', fromMenu = false) => {
     if (gcs.open) return;
@@ -296,6 +305,7 @@ export async function startGame() {
     if (e.code === 'Escape' && modes.classList.contains('expanded')) { expandModes(false); modeSelect.focus(); return; }
     if (e.code === 'KeyI' && !e.ctrlKey && !e.altKey && !e.metaKey) toggleFocus();
     if (e.code === 'KeyL') { e.preventDefault(); openGcs('fly', false); return; }
+    if (e.code === 'KeyB' && !e.ctrlKey && !e.altKey && !e.metaKey) binoculars();
     if (e.code === 'KeyC') look(); if (e.code === 'KeyG') look(views.id === 'gimbal' ? 'chase' : 'gimbal'); if (e.code === 'KeyV') look(views.id === 'fpv' ? 'chase' : 'fpv'); if (e.code === 'KeyH') turnHome(); if (e.code === 'KeyM') setMode(!settings.assisted); if (e.code === 'KeyT') report();
     if (e.code === 'Escape') { e.preventDefault(); pause(); }
     if (e.code === 'Space' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); if (flight.phase === 'rail') launch(); else drop(); }
@@ -429,7 +439,16 @@ export async function startGame() {
   function readouts() {
     const p = flight.position, dx = FIELD.x - p.x, dz = FIELD.z - p.z, gas = updateThrottle();
     write($('speed'), whole(flight.speed)); write($('height'), whole(Math.round(p.y - FIELD.height) || 0)); write($('power'), String(gas)); write($('home'), distance(Math.hypot(dx, dz)));
-    write($('cam-name'), views.name); $('legend').hidden = touch || flight.phase !== 'rail' || launched; $('power-bar').style.setProperty('--full', String(gas / 100)); [...$('bars').children].forEach((e, i) => e.classList.toggle('on', link.strength > Math.max(LOST, i / 5)));
+    const returnChase = touch && views.id === 'gimbal';
+    const cam = $('cam'), optics = $('binoculars'), free = $('free-camera');
+    if (free.hidden === returnChase) {
+      free.hidden = !returnChase;
+      cam.setAttribute('aria-label', returnChase ? 'Chase Camera' : 'Next camera');
+      cam.title = returnChase ? 'Chase Camera' : 'Next camera (C)';
+    }
+    if (optics.hidden !== (views.id !== 'pilot')) optics.hidden = views.id !== 'pilot';
+    if (optics.getAttribute('aria-pressed') !== String(views.binoculars)) optics.setAttribute('aria-pressed', String(views.binoculars));
+    write($('cam-name'), returnChase ? 'Chase' : views.name); $('legend').hidden = touch || flight.phase !== 'rail' || launched; $('power-bar').style.setProperty('--full', String(gas / 100)); [...$('bars').children].forEach((e, i) => e.classList.toggle('on', link.strength > Math.max(LOST, i / 5)));
     // Before the launch: where the wind blows to, as seen by the camera. Its mean comes from 19 degrees east of north (see windAt, and the map is turned by 11).
     $('wind').hidden = flight.phase !== 'rail'; const view = camera.getWorldDirection(sight), blows = flight.wind.lengthSq() > 0;
     $('wind').firstElementChild!.toggleAttribute('hidden', !blows); $('wind').querySelector('svg')!.style.rotate = `${Math.round((Math.atan2(-Math.sin(FROM), -Math.cos(FROM)) - Math.atan2(view.x, -view.z)) * 57.3)}deg`;

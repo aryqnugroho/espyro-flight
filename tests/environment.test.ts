@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { Line3, PerspectiveCamera, Quaternion, Vector3 } from 'three';
+import { BufferGeometry, Float32BufferAttribute, Frustum, Matrix4, Line3, PerspectiveCamera, Quaternion, Vector3 } from 'three';
 import { expect, test } from 'vitest';
+import { visibleBlocks } from '../src/world/built';
 import { Chase } from '../src/game/chase';
 import { roadNetwork, roadPoints, WIDTH } from '../src/world/roads';
 import { buildTraffic, carriageways } from '../src/world/traffic';
@@ -81,4 +82,26 @@ test('crossings clear both edges while parallel lanes and rails retain their mar
   const { cuts } = roadNetwork([main, cross]);
   expect(roadPoints(main, cuts.get(main)).find(p => p[0] === 0)?.slice(3)).toEqual([0, 0]);
   expect(roadNetwork([main, [1, -48, 8, 48, 8], [5, 0, -10, 0, 10]]).cuts.size).toBe(0);
+});
+
+
+test('changing view restores the complete building block including triangles crossing cell borders', () => {
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 0, 1, 0,
+    300, 0, 0, 301, 0, 0, 300, 1, 0,
+    -150, 0, 0, 0, 1, 0, 0, 0, 0,
+  ], 3));
+  const cull = visibleBlocks(geo);
+  const frame = (x: number) => {
+    cull(new Frustum().setFromProjectionMatrix(new Matrix4().makeTranslation(-x, 0, 0)));
+    return Array.from(geo.index!.array.slice(0, geo.drawRange.count));
+  };
+  expect(frame(0)).toEqual([0, 1, 2, 6, 7, 8]);
+  const version = geo.index!.version;
+  frame(0);
+  expect(geo.index!.version).toBe(version);
+  expect(frame(300)).toEqual([3, 4, 5]);
+  expect(frame(450)).toEqual([]);
+  expect(frame(0)).toEqual([0, 1, 2, 6, 7, 8]);
 });

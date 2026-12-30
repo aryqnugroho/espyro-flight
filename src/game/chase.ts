@@ -14,12 +14,14 @@ export class Chase {
   }
   snap(attitude: Quaternion) { this.rush = 0; this.aim(attitude); this.forward.copy(this.nose); this.up.copy(this.roof).normalize(); }
 
-  update(dt: number, position: Vector3, attitude: Quaternion, speed: number, floor: (x: number, z: number) => number) {
+  update(dt: number, position: Vector3, attitude: Quaternion, speed: number, floor: (x: number, z: number) => number, active = true) {
     this.aim(attitude);
     this.forward.lerp(this.nose, 1 - Math.exp(-5 * dt)).normalize(); this.up.lerp(this.roof, 1 - Math.exp(-3.5 * dt)).addScaledVector(this.forward, -this.up.dot(this.forward)).normalize();
     // Filter acceleration separately from attitude so the bungee impulse and
     // throttle changes do not yank the lens back on a single frame.
     this.rush += (clamp((speed - 14) / 27, 0, 1) - this.rush) * (1 - Math.exp(-3.2 * dt));
+    // Keep the filters warm while another view owns the projection.
+    if (!active) return;
     const { camera } = this, tall = clamp((1.2 - camera.aspect) / 0.7, 0, 1), rush = this.calm() ? 0.4 : this.rush;
     camera.position.copy(position).addScaledVector(this.forward, -(4.1 + 0.7 * rush + 1.6 * tall)).addScaledVector(this.up, 1.2 + 0.4 * tall);
     camera.position.y = Math.max(camera.position.y, floor(camera.position.x, camera.position.z) + 0.6);

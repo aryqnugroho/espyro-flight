@@ -915,3 +915,14 @@ label { cursor: pointer; }
   #game #menu .home-change:hover:not(:active) { background: transparent; color: white; }
   #game #menu .home-nav button:hover:not(:active) { color: white; background: transparent; }
 }
+
+#hud #tools #binoculars[aria-pressed="true"] { background: var(--signal); color: var(--ink); }
+#hud #tools #free-camera { font: 600 12px Inter, sans-serif; }
+
+#cam .back-chase, #cam[aria-label="Chase Camera"] svg:first-child { display: none; }
+#cam[aria-label="Chase Camera"] .back-chase { display: block; }
+#hud #pilot-sight { display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); pointer-events: none; color: white; filter: drop-shadow(0 1px 1px var(--ink)); }
+#hud:has(#binoculars[aria-pressed="true"]) #pilot-sight { display: block; }
+@media (orientation: portrait) {
+  #hud:has(#tools :is(#free-camera, #binoculars):not([hidden])) #hint { max-width: calc(100vw - 132px); }
+}

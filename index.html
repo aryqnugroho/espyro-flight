@@ -43,8 +43,10 @@
       </dl>
       <div id="tools">
         <button id="pause" type="button" aria-label="Pause" title="Pause (Esc)"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 2h3.5v14H4zM10.5 2H14v14h-3.5z" fill="currentColor"/></svg></button>
-        <button id="cam" type="button" aria-label="Next camera" title="Next camera (C)"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3h6l1.4 2H18v12H2V5h3.6zM10 7a3.8 3.8 0 1 0 0 7.6A3.8 3.8 0 0 0 10 7z" fill="currentColor" fill-rule="evenodd"/></svg><span id="cam-name"></span></button>
+        <button id="cam" type="button" aria-label="Next camera" title="Next camera (C)"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3h6l1.4 2H18v12H2V5h3.6zM10 7a3.8 3.8 0 1 0 0 7.6A3.8 3.8 0 0 0 10 7z" fill="currentColor" fill-rule="evenodd"/></svg><svg class="back-chase" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M9 3 2 10l7 7M3 10h15" stroke="currentColor" stroke-width="2" fill="none"/></svg><span id="cam-name"></span></button>
         <button id="gcs-btn" type="button" aria-label="Ground Station" title="Ground Station (L)"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 3h16v10H2zM0 15h20v2H0z" fill="currentColor"/></svg><span>GCS</span></button>
+        <button id="binoculars" type="button" hidden aria-label="Binoculars" aria-pressed="false" aria-keyshortcuts="B" title="Binoculars 16× (B)"><svg width="23" height="20" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="6" cy="13" r="4.5"/><circle cx="18" cy="13" r="4.5"/><path d="M2 11 6 3h4v10m4 0V3h4l4 8M10 7h4"/></svg></button>
+        <button id="free-camera" type="button" hidden aria-label="Free Camera" title="Free Camera">Free</button>
       </div>
       <div id="modes" role="group" aria-label="Flight mode">
         <button id="mode-select" type="button" aria-expanded="false" aria-controls="fbwa manual auto rtl" title="Flight mode">
@@ -64,6 +66,7 @@
         <p id="tilt" hidden>Tilt <b></b><span hidden>Impact Point di luar gambar</span></p>
         <p id="wind"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1 16 8h-4v11H8V8H4Z" fill="currentColor"/></svg><span></span></p>
       </div>
+      <svg id="pilot-sight" width="72" height="72" viewBox="0 0 72 72" aria-hidden="true"><path d="M4 36h12m40 0h12M36 4v12m0 40v12" stroke="currentColor" stroke-width="1.5"/></svg>
       <p id="hint" role="status"></p>
       <div id="verdict" role="status"><b></b><span></span></div>
       <dl id="legend" aria-label="Main keys"></dl>

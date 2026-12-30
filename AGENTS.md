@@ -54,6 +54,8 @@ The owner has judged and accepted the present look (2026-12-27) and does not wan
 
 - Village buildings share a material with interior mapping, brick, plaster, door panels, shutters and industrial bays. Keep additional porch supports and verge boards within 600 m of the field and merged into the existing lots. Run `node tests/houses-page.mjs` after building for street, roof, warehouse, approach and unobstructed runway views.
 
+- Pilot view uses a fixed runway-side eye point and an unzoomed lens by default. B or the binocular button toggles 16x optics. On touch, the camera button returns directly from Gimbal to Chase and Free opens the remaining views. Run `node tests/camera-performance.mjs` separately from other GPU tests for low flight and camera switches. Building blocks and their shadows are culled against the actual render camera, including Ground Station.
+
 ## Before a commit
 
 Run `pnpm build`, `pnpm test` and `pnpm test:page`, and look at the pictures in `tests/out/`. One local commit per finished task, with Why, Changed, Verified and Open. Never push or add a remote unless the owner asks: `origin` is a public GitHub repository, and every push to `main` is built and deployed to the live site by Cloudflare Workers Builds (`wrangler.jsonc` serves `dist/`).
