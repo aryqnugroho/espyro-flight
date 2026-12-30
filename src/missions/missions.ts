@@ -1,3 +1,4 @@
+import type { AirframeId } from '../flight/airframes';
 import type { Landing } from '../flight/flight';
 
 /** Orange or red asks for a package, blue for a report. */
@@ -37,6 +38,9 @@ export const PLANS: Plan[] = [
     places: [[-50, -999], [298, -1111], [919, -919], [1157, -593], [1076, 407], [1126, 650], [337, 1256], [-919, 919], [-1126, 650], [-1300, 0], [-1185, -534], [-650, -1126]] },
   { kind: 'glide', id: 'luncur', name: 'Engine-Out Landing', text: 'Motor mati di udara. Meluncurlah ke runway, sedekat mungkin dengan lampu PAPI.', start: { x: -750, y: 225, z: 950, heading: 0, power: 0 } },
 ];
+/** The same missions for each aircraft. SADYA NADYANTARA is slower at full throttle, so its race allows 3 s more (tuned with the simulated pilots). */
+const PLANS_FOR: Record<AirframeId, Plan[]> = { prigateir: PLANS, sadya: PLANS.map((p) => (p.kind === 'race' ? { ...p, gold: p.gold + 3, silver: p.silver + 3 } : p)) };
+export const planFor = (craft: AirframeId, id: string) => PLANS_FOR[craft].find((p) => p.id === id) ?? null;
 const NAMES: Record<Kind, string> = { orange: 'orange', red: 'red', blue: 'blue' }, WORDS = { tepat: 'ON TARGET', meleset: 'MISSED', lapor: 'REPORTED', salah: 'WRONG TARGET' };
 export const metres = (m: number) => `${Math.round(m)} m`;
 /** 83.42 becomes 1:23,4. */

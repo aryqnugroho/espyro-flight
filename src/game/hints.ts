@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import type { FlightModel } from '../flight/airframes';
 import type { Crash, Flight, Landing } from '../flight/flight';
 import { WEAK, type Link } from '../flight/link';
 import { Delivery, type Mission } from '../missions/missions';
@@ -62,10 +63,10 @@ const FAILED: Record<Crash, [string, string]> = {
   hard: ['Hard Impact', 'Tarik hidung naik sedikit tepat sebelum menyentuh runway.'],
   bank: ['Wingtip Strike', 'Sayap menyentuh tanah lebih dulu. Ratakan sayap sebelum pesawat dekat dengan tanah.'],
   nose: ['Nose-Down Impact', 'Pesawat menukik ke tanah. Angkat hidung lebih awal, dan jaga kecepatan saat berbelok.'],
-  fast: ['Overspeed Touchdown', 'Tutup throttle lebih awal. Kecepatan yang nyaman untuk mendarat sekitar 18 m/s.'],
+  fast: ['Overspeed Touchdown', 'Tutup throttle lebih awal. Kecepatan yang nyaman untuk mendarat sekitar'],
   obstacle: ['Obstacle Collision', 'Pesawat menabrak pohon atau bangunan. Beri jarak lebih saat terbang rendah.'],
 };
-export const crashed = (why: Crash): Report => ({ title: FAILED[why][0], text: FAILED[why][1], facts: [] });
+export const crashed = (why: Crash, { approach }: FlightModel): Report => ({ title: FAILED[why][0], text: why === 'fast' ? `${FAILED.fast[1]} ${approach.short - 1} m/s.` : FAILED[why][1], facts: [] });
 
 export function landed(l: Landing, end: Vector3): Report {
   const inside = (x: number, z: number) => Math.abs(x - FIELD.x) < FIELD.width / 2 && Math.abs(z - FIELD.z) < FIELD.length / 2;

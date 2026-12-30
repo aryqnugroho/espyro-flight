@@ -316,7 +316,7 @@ export async function startGame() {
 
   /** After a landing or a crash, and in the air at the end of a race, a survey or a search. */
   function showResult(ended: boolean) {
-    const { mission } = sortie, done = !!mission?.done, { title, text, facts } = !ended ? { title: 'Mission Complete', text: '', facts: [] } : flight.crash ? crashed(flight.crash) : landed(flight.landing!, flight.position), points = mission?.facts() ?? [];
+    const { mission } = sortie, done = !!mission?.done, { title, text, facts } = !ended ? { title: 'Mission Complete', text: '', facts: [] } : flight.crash ? crashed(flight.crash, flight.model) : landed(flight.landing!, flight.position), points = mission?.facts() ?? [];
     write($('result-title'), title); write($('result-text'), [usedAuto ? 'Diterbangkan dengan AUTO, tanpa bintang dan rekor.' : done && record ? 'Rekor baru.' : '', mission?.summary() ?? '', text].filter(Boolean).join(' ')); $('won').replaceChildren(...(done && !usedAuto ? [stars(mission!.result().stars)] : []));
     // A delivery goes on from the launcher after a crash; every other mission starts over.
     const again = ['again', 'Restart Mission'], menu = ['menu', 'Missions'], options = !ended ? [['resume', 'Resume'], again, menu] : done || (mission && !(mission instanceof Delivery)) ? [again, menu] : [['launcher', 'Launcher Start'], menu];

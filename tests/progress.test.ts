@@ -21,6 +21,10 @@ describe('progress', () => {
     for (const bad of ['', '{', 'null', '[]', '{"best":{"gerbang":{"stars":9,"value":1}}}', '{"best":{"gerbang":{"stars":2,"value":"x"}}}']) { store.set(KEY, bad); const p = new Progress(); expect(p.stars, bad).toBe(0); expect(p.ghost).toBeNull(); }
     store.set(KEY, '{"best":{"gerbang":{"stars":2,"value":99},"lama":{"stars":3,"value":1}},"ghost":{"splits":[1],"path":[1,2]}}'); const p = new Progress(); expect(p.stars).toBe(2); expect(p.ghost).toBeNull();
   });
+  it('keeps the aircraft apart, and leaves the old records to PRIGATEIR', () => {
+    const p = new Progress(); p.add(race(90)); const s = new Progress('sadya'); expect(s.stars).toBe(0); expect(s.ghost).toBeNull(); expect(s.add(race(110))).toBe(false);
+    expect(new Progress().best.gerbang.value).toBe(90); expect(new Progress('sadya').best.gerbang.value).toBe(110); s.clear(); expect(new Progress('sadya').stars).toBe(0); expect(new Progress().stars).toBe(3);
+  });
   it('can be wiped', () => { const p = new Progress(); p.add(race(90)); p.clear(); expect(store.has(KEY)).toBe(false); expect(new Progress().stars).toBe(0); });
 });
 

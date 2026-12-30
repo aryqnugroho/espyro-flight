@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { Bay } from '../src/aircraft/bay';
-import { AILERON_MAX, RUDDERVATOR_MAX, mix, servos } from '../src/flight/mixer';
+import { AILERON_MAX, RUDDERVATOR_MAX, mix, read, servos } from '../src/flight/mixer';
 
 const zero = { roll: 0, pitch: 0, yaw: 0 };
 
@@ -14,6 +14,10 @@ describe('mixer', () => {
     const up = mix({ ...zero, pitch: 1 }), right = mix({ ...zero, yaw: 1 });
     expect([up.rudL, up.rudR]).toEqual([RUDDERVATOR_MAX, RUDDERVATOR_MAX]);
     expect([right.rudL, right.rudR]).toEqual([RUDDERVATOR_MAX, -RUDDERVATOR_MAX]);
+  });
+  it('gives a T-tail its elevator and rudder apart', () => {
+    const both = mix({ ...zero, pitch: 1, yaw: 1 }, 't'); expect([both.rudL, both.rudR]).toEqual([RUDDERVATOR_MAX, RUDDERVATOR_MAX]); expect(mix({ ...zero, yaw: -1 }, 't')).toMatchObject({ rudL: 0, rudR: -RUDDERVATOR_MAX });
+    for (const tail of ['v', 't'] as const) { const back = read(mix({ roll: 0.5, pitch: 0.3, yaw: -0.4 }, tail), tail); expect(back.aileron).toBeCloseTo(0.5); expect(back.elevator).toBeCloseTo(0.3); expect(back.rudder).toBeCloseTo(-0.4); }
   });
   it('never asks for more than the travel', () => {
     const s = mix({ roll: 3, pitch: 1, yaw: 1 });

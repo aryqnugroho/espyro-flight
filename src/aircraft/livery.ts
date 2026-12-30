@@ -1,6 +1,6 @@
 import * as THREE from 'three';
+import type { AirframeId } from '../flight/airframes';
 
-export type AirframeId = 'prigateir' | 'sadya';
 interface Map { x: number[]; v: number[] }
 const at = (m: Map, u: string, v: string) =>
   `vec2((${u} - ${m.x[0].toFixed(1)}) / ${(m.x[1] - m.x[0]).toFixed(1)}, (${v} - ${m.v[0].toFixed(1)}) / ${(m.v[1] - m.v[0]).toFixed(1)})`;

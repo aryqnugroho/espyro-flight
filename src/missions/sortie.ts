@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import type { Aircraft } from '../aircraft/aircraft';
 import { Bay } from '../aircraft/bay';
 import { Fall, PACKAGE } from '../flight/drop';
-import { MASS, type Flight, type Ground } from '../flight/flight';
+import type { Flight, Ground } from '../flight/flight';
 import { painted } from '../world/shading';
 import { groundHeight } from '../world/terrain';
-import { Delivery, PLANS, SEEN, type Mission, type News, type Place, type Plan, type Verdict } from './missions';
+import { Delivery, PLANS, SEEN, planFor, type Mission, type News, type Place, type Plan, type Verdict } from './missions';
 import { buildScenery } from './scenery';
 import { buildTargets } from './targets';
 import { Race, start, type Ghost } from './trials';
@@ -52,7 +52,7 @@ export class Sortie {
   update(dt: number, camera: THREE.PerspectiveCamera, onboard: boolean, tilt: number, auto = false) {
     const { bay, craft, flight, fall, mission, puff } = this;
     if (bay.update(dt)) { this.falling = this.parcel.clone(); this.falling.rotation.y = -Math.PI / 2 - flight.heading; this.scene.add(this.falling); fall.release(flight.position, flight.velocity, flight.time); this.onRelease(); }
-    craft.setDoors(bay.door); craft.payload.visible = bay.loaded; flight.mass = bay.loaded ? MASS : MASS - PACKAGE;
+    craft.setDoors(bay.door); craft.payload.visible = bay.loaded; flight.mass = flight.model.mass - (bay.loaded ? 0 : PACKAGE);
     if (this.falling) {
       fall.advance(dt); this.falling.position.copy(fall.position); const ribbon = this.falling.getObjectByName('ribbon')!;
       if (fall.done) {
@@ -68,7 +68,7 @@ export class Sortie {
     this.scenery.update(mission); const goal = mission?.target; this.targets.mark(mission ? (goal ? [goal] : []) : STARS.map((p) => p.star), camera, !mission || mission instanceof Race ? 0 : mission instanceof Delivery ? (onboard ? SEEN : 0) : 300);
     if (!mission && !auto) { // in free flight a star is an invitation, unless AUTO is flying
       const near = STARS.map(({ star: s }) => Math.hypot(s.x - flight.position.x, s.z - flight.position.z)), i = near.findIndex((d) => d < NEAR);
-      if (near.every((d) => d > LEAVE)) this.armed = true; else if (this.armed && i >= 0) { this.begin(STARS[i]); this.onStart(STARS[i]); }
+      if (near.every((d) => d > LEAVE)) this.armed = true; else if (this.armed && i >= 0) { const plan = planFor(flight.model.id, STARS[i].id)!; this.begin(plan); this.onStart(plan); }
     }
   }
 }

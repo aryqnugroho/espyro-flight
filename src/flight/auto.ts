@@ -538,7 +538,7 @@ export class Autopilot {
         if (f.position.z > TOUCHDOWN.z + 460 || Math.abs(f.position.x - FIELD.x) > 290) {
           this.landPhase = 'pattern';
         } else {
-          const ctrl = this.steerTrack(f, Math.atan2(sx - f.position.x, -(sz - f.position.z)), iafY, 23);
+          const ctrl = this.steerTrack(f, Math.atan2(sx - f.position.x, -(sz - f.position.z)), iafY, f.model.approach.side);
           return { controls: ctrl, drop: false, status: 'active', activeIndex: this.index, target: { x: sx, z: sz }, label: `${label} (Pattern)`, distance: dist };
         }
       }
@@ -551,7 +551,7 @@ export class Autopilot {
         this.landPhase = 'final';
       } else {
         const dIaf = Math.hypot(FIELD.x - f.position.x, iafZ - f.position.z);
-        const ctrl = this.steerTrack(f, Math.atan2(FIELD.x - f.position.x, -(iafZ - f.position.z)), iafY, 22);
+        const ctrl = this.steerTrack(f, Math.atan2(FIELD.x - f.position.x, -(iafZ - f.position.z)), iafY, f.model.approach.pattern);
         return { controls: ctrl, drop: false, status: 'active', activeIndex: this.index, target: { x: FIELD.x, z: iafZ }, label: `${label} (Approach)`, distance: dIaf };
       }
     }
@@ -599,7 +599,7 @@ export class Autopilot {
       const altErr = glideY - f.position.y;
       const targetPath = -TOUCHDOWN.slope + clamp(altErr * 0.016, -0.18, 0.22);
       pitch = clamp(targetPath / 0.38, -0.45, 0.5);
-      const targetSpeed = dAlong > 320 ? 21 : 19;
+      const targetSpeed = dAlong > 320 ? f.model.approach.final : f.model.approach.short;
       throttle = clamp(0.24 + (targetSpeed - f.speed) * 0.06 + clamp(altErr * 0.012, -0.18, 0.2), 0, 0.8);
     } else {
       throttle = 0;

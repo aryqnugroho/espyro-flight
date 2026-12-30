@@ -5,12 +5,14 @@ import { Bay } from '../src/aircraft/bay';
 import { Autopilot, LOITER_RADIUS, MAX_COMMANDS, buildSurveyGrid, parseAutoPlan, validatePlan, type AutoCommand } from '../src/flight/auto';
 import { Fall } from '../src/flight/drop';
 import { Flight, STEP } from '../src/flight/flight';
-import { Battery, CRUISE_POWER } from '../src/flight/battery';
+import { AIRFRAMES, PRIGATEIR, SADYA } from '../src/flight/airframes';
+import { Battery } from '../src/flight/battery';
 import { Link } from '../src/flight/link';
 import { windAt } from '../src/flight/wind';
 import { RING } from '../src/missions/missions';
 import { FIELD, TOUCHDOWN, groundHeight, isWater, setGround } from '../src/world/terrain';
 
+const CRUISE_POWER = PRIGATEIR.cruisePower;
 const file = readFileSync('public/map/ground.bin');
 setGround(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
 
@@ -68,6 +70,22 @@ describe('battery return', () => {
     expect(f.battery.remaining).toBeGreaterThan(0);
   });
 
+  it('gives SADYA NADYANTARA 12 minutes of cruise and still brings it home from far away', () => {
+    const f = new Flight(windy, SADYA);
+    f.toAir(new Vector3(0, 110, -3500), 0, 26);
+    const { battery } = f;
+    expect(battery.percent).toBe(100);
+    battery.drain(540, SADYA.cruisePower);
+    expect(battery.percent).toBe(25);
+    battery.remaining = 260;
+    while (!battery.needsReturn(f)) battery.remaining--;
+    const ap = new Autopilot(windy);
+    ap.start([{ kind: 'land' }], f, true);
+    for (let i = 0; i < 360 / STEP && !f.landing && !f.crash; i++) f.step(ap.step(f, 0, true).controls);
+    expect(f.landing).toBeTruthy();
+    expect(battery.remaining).toBeGreaterThan(0);
+  });
+
   it('keeps battery RTL through link recovery and respects manual takeover', () => {
     const link = new Link();
     const stick = { throttle: 0, pitch: 0, yaw: 0, roll: 0 };
@@ -84,7 +102,7 @@ describe('battery return', () => {
 });
 
 describe('autopilot flight', () => {
-  it('completes auto takeoff, waypoint and belly landing in wind at four start times', () => {
+  it.each(Object.values(AIRFRAMES).flatMap((m) => [[m.name, 'full', m], [m.name, 'after a drop', m]] as const))('completes auto takeoff, waypoint and belly landing of %s, %s, in wind at four start times', (_, load, model) => {
     const plan: AutoCommand[] = [
       { kind: 'takeoff', alt: 80 },
       { kind: 'waypoint', x: -300, z: -500, alt: 90 },
@@ -93,7 +111,8 @@ describe('autopilot flight', () => {
       { kind: 'land' },
     ];
     for (const startTime of [0, 17, 43, 89]) {
-      const f = new Flight(windy);
+      const f = new Flight(windy, model);
+      if (load !== 'full') f.mass -= 0.5;
       f.time = startTime;
       f.toLauncher(ON_RAIL);
       f.launch();

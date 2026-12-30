@@ -71,7 +71,7 @@ export class ImpactView {
       this.reset();
       this.hit = hit;
       if (!water && (side || force > 0.38)) this.breakOff(hit.part);
-      this.rest.setFromEuler(new THREE.Euler(-0.09, -f.heading - side * (0.7 + force), 0, 'YXZ'));
+      this.rest.setFromEuler(new THREE.Euler(f.model.restPitch, -f.heading - side * (0.7 + force), 0, 'YXZ'));
       this.settled.setFromEuler(new THREE.Euler(0, -f.heading - Math.PI / 2, 0));
       const runway = Math.abs(hit.point.x - FIELD.x) < FIELD.width / 2 && Math.abs(hit.point.z - FIELD.z) < FIELD.length / 2;
       this.spray.material.color.setHex(water ? 0xd4edf5 : runway ? 0xb0aaa0 : 0xab905f);
@@ -83,7 +83,7 @@ export class ImpactView {
     body.position.copy(f.position).addScaledVector(hit.velocity, slide);
     const bounce = Math.max(0, 3.2 * force * t - 4.905 * t * t);
     const ground = floor(body.position);
-    body.position.y = Math.max(ground + 0.11 + bounce, f.position.y - 4.905 * t * t);
+    body.position.y = Math.max(ground + f.model.restHeight + bounce, f.position.y - 4.905 * t * t);
     if (water) body.position.y -= Math.min(0.22, t * 0.2);
     body.quaternion.copy(f.attitude).slerp(this.rest, 1 - Math.exp(-5 * t));
     body.rotateX(bounce * (hit.part === 'tail' ? -1 : 1));
