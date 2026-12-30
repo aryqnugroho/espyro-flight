@@ -363,7 +363,9 @@ export function buildTrees(count: number, gardens: [number, number][], blocked: 
     const h = groundHeight(x, z);
     if (h < 0.5 || open(x, z) || isWater(x, z) || blocked(x, z)) continue;
     const s = 0.6 + rnd() * 0.7, high = s * (0.85 + rnd() * 0.35), spin = rnd() * 6.283, tall = rnd() < 0.16, light = 0.8 + rnd() * 0.35;
-    const lot = `${Math.floor(x / 1700)},${Math.floor(z / 1700)},${tall}`, cell = `${Math.round(x / CELL)},${Math.round(z / CELL)}`;
+    // The small map has only about 200 palms. Batch them together so the
+    // moving fleet and its shadows fit alongside the approach guide.
+    const lot = tall && count <= 1300 ? 'palms' : `${Math.floor(x / 1700)},${Math.floor(z / 1700)},${tall}`, cell = `${Math.round(x / CELL)},${Math.round(z / CELL)}`;
     if (!lots.has(lot)) lots.set(lot, []); if (!solidAt.has(cell)) solidAt.set(cell, []);
     lots.get(lot)!.push({ palm: tall, matrix: new THREE.Matrix4().compose(at.set(x, h - 0.3, z), turn.setFromAxisAngle(up, spin), size.set(s, high, s)), shade: new THREE.Color(light * (0.86 + rnd() * 0.30), light * (0.94 + rnd() * 0.14), light * (0.72 + rnd() * 0.28)) });
     solidAt.get(cell)!.push([x, z, (tall ? 2 : 3) * s, h + (tall ? 8.8 : 8.6) * high]); shadows.push({ x, y: h, z, r: (tall ? 2.6 : 3.8) * s, high: 8.6 * high }); placed++;

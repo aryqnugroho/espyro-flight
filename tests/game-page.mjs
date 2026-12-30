@@ -158,6 +158,16 @@ async function modes(page) {
   const active = () => page.evaluate(() => [...document.querySelectorAll('#modes [aria-pressed=true]')].map((b) => b.id).join()), is = async (id, why) => { await page.waitForFunction((x) => [...document.querySelectorAll('#modes [aria-pressed=true]')].map((b) => b.id).join() === x, id, { timeout: 3000 }).catch(async () => { throw new Error(`${why}: ${await active()} instead of ${id}`); }); };
   await is('fbwa', 'at the start'); ok((await page.locator('#bars .on').count()) === 5, 'a good link does not show five bars'); await page.keyboard.press('m'); await is('manual', 'key M'); ok(!(await state(page)).assisted, 'Manual shows, but the assistant still flies'); await page.keyboard.press('m'); await is('fbwa', 'key M again');
   await page.click('#rtl'); await is('rtl', 'button RTL'); await page.waitForTimeout(300); await shot(page, 'game-mode-rtl'); await page.click('#manual'); await is('manual', 'button Manual during RTL'); ok((await page.evaluate(() => window.espyro.link.pilot)) === 'player', 'RTL goes on under Manual'); await page.click('#fbwa'); await is('fbwa', 'button FBWA');
+  await page.keyboard.press('2'); await is('manual', 'number 2');
+  await page.keyboard.press('Numpad1'); await is('fbwa', 'numpad 1');
+  await page.keyboard.press('3'); await is('fbwa', 'AUTO without a plan');
+  await page.evaluate(() => window.espyro.setAutoPlan([{kind: 'waypoint', x: 0, z: -550, alt: 95}, {kind: 'land'}]));
+  await page.keyboard.press('3'); await is('auto', 'number 3');
+  await page.keyboard.press('Numpad3'); await is('auto', 'reselect AUTO');
+  await page.keyboard.press('4'); await is('rtl', 'number 4');
+  await page.keyboard.press('4'); await is('rtl', 'reselect RTL');
+  await page.keyboard.press('1'); await is('fbwa', 'return to FBWA');
+  await page.evaluate(() => window.espyro.setAutoPlan(null));
   // Sound: runs after the first press, and both parts can be switched off alone.
   const sound = () => page.evaluate(() => window.espyro.sound.state); await page.waitForTimeout(500); const on = await sound(); ok(on.running && on.effects > 0.5 && on.music > 0.15, `no sound: ${JSON.stringify(on)}`);
   await page.keyboard.press('Escape'); await opened(page, 'paused'); await page.waitForTimeout(500); ok((await sound()).effects < 0.02, 'the motor is heard during a pause'); await set(page, (s) => s.getByLabel('Sound Effects').uncheck()); await page.keyboard.press('Escape'); await closed(page); await page.waitForTimeout(400); const quiet = await sound(); ok(quiet.effects < 0.02 && quiet.music > 0.15, `effects do not stop alone: ${JSON.stringify(quiet)}`);

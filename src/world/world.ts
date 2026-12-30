@@ -4,6 +4,7 @@ import { buildBushes, buildGrass, buildTrees, foliage } from './plants';
 import { SKY, SUNLIGHT } from './atmosphere';
 import { SUN, air, painted, patch, random } from './shading';
 import { CELL, CELLS, HALF, coverMap, gridAt, gridHeight, groundHeight } from './terrain';
+import { trafficShadows } from './traffic-shadows';
 import { buildTraffic, buildTrain } from './traffic';
 
 const CHUNK = 40; // cells
@@ -228,6 +229,7 @@ export function buildWorld(renderer: THREE.WebGLRenderer, small: boolean, files:
   foliage(small);
   const noise = noisePicture(small ? 256 : 512, 8, 5), scene = new THREE.Scene(), sky = buildSky(noise), sea = buildSea(), houses = buildHouses(files.buildings, small ? 2500 : 9000), skyline = buildSkyline(files.features.skyline), roads = buildRoads(files.features.roads);
   const traffic = buildTraffic(files.features.roads), train = buildTrain(files.features.roads);
+  const shadows = trafficShadows(traffic.mesh.count + train.capacity);
   const foot = new THREE.Vector3();
   const trees = buildTrees(small ? 1300 : 4600, houses.gardens, (x, z) =>
     roads.paved(x, z, 3.8) || houses.hits(foot.set(x, groundHeight(x, z), z), 4) || bare(x, z));
@@ -251,7 +253,7 @@ export function buildWorld(renderer: THREE.WebGLRenderer, small: boolean, files:
   Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 1 });
   const terrain = buildTerrain(files.ground, small, noise);
   const exterior = new THREE.Group();
-  exterior.add(skyline.group, terrain, roads.mesh, houses.group, poles, traffic.mesh, train.group, sea, trees.group, bushes, grass.mesh);
+  exterior.add(skyline.group, terrain, roads.mesh, houses.group, poles, traffic.mesh, train.group, shadows.mesh, sea, trees.group, bushes, grass.mesh);
   scene.add(sky, exterior, sun, sun.target);
 
   return {
@@ -264,8 +266,10 @@ export function buildWorld(renderer: THREE.WebGLRenderer, small: boolean, files:
       air.time.value += dt; air.wind.value.set(wind?.x ?? 0, wind?.z ?? 0);
       air.drift.value.addScaledVector(air.wind.value, dt);
       air.mist.value = mist; fog.density = mist; skyline.material.opacity = Math.max(0, 1 - 1.4 * mist);
-      traffic.update(air.time.value, eye);
-      train.update(air.time.value, eye);
+      shadows.begin();
+      traffic.update(air.time.value, eye, shadows, small ? Math.min(1300, 850 * zoom) : 1300);
+      train.update(air.time.value, eye, shadows);
+      shadows.end();
       trees.show(eye, zoom); grass.update(eye);
       sky.position.copy(eye); skyline.group.position.set(eye.x, eye.y * 0.7, eye.z); sea.position.set(eye.x, 0, eye.z);
       sun.target.position.copy(craft); sun.position.copy(craft).addScaledVector(SUN, 20);

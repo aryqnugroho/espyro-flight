@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { railVehicle, roadCar, vehicleMaterial } from './vehicles';
+import type { TrafficShadows } from './traffic-shadows';
 import { random } from './shading';
 import { groundHeight } from './terrain';
 
@@ -28,29 +29,7 @@ export function carriageways(roads: number[][], routeKind: 1 | 5 = 1) {
   return paths;
 }
 
-function vehicleParts() {
-  const parts: THREE.BufferGeometry[] = [];
-  function box(w: number, h: number, l: number, x: number, y: number, z: number, paint: string) {
-    const g = new THREE.BoxGeometry(w, h, l).translate(x, y, z);
-    const c = new THREE.Color(paint), colors = [];
-    for (let i = 0; i < g.attributes.position.count; i++) colors.push(c.r, c.g, c.b);
-    g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    parts.push(g);
-  }
-  return { box, geometry: () => mergeGeometries(parts) };
-}
-
 export function buildTraffic(roads: number[][]) {
-  const { box, geometry } = vehicleParts();
-  box(1.93, .025, 4.53, -.16, .03, 0, '#151619');
-  box(1.82, .72, 4.38, 0, .69, 0, '#ffffff');
-  box(1.64, .61, 2.82, 0, 1.28, -.42, '#263441');
-  box(1.7, .10, 2.9, 0, 1.62, -.42, '#eeeeea');
-  for (const side of [-1, 1]) {
-    box(.38, .21, .08, side * .62, .79, -2.18, '#f13216');
-    box(.42, .19, .08, side * .62, .79, 2.18, '#fff5d9');
-    for (const axle of [-1, 1]) box(.29, .55, .59, side * .82, .28, axle * 1.41, '#181c22');
-  }
   const rnd = random(548), colors = ['#dadada', '#e1ded5', '#a84731', '#38485a', '#78818a', '#2d3438'];
   const cars = carriageways(roads).flatMap(path => {
     const length = path.at(-1)!.y, count = Math.floor(length / 153);
@@ -59,11 +38,12 @@ export function buildTraffic(roads: number[][]) {
       color: new THREE.Color(colors[Math.floor(rnd() * colors.length)]), scale: .89 + rnd() * .23,
     }));
   });
-  const mesh = new THREE.InstancedMesh(geometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), cars.length);
+  const mesh = new THREE.InstancedMesh(roadCar(), vehicleMaterial(), cars.length);
+  mesh.name = 'Road traffic';
   mesh.frustumCulled = false;
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const o = new THREE.Object3D();
-  function update(time: number, eye: THREE.Vector3) {
+  function update(time: number, eye: THREE.Vector3, shadows?: TrafficShadows, reach = 1300) {
     let n = 0;
     for (const car of cars) {
       const { path, lane, scale } = car, d = (car.offset + time * (lane > 0 ? 14 : 19)) % car.length;
@@ -71,11 +51,12 @@ export function buildTraffic(roads: number[][]) {
       while (d > path[i].y) i++;
       const a = path[i - 1], b = path[i], span = b.y - a.y, dx = (b.x - a.x) / span, dz = (b.z - a.z) / span;
       const x = a.x + dx * (d - a.y) + dz * lane * 1.83, z = a.z + dz * (d - a.y) - dx * lane * 1.83;
-      if ((eye.x - x) ** 2 + (eye.z - z) ** 2 > 1300 ** 2) continue;
+      if ((eye.x - x) ** 2 + (eye.z - z) ** 2 > reach ** 2) continue;
       o.position.set(x, groundHeight(x, z) + .15, z);
       o.rotation.y = Math.atan2(dx, dz);
       o.scale.set(1, scale, scale);
       o.updateMatrix();
+      shadows?.add(o, false);
       mesh.setColorAt(n, car.color);
       mesh.setMatrixAt(n++, o.matrix);
     }
@@ -87,40 +68,6 @@ export function buildTraffic(roads: number[][]) {
 }
 
 const COACHES = 6, PITCH = 19, SPEED = 22, INTERVAL = 540;
-function railVehicle(engine: boolean) {
-  const { box, geometry } = vehicleParts();
-  const cream = '#e6e6dc', orange = '#d95817', glass = '#193343', steel = '#60676b', dark = '#232629';
-  box(2.9, .07, 18.8, -.14, .06, 0, '#343233');
-  box(2.65, .58, 18.5, 0, .91, 0, dark);
-  for (const end of [-1, 1]) {
-    box(2.8, .75, 3.6, 0, .48, end * 6.5, '#191e23');
-    box(1.15, .48, .63, 0, 1.05, end * 9.22, dark);
-  }
-  if (engine) {
-    box(2.87, .82, 18.3, 0, 1.49, 0, orange);
-    box(2.32, 1.69, 13.4, 0, 2.73, -1.7, cream);
-    box(2.92, 1.48, 4.4, 0, 2.53, 6.65, cream);
-    box(2.83, .78, 4.26, 0, 3.54, 6.68, glass);
-    box(3.01, .21, 4.65, 0, 4.01, 6.65, steel);
-    box(.14, .84, .12, 0, 3.5, 8.82, cream);
-    box(1.9, .16, 5.8, 0, 3.62, -4, dark);
-    for (let i = 0; i < 8; i++) box(2.4, 1.16, .25, 0, 2.78, -7 + i * .57, steel);
-    for (const side of [-1, 1]) box(.38, .28, .14, side * .94, 2.37, 8.87, '#fff2b1');
-  } else {
-    box(2.86, 2.54, 18.4, 0, 2.4, 0, cream);
-    box(2.89, .29, 18.42, 0, 1.78, 0, orange);
-    box(2.92, .22, 18.54, 0, 3.74, 0, steel);
-    box(2.53, .14, 18.38, 0, 3.91, 0, '#969da0');
-    for (let i = -4; i <= 4; i++) box(2.9, .88, 1.43, 0, 2.77, i * 1.64, glass);
-    for (const end of [-1, 1]) {
-      box(2.94, 2.32, 1.1, 0, 2.36, end * 8.24, orange);
-      box(2.98, .8, .72, 0, 2.8, end * 8.24, glass);
-      box(1.8, .26, 2.55, 0, 4.06, end * 5.7, '#bdc1bf');
-    }
-  }
-  return geometry();
-}
-
 /** Distances along the railway are stored in path.y. Sample both bogies
  * independently to orient each carriage on bends and changes of grade. */
 export function buildTrain(roads: number[][]) {
@@ -133,8 +80,8 @@ export function buildTrain(roads: number[][]) {
   const group = new THREE.Group();
   group.name = 'Passenger train';
   group.visible = false;
-  if (!path) return { group, update: () => {} };
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  if (!path) return { group, capacity: 0, update: () => {} };
+  const material = vehicleMaterial();
   const engine = new THREE.Mesh(railVehicle(true), material);
   const coaches = new THREE.InstancedMesh(railVehicle(false), material, COACHES);
   coaches.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -151,7 +98,7 @@ export function buildTrain(roads: number[][]) {
     out.lerpVectors(a, b, (d - a.y) / (b.y - a.y));
     out.y = groundHeight(out.x, out.z) + .15;
   };
-  function update(seconds: number, eye: THREE.Vector3) {
+  function update(seconds: number, eye: THREE.Vector3, shadows?: TrafficShadows) {
     const head = THREE.MathUtils.euclideanModulo(origin + (seconds - 80) * SPEED, INTERVAL * SPEED);
     group.visible = false;
     if (head > total + COACHES * PITCH + 10) return;
@@ -167,11 +114,12 @@ export function buildTrain(roads: number[][]) {
       car.position.lerpVectors(front, back, .5);
       car.lookAt(front);
       car.updateMatrix();
+      shadows?.add(car, true);
       if (i === 0) { engine.position.copy(car.position); engine.quaternion.copy(car.quaternion); }
       else coaches.setMatrixAt(count++, car.matrix);
     }
     coaches.count = count;
     coaches.instanceMatrix.needsUpdate = true;
   }
-  return { group, update };
+  return { group, capacity: COACHES + 1, update };
 }

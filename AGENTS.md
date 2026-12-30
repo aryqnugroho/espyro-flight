@@ -45,6 +45,7 @@ The owner has judged and accepted the present look (2026-12-27) and does not wan
 - The cut grass texture in `world.ts` packs brightness and two signed slopes into RGB. Preserve mip filtering for low flight. The Chase lens smooths speed independently of attitude and keeps a fixed field of view in calm mode.
 - After scenery changes run `node tests/environment-page.mjs` on the production build separately from other browser tests. Compare the launcher, road, town and final approach on both viewports. Short frame samples are diagnostic only.
 - Workshop and rail detail (2026-12-30): keep the hangar slab, curb and mats at distinct heights. Project tool shadows into the shared workshop atlas at load. Cinema uses broad shop light reflections on concrete only. Preserve full bark UVs and the 32-triangle distant broadleaf budget. The decorative passenger train follows the joined railway in simulation time with a nine-minute interval, six instanced coaches and distance culling.
+- In flight, number keys and numpad 1 through 4 select FBWA, Manual, AUTO and RTL. Selecting the active mode must leave it engaged. Keep the home shortcuts and Ground Station editing separate. `vehicles.ts` builds the vehicle shells and procedural finishes. `traffic-shadows.ts` draws the entire moving fleet in one projected shadow batch, separate from the aircraft shadow map.
 - Export only the outer skin of the aircraft: a published game can be downloaded by anyone.
 
 ## Before a commit

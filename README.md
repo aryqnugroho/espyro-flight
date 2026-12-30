@@ -44,13 +44,17 @@ Nama fitur, tombol, dan data memakai istilah penerbangan bahasa Inggris. Penjela
 | Gimbal Tilt | R, F, seret, atau roda mouse | Seret sisi kanan layar |
 | Drop Payload | Spasi | Tombol Drop Payload |
 | Report target biru atau pesawat hilang | T | Tombol Report |
-| FBWA atau Manual | M | Tombol FBWA, Manual |
+| FBWA | 1 | Tombol FBWA |
+| Manual | 2 | Tombol Manual |
+| AUTO | 3 setelah mengunggah rencana misi | Tombol AUTO |
+| RTL | 4 | Tombol RTL |
 | Putar dan zoom kamera Free | Seret, roda mouse | Seret sisi kanan layar |
-| RTL | H | Tombol RTL |
 | Ground Station | L | Tombol GCS |
 | Pause dan Settings | Esc | Tombol pause |
 
 Kamera FPV terpasang mati di pesawat, jadi gambarnya ikut miring dan mendongak. Kamera Gimbal ditahan rata oleh gimbalnya.
+
+Saat terbang, angka 1 sampai 4 di baris atas keyboard dan numpad memilih mode secara langsung. Menekan angka yang sama lagi mempertahankan mode aktif. Tombol M tetap beralih antara FBWA dan Manual, sedangkan H mengaktifkan atau membatalkan RTL. Di launcher, memilih AUTO dengan rencana yang sudah diunggah juga meluncurkan pesawat.
 
 Mode yang aktif selalu terlihat di kanan atas (`FBWA`, `Manual`, `AUTO`, atau `RTL`) dan bisa diganti di tempat yang sama. `FBWA` meratakan sayap sendiri dan mencegah stall. Saat stik di tengah, `FBWA` di game ini juga menjaga ketinggian, jadi lebih mirip `FBWB` di ArduPilot. `AUTO` menerbangkan rencana misi dari Ground Station; misi yang memakai `AUTO` hanya memberi laporan tanpa bintang dan rekor. Invert Pitch dan Approach Guide ada di Settings. Lampu di kiri runway adalah PAPI: dua putih dan dua merah berarti glide path pas, lebih banyak putih berarti terlalu tinggi.
 

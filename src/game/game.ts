@@ -279,6 +279,20 @@ export async function startGame() {
       return;
     }
     if (!playing) return;
+    // Direct selection, including while Shift is held for throttle. Unlike
+    // the toggle buttons, a second press never cancels AUTO or RTL.
+    if (/^(Digit|Numpad)[1-4]$/.test(e.code) && !e.altKey && !e.metaKey && !e.ctrlKey && !e.defaultPrevented) {
+      if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches('input, textarea, select'))) return;
+      e.preventDefault();
+      expandModes(false);
+      switch (e.code.at(-1)) {
+        case '1': setMode(true); break;
+        case '2': setMode(false); break;
+        case '3': if (link.pilot !== 'auto') setAuto(); break;
+        case '4': if (link.pilot !== 'rtl') turnHome(); break;
+      }
+      return;
+    }
     if (e.code === 'Escape' && modes.classList.contains('expanded')) { expandModes(false); modeSelect.focus(); return; }
     if (e.code === 'KeyI' && !e.ctrlKey && !e.altKey && !e.metaKey) toggleFocus();
     if (e.code === 'KeyL') { e.preventDefault(); openGcs('fly', false); return; }
