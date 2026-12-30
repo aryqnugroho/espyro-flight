@@ -63,3 +63,24 @@ test('the exterior is culled only when the hangar doorway is out of view', () =>
   camera.lookAt(STAND);
   expect(enclosedView(camera)).toBe(false);
 });
+
+test('near crowns distribute small leafy shoots in depth within the original triangle budget', () => {
+  for (const [clumps, budget] of [[51, 680], [84, 1051]]) {
+    const { position, uv } = broadleaf(clumps).attributes;
+    expect(position.count / 3).toBeLessThanOrEqual(budget);
+    const root = new Vector3(), tip = new Vector3();
+    let rising = 0, hanging = 0, longest = 0;
+    for (let i = 0; i < uv.count; i += 3) {
+      if (uv.getY(i) < .5) continue;
+      root.fromBufferAttribute(position, i);
+      tip.fromBufferAttribute(position, i + 1);
+      longest = Math.max(longest, tip.distanceTo(root));
+      tip.lerp(new Vector3().fromBufferAttribute(position, i + 2), .5);
+      if (tip.y > root.y + .4) rising++;
+      if (tip.y < root.y - .4) hanging++;
+    }
+    expect(longest).toBeLessThan(2.5);
+    expect(rising).toBeGreaterThan(clumps);
+    expect(hanging).toBeGreaterThan(clumps);
+  }
+});

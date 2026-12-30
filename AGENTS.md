@@ -48,6 +48,8 @@ The owner has judged and accepted the present look (2026-12-27) and does not wan
 - In flight, number keys and numpad 1 through 4 select FBWA, Manual, AUTO and RTL. Selecting the active mode must leave it engaged. Keep the home shortcuts and Ground Station editing separate. `vehicles.ts` builds the vehicle shells and procedural finishes. `traffic-shadows.ts` draws the entire moving fleet in one projected shadow batch, separate from the aircraft shadow map.
 - Export only the outer skin of the aircraft: a published game can be downloaded by anyone.
 
+- Broadleaf crowns share the existing plant atlas. Keep pit trees at or below 1,051 triangles each and distant trees at 32. The nearby tree batch replaces up to 14 desktop or 6 mobile instances within 42 m, with a 4 m retention margin. After building, run `node tests/trees-page.mjs` separately from other GPU tests to inspect the pit, underside, crown, overhead and village views.
+
 ## Before a commit
 
 Run `pnpm build`, `pnpm test` and `pnpm test:page`, and look at the pictures in `tests/out/`. One local commit per finished task, with Why, Changed, Verified and Open. Never push or add a remote unless the owner asks: `origin` is a public GitHub repository, and every push to `main` is built and deployed to the live site by Cloudflare Workers Builds (`wrangler.jsonc` serves `dist/`).

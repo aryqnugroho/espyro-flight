@@ -24,6 +24,9 @@ const plants = (small = false) => {
       }
       g.restore();
     };
+    // Keep the dense distant crown in one tile. The other three hold a
+    // twig each, with its root at the bottom and leaf tips toward the top.
+    g.save(); g.scale(.5, .5);
     // CLUMP (top-left): fine compound tropical foliage sprays with delicate dappled air gaps.
     const lobes = [[128, 128, 56], [70, 108, 46], [186, 104, 48], [86, 170, 42], [170, 170, 44], [128, 68, 44], [60, 146, 32], [194, 146, 32]];
     g.strokeStyle = 'rgb(142,142,142)'; g.lineWidth = 1.6; g.lineCap = 'round';
@@ -35,6 +38,32 @@ const plants = (small = false) => {
       // Higher sunlit range on upper-right leaves, deeper inner occlusion behind.
       const shade = 0.25 + 0.32 * t + 0.37 * rnd() + 0.12 * (r / rad) + (x - 128) * 0.0007 - (y - 128) * 0.0014;
       ovate(x, y, 4.2 + rnd() * 4.8, 2.6 + rnd() * 3.1, a + (rnd() - 0.5) * 1.1, shade);
+    }
+    g.restore();
+    const leaf = random(734);
+    for (let tile = 1; tile <= 3; tile++) {
+      g.save();
+      g.translate((tile % 2) * 128, Math.floor(tile / 2) * 128);
+      const lean = (tile - 2) * 9;
+      function stem(x: number, y: number, u: number, v: number, width: number) {
+        g.strokeStyle = '#837563'; g.lineWidth = width; g.beginPath();
+        g.moveTo(x, y); g.lineTo(u, v); g.stroke();
+      }
+      stem(64, 125, 64 + lean, 14, 1.7);
+      for (let i = 0; i < 15; i++) {
+        const t = i / 15, side = i % 2 ? 1 : -1;
+        const x = 64 + lean * (.18 + t * .72), y = 105 - t * 80;
+        const tipX = x + side * (11 + t * 31) * (.72 + .28 * leaf()), tipY = Math.max(9, y - 18 - leaf() * 18);
+        stem(x, y, tipX, tipY, 1.1);
+        for (let j = 0; j < 9; j++) {
+          const f = j / 9, bx = x + (tipX - x) * f, by = y + (tipY - y) * f;
+          const a = Math.atan2(tipY - y, tipX - x) + (j % 2 ? 1 : -1) * (.42 + leaf() * .85);
+          const len = 4.1 + leaf() * 4.7, cx = bx + len * Math.cos(a), cy = by + len * Math.sin(a);
+          if (cy < 7 || Math.abs(cx - 64) > (126 - cy) * .5 - 3) continue;
+          ovate(cx, cy, len, 2.7 + leaf() * 2.8, a, .43 + .29 * leaf() + .22 * f + .1 * t);
+        }
+      }
+      g.restore();
     }
     // FROND (top-right): tapered curved palm leaflets along a central rachis.
     for (let i = 0; i < 58; i++) for (const s of [-1, 1]) {
@@ -177,31 +206,29 @@ function card(s: Shape, [u0, v0]: number[], mid: THREE.Vector3, u: THREE.Vector3
   for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) {
     s.p.push(mid.x + a * u.x + b * v.x, mid.y + a * u.y + b * v.y, mid.z + a * u.z + b * v.z);
     s.n.push(normal.x + bend * (a * u.x + b * v.x), normal.y + bend * (a * u.y + b * v.y), normal.z + bend * (a * u.z + b * v.z));
-    s.uv.push(u0 + (a + 1) * 0.248 + 0.002, v0 + (b + 1) * 0.248 + 0.002);
+    if (v0 > 0 && u0 === 0) s.uv.push(.125 + a * .123, .875 + b * .123);
+    else s.uv.push(u0 + (a + 1) * .248 + .002, v0 + (b + 1) * .248 + .002);
     s.c.push(colour.r, colour.g, colour.b);
   }
 }
-// Asymmetric leaf fans. Vary the reach and droop of each twig so a
-// backlit spray has a broken silhouette from the ground and from above.
-function spray(s: Shape, mid: THREE.Vector3, u: THREE.Vector3, v: THREE.Vector3, n: THREE.Vector3, tint: THREE.Color) {
-  const bush = mid.y < 1, count = bush ? 5 : 7;
-  const points = [mid.clone()], normals = [n], coords = [[.25, .75]];
-  const phase = mid.x * 7 + mid.z * 3;
-  for (let k = 0; k < count; k++) {
-    const angle = k * 2 * Math.PI / count, wave = Math.sin(phase + k * 2.37);
-    const reach = 1.16 + .17 * wave, a = Math.cos(angle), b = Math.sin(angle);
-    const p = mid.clone().addScaledVector(u, a * reach).addScaledVector(v, b * reach);
-    // Keep each twig below its growing tip even on an inclined fan.
-    p.y = Math.min(mid.y - .07, p.y - (bush ? .21 : .32) - .13 * Math.cos(phase + 4.1 * k));
-    points.push(p);
-    normals.push(n.clone().addScaledVector(u, a * .45).addScaledVector(v, b * .45).normalize());
-    coords.push([.25 + .246 * a, .75 + .246 * b]);
-  }
-  for (let k = 1; k <= count; k++) for (const i of [0, k, k % count + 1]) {
-    s.p.push(...points[i].toArray()); s.n.push(...normals[i].toArray());
-    s.uv.push(...coords[i]); s.c.push(tint.r, tint.g, tint.b);
+// Each triangle starts on a branch and carries one fork of small leaves.
+// Twist the forks around their own growth axes, including the undersides.
+function twig(s: Shape, base: THREE.Vector3, axis: THREE.Vector3, width: number,
+  spin: number, normal: THREE.Vector3, tint: THREE.Color, tile: number) {
+  const tip = base.clone().add(axis);
+  const across = new THREE.Vector3(-axis.z, 0, axis.x).normalize()
+    .applyAxisAngle(axis.clone().normalize(), spin).multiplyScalar(width);
+  const u = .125 + (tile % 2) * .25, v = .75 - Math.floor(tile / 2) * .25;
+  for (const side of [0, -1, 1]) {
+    const p = side ? tip.clone().addScaledVector(across, side) : base;
+    const n = normal.clone().addScaledVector(across, side * .45).normalize();
+    const light = side ? 1 + .08 * side : .48;
+    s.p.push(p.x, p.y, p.z); s.n.push(n.x, n.y, n.z);
+    s.uv.push(u + side * .123, v + (side ? .248 : .002));
+    s.c.push(tint.r * light, tint.g * light, tint.b * light);
   }
 }
+
 /** Maps cylinder UVs into the BARK quadrant with subtle root AO darkening at the bottom. */
 function barked(g: THREE.BufferGeometry, colour: string, rootAO = false) {
   const o = g.index ? g.toNonIndexed() : g, pos = o.getAttribute('position'), uv = o.getAttribute('uv'), n = pos.count;
@@ -254,8 +281,10 @@ export function broadleaf(clumps: number) {
       [3.75, 4.05, 0.76, 1.9],
       [4.0, 5.25, 0.84, 2.05],
     ];
+    // Continue the trunk into the upper crown instead of suspending it above the fork.
+    const leader = addLimb(new THREE.Vector3(.1, 4.35, -.1), new THREE.Vector3(-.12, 1, .07).normalize(), 2.66, .15, .046);
     const lobes: { center: THREE.Vector3; rad: number }[] = [
-      { center: new THREE.Vector3(0.1, 7.6, -0.1), rad: 2.6 },
+      { center: leader, rad: 2.4 },
       { center: new THREE.Vector3(0.0, 5.8, 0.0), rad: 2.4 },
     ];
     for (const [sy, yaw, tilt, len1] of branchDefs) {
@@ -268,31 +297,40 @@ export function broadleaf(clumps: number) {
       // Smaller side twig fork.
       const dSide = d1.clone().add(new THREE.Vector3(-0.35 * Math.sin(yaw), 0.45, 0.35 * Math.cos(yaw))).normalize();
       const sideTip = addLimb(midPt, dSide, len1 * 0.65, 0.06, 0.032);
-      lobes.push({ center: midPt.clone().add(new THREE.Vector3(0, 0.55, 0)), rad: 1.9 });
-      lobes.push({ center: tip.clone().add(new THREE.Vector3(0, 0.35, 0)), rad: 2.15 });
-      lobes.push({ center: sideTip.clone().add(new THREE.Vector3(0, 0.4, 0)), rad: 1.65 });
+      lobes.push({ center: midPt, rad: 1.9 });
+      lobes.push({ center: tip, rad: 2.15 });
+      lobes.push({ center: sideTip, rad: 1.65 });
     }
-    const total = Math.max(clumps, 119);
-    for (let i = 0; i < total; i++) {
-      const lobe = lobes[i % lobes.length];
-      const y = rnd() * 1.6 - 0.65, r = Math.sqrt(Math.max(0.08, 1 - Math.min(1, y * y) * 0.5)), a = i * GOLD + (rnd() - 0.5) * 0.4;
-      const dist = lobe.rad * (0.08 + 0.60 * Math.sqrt(rnd()));
-      mid.set(lobe.center.x + Math.cos(a) * r * dist, THREE.MathUtils.clamp(lobe.center.y + y * lobe.rad * 0.37, 3.6, 8.25), lobe.center.z + Math.sin(a) * r * dist);
-      // Smooth volumetric outward-upward crown normal so the tree reads as one sculpted 3D mass.
-      out.copy(mid).sub(lobe.center).normalize();
-      out.y = .82 + .58 * Math.abs(out.y);
-      out.normalize();
-      const nrm = mid.clone().sub(crownCenter).normalize().addScaledVector(out, .65).add(new THREE.Vector3(0, .42, 0)).normalize();
-      u.set(-out.z, rnd() * 0.55 - 0.27, out.x).normalize();
-      v.crossVectors(out, u).normalize();
-      const spin = rnd() * 6.283, w = u.clone(), size = 0.86 + rnd() * 0.48;
-      u.multiplyScalar(Math.cos(spin)).addScaledVector(v, Math.sin(spin));
-      v.multiplyScalar(Math.cos(spin)).addScaledVector(w, -Math.sin(spin));
-      const hNorm = THREE.MathUtils.clamp((mid.y - 3.2) / 6.0, 0, 1);
-      const isInner = mid.distanceTo(crownCenter) < 2.2;
-      const palette = isInner ? ['#3b5930', '#456634'] : hNorm > 0.62 ? ['#78a048', '#8ab054', '#6b9240'] : ['#567a38', '#658b40', '#4e7033'];
-      colour.set(palette[i % palette.length]).multiplyScalar(isInner ? 0.72 + rnd() * 0.16 : 0.82 + 0.26 * hNorm + 0.1 * rnd());
-      spray(s, mid, u.multiplyScalar(size), v.multiplyScalar(size * (0.82 + rnd() * 0.22)), nrm, colour);
+    // Short secondary shoots carry sprays at different heights. Use the
+    // same triangle allowance as the old fans, but spend it on depth.
+    const shoots = Math.ceil(clumps / lobes.length), sunlit = new THREE.Color('#a0ba59');
+    for (const { center, rad } of lobes) {
+      const phase = rnd() * 6.283;
+      for (let i = 0; i < shoots; i++) {
+        const a = phase + GOLD * i, rise = .1 + rnd() * .95;
+        const dir = new THREE.Vector3(Math.cos(a), rise, Math.sin(a)).normalize();
+        const base = center.clone().addScaledVector(dir, rad * (.22 + .24 * rnd()));
+        // Taper each small woody stem to the shared origin of its leaves.
+        for (const side of [-1, 1, 0]) {
+          const p = side ? center : base;
+          s.p.push(p.x - side * .028 * dir.z, p.y, p.z + side * .028 * dir.x);
+          s.n.push(dir.x, dir.y, dir.z); s.uv.push(.74 + side * .06, side ? .01 : .48);
+          s.c.push(.23, .17, .11);
+        }
+        const tone = rnd();
+        for (let j = 0; j < 8; j++) {
+          const yaw = a + j * GOLD, h = (j + rnd()) / 8 * 2 - 1;
+          const r = Math.sqrt(1 - h * h);
+          out.set(r * Math.cos(yaw), h, r * Math.sin(yaw)).addScaledVector(dir, .46).normalize();
+          const axis = out.clone().multiplyScalar(rad * (.57 + .28 * rnd()));
+          const normal = base.clone().sub(crownCenter).normalize().addScaledVector(out, .87);
+          normal.y += .74; normal.normalize();
+          const light = THREE.MathUtils.clamp((base.y + axis.y - 3.3) / 5.3, 0, 1);
+          colour.set('#47682f').lerp(sunlit, light * light)
+            .multiplyScalar(.70 + tone * .23 + rnd() * .28);
+          twig(s, base, axis, axis.length() * (.44 + .2 * rnd()), rnd() * Math.PI, normal, colour, 1 + j % 3);
+        }
+      }
     }
     return mergeGeometries([build(s), ...parts]);
   }
@@ -370,13 +408,62 @@ export function buildTrees(count: number, gardens: [number, number][], blocked: 
     lots.get(lot)!.push({ palm: tall, matrix: new THREE.Matrix4().compose(at.set(x, h - 0.3, z), turn.setFromAxisAngle(up, spin), size.set(s, high, s)), shade: new THREE.Color(light * (0.86 + rnd() * 0.30), light * (0.94 + rnd() * 0.14), light * (0.72 + rnd() * 0.28)) });
     solidAt.get(cell)!.push([x, z, (tall ? 2 : 3) * s, h + (tall ? 8.8 : 8.6) * high]); shadows.push({ x, y: h, z, r: (tall ? 2.6 : 3.8) * s, high: 8.6 * high }); placed++;
   }
+  // Index by the same cells as collision detection. Only nearby broadleaf
+  // trees can borrow a slot in the single detailed canopy batch.
+  type Tree = { mesh: THREE.InstancedMesh; index: number; matrix: THREE.Matrix4; shade: THREE.Color; distance: number };
+  const nearby = new Map<string, Tree[]>();
   const shapes = [broadleaf(10), palm()];
   for (const lot of lots.values()) {
     const mesh = new THREE.InstancedMesh(shapes[Number(lot[0].palm)], material, lot.length);
-    lot.forEach((t, i) => { mesh.setMatrixAt(i, t.matrix); mesh.setColorAt(i, t.shade); });
+    lot.forEach(({ palm, matrix, shade }, index) => {
+      mesh.setMatrixAt(index, matrix); mesh.setColorAt(index, shade);
+      if (palm) return;
+      const e = matrix.elements, cell = `${Math.round(e[12] / CELL)},${Math.round(e[14] / CELL)}`;
+      if (!nearby.has(cell)) nearby.set(cell, []);
+      nearby.get(cell)!.push({ mesh, index, matrix, shade, distance: Infinity });
+    });
     mesh.computeBoundingSphere(); lotsGroup.add(mesh);
   }
-  group.add(lotsGroup, treeShadows(shadows));
+  const limit = count <= 1300 ? 6 : 14;
+  const detail = new THREE.InstancedMesh(broadleaf(51).scale(.82, 1.04, .82), material, limit);
+  detail.count = 0; detail.visible = false;
+  group.add(lotsGroup, detail, treeShadows(shadows));
+  const last = new THREE.Vector3(Infinity, 0, 0), hidden = new THREE.Matrix4().makeTranslation(0, -20000, 0);
+  let active: Tree[] = [];
+  const selectDetail = (eye: THREE.Vector3) => {
+    if (last.distanceToSquared(eye) < 4) return;
+    last.copy(eye);
+    const i = Math.round(eye.x / CELL), j = Math.round(eye.z / CELL), next: Tree[] = [];
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      const cell = nearby.get(`${i + a},${j + b}`);
+      if (!cell) continue;
+      for (const tree of cell) {
+        const e = tree.matrix.elements;
+        // Prefer current slots by four metres to avoid flickering at the boundary.
+        tree.distance = Math.hypot(eye.x - e[12], eye.y - e[13] - 6 * e[5], eye.z - e[14]) - (active.includes(tree) ? 4 : 0);
+        if (tree.distance < 42) next.push(tree);
+      }
+    }
+    next.sort((a, b) => a.distance - b.distance);
+    if (next.length > limit) next.length = limit;
+    if (next.length === active.length && next.every(t => active.includes(t))) return;
+    const replace = ({ mesh, index }: Tree, matrix: THREE.Matrix4) => {
+      mesh.setMatrixAt(index, matrix);
+      mesh.instanceMatrix.addUpdateRange(index * 16, 16);
+      mesh.instanceMatrix.needsUpdate = true;
+    };
+    for (const t of active) if (!next.includes(t)) replace(t, t.matrix);
+    next.forEach((t, index) => {
+      if (!active.includes(t)) replace(t, hidden);
+      detail.setMatrixAt(index, t.matrix); detail.setColorAt(index, t.shade);
+    });
+    active = next;
+    detail.count = next.length; detail.visible = detail.count > 0;
+    if (detail.visible) {
+      detail.instanceMatrix.needsUpdate = detail.instanceColor!.needsUpdate = true;
+      detail.computeBoundingSphere();
+    }
+  };
   /** True inside the crown or trunk of a tree. */
   const hits = (p: THREE.Vector3) => {
     const i = Math.round(p.x / CELL), j = Math.round(p.z / CELL);
@@ -384,21 +471,22 @@ export function buildTrees(count: number, gardens: [number, number][], blocked: 
     return false;
   };
   /** A tree far away is a dot, and the picture of the ground shows it. `zoom` is 1 for the normal lens. */
-  const show = (eye: THREE.Vector3, zoom: number) => { for (const lot of lotsGroup.children as THREE.InstancedMesh[]) lot.visible = lot.boundingSphere!.distanceToPoint(eye) < 1700 * zoom; };
+  const show = (eye: THREE.Vector3, zoom: number) => {
+    selectDetail(eye);
+    for (const lot of lotsGroup.children as THREE.InstancedMesh[]) lot.visible = lot.boundingSphere!.distanceToPoint(eye) < 1700 * zoom;
+  };
   return { group, hits, show };
 }
 
 /** Low tropical shrubs & hedgerow bushes clustered along pit treeline, fence, village edges and field banks (1 InstancedMesh). */
 export function buildBushes(count: number, bare: (x: number, z: number) => boolean) {
   const s: Shape = { p: [], n: [], uv: [], c: [] }, colour = new THREE.Color(), rnd = random(31);
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + rnd() * 0.4, r = i < 2 ? 0.15 : 0.42 + rnd() * 0.22;
-    const mid = new THREE.Vector3(Math.cos(a) * r, 0.55 + (i < 2 ? 0.22 : rnd() * 0.14), Math.sin(a) * r);
-    const nrm = new THREE.Vector3(Math.cos(a) * 0.55, 0.85, Math.sin(a) * 0.55).normalize();
-    const u = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(0.85 + rnd() * 0.25);
-    const v = new THREE.Vector3(Math.cos(a) * .62, -.1 - rnd() * .28, Math.sin(a) * .62);
+  for (let i = 0; i < 30; i++) {
+    const a = i * GOLD, r = .46 + rnd() * .72;
+    const axis = new THREE.Vector3(Math.cos(a) * r, 1.45 - .84 * r + rnd() * .38, Math.sin(a) * r);
+    const base = new THREE.Vector3(axis.x * .14, .1 + .14 * rnd(), axis.z * .14);
     colour.set(['#4c6e32', '#5b7f3a', '#698e43', '#42612c'][i % 4]);
-    spray(s, mid, u.multiplyScalar(.81), v, nrm, colour);
+    twig(s, base, axis, .62, rnd() * Math.PI, axis.clone().normalize(), colour, 1 + i % 3);
   }
   const mesh = new THREE.InstancedMesh(build(s), foliage().material, count), o = new THREE.Object3D(), tint = new THREE.Color();
   let placed = 0;
