@@ -1,5 +1,6 @@
 import type { Vector3 } from 'three';
 import type { Controls, Flight } from './flight';
+import { reach } from './wind';
 
 /** Antenna of the ground crew: mast at the pit, metres above the strip. */
 const MAST = { x: 32, z: -15, high: 4.2 }, RANGE = 4300, WAIT = 10; // m to silence, s until the return starts (fail-safe rule of KRTI)
@@ -7,9 +8,9 @@ export const WEAK = 0.4, LOST = 0.03, BACK = 0.45;
 const CIRCLE = 260, HEIGHT = 100, SPEED = 26; // m, m above the strip, m/s
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 
-/** Strength of the radio link from 0 to 1. It falls with distance, and faster when the ground comes near the line of sight. */
+/** Strength of the radio link from 0 to 1. The antenna is turned toward the river and reaches farther there. The link falls with distance, and faster when the ground comes near the line of sight. */
 export function signalAt(p: Vector3, field: { x: number; z: number; height: number }, height: (x: number, z: number) => number) {
-  const x = field.x + MAST.x, z = field.z + MAST.z, y = field.height + MAST.high, d = Math.hypot(p.x - x, p.y - y, p.z - z), need = 1 + d * 0.006;
+  const x = field.x + MAST.x, z = field.z + MAST.z, y = field.height + MAST.high, d = Math.hypot(reach(p.x - x, p.z - z), p.y - y), need = 1 + d * 0.006;
   let clear = 1;
   for (let i = 3; i <= 10; i++) { const t = i / 10, px = x + (p.x - x) * t, pz = z + (p.z - z) * t; clear = Math.min(clear, (y + (p.y - y) * t - Math.max(0, height(px, pz))) / need); }
   return clamp(1 - (d / RANGE) ** 2, 0, 1) * (1 - 0.6 * (1 - clamp(clear, 0, 1)) * clamp(d / 1200, 0, 1));

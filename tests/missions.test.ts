@@ -8,9 +8,11 @@ import { signalAt } from '../src/flight/link';
 import { windAt } from '../src/flight/wind';
 import { Delivery, FAR, PLANS as ALL, RING, SEEN } from '../src/missions/missions';
 import { FIELD, groundHeight, isWater, setGround, wooded } from '../src/world/terrain';
+import { setRiver } from '../src/world/river';
 
 const PLANS = ALL.filter((p) => p.kind === 'drop');
 const file = readFileSync('public/map/ground.bin'); setGround(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
+setRiver(JSON.parse(readFileSync('public/map/features.json', 'utf8')).river);
 const raci: Ground = { height: groundHeight, water: isWater, wind: (p, above, t, out) => { windAt(p, above, t, true, out); } };
 const level = (x = 0, z = 0): Ground => ({ height: () => 0, wind: (_p, _a, _t, out) => { out.set(x, 0, z); } });
 const fall = (g: Ground, v = new Vector3(0, 0, -27), high = 80) => new Fall(g).release(new Vector3(0, high, 0), v, 0).finish().position;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { SUN, patch } from './shading';
-import { groundHeight } from './terrain';
+import { deckHeight } from './bridges';
 
 // One quad per vehicle. In its local frame the shadow is a rounded footprint
 // swept along the sun direction. All cars and coaches share one draw.
@@ -44,7 +44,7 @@ export function trafficShadows(capacity: number) {
     const u = c * dx - s * dz, v = s * dx + c * dz;
     const w = rail ? 1.42 : .88, l = rail ? 9.22 : 2.04 * o.scale.z;
     const cx = x + dx / 2, cz = z + dz / 2;
-    quad.position.set(cx, groundHeight(cx, cz) + .17, cz);
+    quad.position.set(cx, deckHeight(cx, cz) + .17, cz);
     quad.rotation.y = angle;
     quad.scale.set(2*w + Math.abs(u) + 2, 1, 2*l + Math.abs(v) + 2);
     quad.updateMatrix();

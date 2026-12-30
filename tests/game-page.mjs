@@ -85,7 +85,7 @@ async function keyboard(page) {
     });
     ok(!bad.overflow && bad.canvas > 0 && !bad.clipped.length, `${where}: ${JSON.stringify(bad)}`);
   };
-  for (const id of ['keliling', 'gerbang', 'survei', 'suar', 'luncur', 'bebas', 'dekat']) {
+  for (const id of ['keliling', 'gerbang', 'survei', 'sungai', 'suar', 'luncur', 'bebas', 'dekat']) {
     await choose(page, id); await page.waitForTimeout(40); await fits(page, `menu, ${id}`); await checkStartVisible(`menu, ${id}`);
     const hasAir = (await page.locator('#mission-picker .go button', { hasText: 'Air Start' }).count()) > 0;
     ok(hasAir === (id === 'luncur'), `mission ${id}: Air Start should ${id === 'luncur' ? 'be shown' : 'be hidden'}`);
@@ -266,7 +266,7 @@ async function trials(page) {
   await opened(page, 'result'); const first = await page.locator('#result').innerText(); await shot(page, 'game-race-result'); await fits(page, 'race result'); ok(/Mission Complete/.test(first) && /Semua 12 gate/.test(first) && !/Rekor/.test(first), `race reads: ${first}`);
   await page.keyboard.press('Escape'); await closed(page); ok((await state(page)).phase === 'air', 'the flight does not go on after the race');
   // After a reload the stars are still there, and the record flies along.
-  await page.reload(); await menu(page); await fits(page, 'menu with stars'); await choose(page, 'gerbang'); await page.waitForTimeout(80); const row = page.locator('#missions label', { hasText: 'Gate Race' }); ok(/Best \d:\d\d,\d/.test(await page.locator('#plan-best').innerText()) && (await row.locator('[role=img]').getAttribute('aria-label')) !== '0/3 stars' && (await page.locator('#sum').innerText()) !== '0/18 stars', 'the result is not kept'); await shot(page, 'game-menu-stars');
+  await page.reload(); await menu(page); await fits(page, 'menu with stars'); await choose(page, 'gerbang'); await page.waitForTimeout(80); const row = page.locator('#missions label', { hasText: 'Gate Race' }); ok(/Best \d:\d\d,\d/.test(await page.locator('#plan-best').innerText()) && (await row.locator('[role=img]').getAttribute('aria-label')) !== '0/3 stars' && (await page.locator('#sum').innerText()) !== '0/21 stars', 'the result is not kept'); await shot(page, 'game-menu-stars');
   await airborne(page); await gate(0); await passed(1); await page.waitForTimeout(1500); ok(await page.evaluate(() => window.espyro.sortie.scenery.group.children[1].visible), 'no ghost');
   await page.evaluate(() => { const m = window.espyro.sortie.mission; m.next = 11; m.time = 2; }); await gate(11); await opened(page, 'result'); ok((await page.locator('#result-text').innerText()).startsWith('Rekor baru.'), 'a better time is no record');
   // Survey: the shutter works by itself.
@@ -278,7 +278,7 @@ async function trials(page) {
   await go('luncur'); await page.keyboard.down('Shift'); await page.waitForTimeout(600); await page.keyboard.up('Shift'); ok((await state(page)).throttle === 0, 'the dead motor runs'); await page.keyboard.press('h'); await page.waitForFunction(() => document.getElementById('hint').textContent.includes('RTL tidak bisa')); ok((await page.evaluate(() => window.espyro.link.pilot)) === 'player', 'RTL flies without a motor');
   await page.evaluate(() => { const { flight } = window.espyro; flight.toAir(flight.position.clone().set(0.6, 16 + 150 * 0.105, 199), 0, 19, 0); }); await opened(page, 'result'); const glide = await page.locator('#result').innerText(); await shot(page, 'game-glide-result'); await fits(page, 'glide result'); ok(/PAPI Distance/.test(glide), `glide reads: ${glide}`);
   // Wiping asks first.
-  await page.getByRole('button', { name: 'Missions' }).click(); await opened(page, 'menu'); await page.getByRole('button', { name: 'Settings' }).click(); await opened(page, 'settings'); await page.getByRole('button', { name: 'Reset Progress' }).click(); ok(await page.evaluate(() => window.espyro.progress.stars > 0), 'one press wipes everything'); await page.getByRole('button', { name: 'Ya, hapus' }).click(); ok((await page.locator('#sum').textContent()) === '0/18 stars' && !(await page.evaluate(() => localStorage.getItem('espyro-flight-progress'))), 'the progress stays');
+  await page.getByRole('button', { name: 'Missions' }).click(); await opened(page, 'menu'); await page.getByRole('button', { name: 'Settings' }).click(); await opened(page, 'settings'); await page.getByRole('button', { name: 'Reset Progress' }).click(); ok(await page.evaluate(() => window.espyro.progress.stars > 0), 'one press wipes everything'); await page.getByRole('button', { name: 'Ya, hapus' }).click(); ok((await page.locator('#sum').textContent()) === '0/21 stars' && !(await page.evaluate(() => localStorage.getItem('espyro-flight-progress'))), 'the progress stays');
 }
 async function batteryReturn(page) {
   await menu(page);

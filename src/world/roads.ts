@@ -1,3 +1,5 @@
+import { riverNear } from './river';
+
 /** Widths in metres, in bake-map.py kind order. Include the railway in clearance tests. */
 export const WIDTH = [11, 8.5, 7, 4.2, 3, 3.4];
 type Opening = [start: number, end: number, side: number];
@@ -84,7 +86,10 @@ export function roadPoints(road: number[], cuts: Opening[] = []) {
     const length = Math.hypot(dx, dz);
     if (!length) continue;
     const steps = Math.ceil(length / 24), samples = [];
-    for (let j = 0; j < steps; j++) samples.push(along + j * length / steps);
+    for (let j = 0; j < steps; j++) {
+      const at = (j + .5) / steps, fine = riverNear(x + dx * at, z + dz * at) ? 6 : 1; // a bridge follows its arch
+      for (let k = 0; k < fine; k++) samples.push(along + (j + k / fine) * length / steps);
+    }
     for (const t of breaks) if (t > along && t < along + length) samples.push(t);
     if (i + 5 >= road.length) samples.push(along + length);
     for (const t of samples.sort((a, b) => a - b)) {

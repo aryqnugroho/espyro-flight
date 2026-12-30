@@ -11,10 +11,12 @@ import { Link } from '../src/flight/link';
 import { windAt } from '../src/flight/wind';
 import { RING } from '../src/missions/missions';
 import { FIELD, TOUCHDOWN, groundHeight, isWater, setGround } from '../src/world/terrain';
+import { setRiver } from '../src/world/river';
 
 const CRUISE_POWER = PRIGATEIR.cruisePower;
 const file = readFileSync('public/map/ground.bin');
 setGround(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
+setRiver(JSON.parse(readFileSync('public/map/features.json', 'utf8')).river);
 
 const windy = {
   height: groundHeight,
@@ -273,7 +275,7 @@ describe('survey grid, validation and storage parsing', () => {
     expect(validatePlan([{ kind: 'waypoint', x: 0, z: -300, alt: 100 }], FIELD, groundHeight)[0].index).toBe(0);
     expect(validatePlan([{ kind: 'takeoff', alt: 100 }, { kind: 'takeoff', alt: 100 }], FIELD, groundHeight).some((i) => i.index === 1)).toBe(true);
     expect(validatePlan([{ kind: 'takeoff', alt: 100 }, { kind: 'land' }, { kind: 'waypoint', x: 0, z: -300, alt: 100 }], FIELD, groundHeight).some((i) => i.index === 1)).toBe(true);
-    expect(validatePlan([{ kind: 'takeoff', alt: 100 }, { kind: 'waypoint', x: 4200, z: 0, alt: 100 }], FIELD, groundHeight).some((i) => i.message.includes('batas'))).toBe(true);
+    expect(validatePlan([{ kind: 'takeoff', alt: 100 }, { kind: 'waypoint', x: -4200, z: 0, alt: 100 }], FIELD, groundHeight).some((i) => i.message.includes('batas'))).toBe(true);
     expect(validatePlan([{ kind: 'takeoff', alt: 100 }, { kind: 'waypoint', x: 0, z: -400, alt: 250 }], FIELD, groundHeight).some((i) => i.message.includes('200'))).toBe(true);
     expect(validatePlan([{ kind: 'takeoff', alt: 100 }, { kind: 'loiter', x: 0, z: -400, alt: 100, turns: 0 }], FIELD, groundHeight).some((i) => i.message.includes('putaran'))).toBe(true);
     expect(validatePlan([{ kind: 'takeoff', alt: 100 }, { kind: 'waypoint', x: 0, z: TOUCHDOWN.z + 200, alt: 140 }, { kind: 'land' }], FIELD, groundHeight).some((i) => i.index === 2)).toBe(true);

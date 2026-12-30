@@ -13,8 +13,10 @@ import { Input } from '../input/input';
 import { Delivery, PLANS, clock as timed, planFor, type Start, type Verdict } from '../missions/missions';
 import { Sortie } from '../missions/sortie';
 import { bareAtTargets } from '../missions/targets';
+import { Mapping } from '../missions/mapping';
 import { Glide, Race, Search, Survey } from '../missions/trials';
-import { Quality } from '../quality';
+import { Orthophoto } from './orthophoto';
+import { Quality, fitting } from '../quality';
 import { enclosedView, STAND } from '../world/hangar';
 import { ON_RAIL, bareAtField, blockedAtField, buildAirfield, whiteLamps } from '../world/airfield';
 import { FIELD, groundHeight, isWater, setGround } from '../world/terrain';
@@ -74,12 +76,17 @@ export async function startGame() {
   scene.add(craft.root, field.group);
   for (const object of [...world.monitor, field.group]) object.traverse(o => o.layers.enable(BENCH_CAMERA));
 
+  // From the river the pit and its tools are a few pixels, but 35,000 triangles.
+  const cull = scene.onBeforeRender; scene.onBeforeRender = (...seen) => { cull.apply(scene, seen); field.solid.visible = seen[2].position.length() < 2200; };
+
   let cinema: Cinema | undefined;
   const hdr = renderer.extensions.has('EXT_color_buffer_float');
   $('cinema-option').hidden = $('blur-option').hidden = !hdr;
   const ground: Ground = { height: groundHeight, water: isWater, blocked: (p) => blockedAtField(p) || world.blocked(p), wind: (p, above, time, out) => { windAt(p, above, time, settings.wind, out); } };
   const flight = new Flight(ground), autopilot = new Autopilot(ground), sortie = new Sortie(scene, craft, flight, ground, renderer), sound = new Sound(), input = new Input($('zone'), $('stick'), $('gas'));
-  const still = matchMedia('(prefers-reduced-motion: reduce)'), views = new Views(camera, canvas, () => still.matches, craft.eye), quality = new Quality(), link = new Link(), rays = new Rays(), progress = new Progress(), breeze = new THREE.Vector3(), sight = new THREE.Vector3();
+  const still = matchMedia('(prefers-reduced-motion: reduce)'), views = new Views(camera, canvas, () => still.matches, craft.eye), quality = new Quality(world.power), link = new Link(), rays = new Rays(), progress = new Progress(), breeze = new THREE.Vector3(), sight = new THREE.Vector3();
+  const ortho = new Orthophoto(renderer, scene, picture, $('ortho-map') as HTMLCanvasElement, small, hdr, () => [...sortie.marks, field.guide]);
+  $('ortho-save').onclick = () => void ortho.save(`ESPYRO · River Mapping · ${flight.model.name}`, $('ortho-credit').textContent!);
   const hangar = new Hangar(scene, canvas, craft, input, () => still.matches, (cue) => sound.cue(cue));
   const floor = (x: number, z: number) => Math.max(0, groundHeight(x, z));
   let playing = false, launched = false, airborne = 0, over = 0, prop = Math.PI / 2, clock = 0, notice = '', noticed = 0, judged = 0, was = flight.phase, warned = false, from: 'launcher' | 'air' = 'launcher', ending = 0, record = false;
@@ -237,10 +244,10 @@ export async function startGame() {
   };
   sortie.onRelease = () => sound.cue('release'); sortie.onStart = (plan) => { settings.mission = plan.id; board.show(plan.id); saveSettings(settings); say(`${plan.name} dimulai.`); };
   sortie.onLand = (verdict, place) => { sound.cue('impact', Math.min(1, 40 / place.distanceTo(camera.position))); if (verdict) { judge(verdict); sound.cue(verdict.good ? 'tepat' : 'meleset'); } };
-  sortie.onNews = ({ cue, say: text }) => { if (cue) sound.cue(cue); if (text) say(text); };
+  sortie.onNews = ({ cue, say: text, photo }) => { if (photo && gcs.open && gcs.tab === 'plan') world.update(0, craft.root.position, craft.root.position, breeze, 0); if (photo) ortho.shoot(sortie.mission as Mapping, craft.eye(sight), views.tilt, flight.heading); if (cue) sound.cue(cue); if (text) say(text); };
   sortie.onDone = (m) => {
     record = usedAuto ? false : progress.add(m); sortie.ghost = progress.ghost; if (m instanceof Glide) return; sound.cue('done');
-    if (m instanceof Delivery) say(usedAuto ? 'Misi selesai dengan AUTO, tanpa bintang dan rekor.' : record ? 'Misi selesai dengan rekor baru.' : 'Misi selesai.'); else { ending = 3; if (m instanceof Race || m instanceof Survey) judge({ title: timed(m.time), text: usedAuto ? 'AUTO, tanpa rekor' : record ? 'Rekor baru' : m.label, good: true }); }
+    if (m instanceof Delivery) say(usedAuto ? 'Misi selesai dengan AUTO, tanpa bintang dan rekor.' : record ? 'Misi selesai dengan rekor baru.' : 'Misi selesai.'); else { ending = 3; if (m instanceof Race || m instanceof Survey || m instanceof Mapping) judge({ title: timed(m.time), text: usedAuto ? 'AUTO, tanpa rekor' : record ? 'Rekor baru' : m.label, good: true }); }
   };
   for (const [id, work] of [['pause', pause], ['launch', launch], ['rtl', turnHome], ['fbwa', () => setMode(true)], ['manual', () => setMode(false)], ['auto', () => setAuto(link.pilot !== 'auto')], ['cam', () => look(touch && views.id === 'gimbal' ? 'chase' : undefined)], ['free-camera', () => look('free')], ['binoculars', binoculars], ['drop', drop], ['report', report], ['to-gimbal', () => look('gimbal')]] as const) $(id).onclick = (e) => { if (e.detail) $(id).blur(); work(); }; // after a click Space must launch or drop, not press the same button again
   for (const type of ['click', 'keydown', 'pointerup']) addEventListener(type, () => sound.start());
@@ -328,6 +335,7 @@ export async function startGame() {
     const again = ['again', 'Restart Mission'], menu = ['menu', 'Missions'], options = !ended ? [['resume', 'Resume'], again, menu] : done || (mission && !(mission instanceof Delivery)) ? [again, menu] : [['launcher', 'Launcher Start'], menu];
     $('choices').replaceChildren(...options.map(([what, name], i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.dataset.do = what; b.classList.toggle('primary', !i); b.autofocus = !i; return b; })); result.dataset.escape = options[0][0]; judged = 0; $('verdict').classList.remove('on');
     $('facts').replaceChildren(...[...points, ...facts].flatMap(([name, value]) => { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = name; dd.textContent = value; return [dt, dd]; }));
+    const map = ortho.show(mission instanceof Mapping ? mission : null); $('ortho').hidden = !map; result.classList.toggle('mapped', map);
     open(result);
   }
 
@@ -490,7 +498,7 @@ export async function startGame() {
     compass.update(flight.heading * 57.296 + NORTH, way(FIELD.x, FIELD.z), target ? way(target.x, target.z) : null);
     task.hidden = !mission || flight.phase === 'rail'; 
     // One step at a time: first the camera that shows the place, then what to do there.
-    const { subject } = mission ?? {}; $('to-gimbal').hidden = !subject || views.onboard || (mission instanceof Search ? mission.strength < 0.66 : away > 900); $('report').hidden = !subject || !views.onboard; $('drop').hidden = !sortie.drops || (!!subject && !views.onboard); $('actions').hidden = !flying; $('tilt').hidden = !gimbal && !(mission instanceof Survey && !mission.done); field.guide.visible = settings.guide && views.id !== 'pilot' && !busy; write($('tilt').firstElementChild!, `−${Math.round(views.tilt * 57.3)}°`);
+    const { subject } = mission ?? {}; $('to-gimbal').hidden = !subject || views.onboard || (mission instanceof Search ? mission.strength < 0.66 : away > 900); $('report').hidden = !subject || !views.onboard; $('drop').hidden = !sortie.drops || (!!subject && !views.onboard); $('actions').hidden = !flying; $('tilt').hidden = !gimbal && !((mission instanceof Survey || mission instanceof Mapping) && !mission.done); field.guide.visible = settings.guide && views.id !== 'pilot' && !busy; write($('tilt').firstElementChild!, `−${Math.round(views.tilt * 57.3)}°`);
     if (mission) { task.firstElementChild!.toggleAttribute('hidden', !target); write(task.children[1], mission.label); write(task.children[2], mission.aside(target ? distance(away) : '')); }
     const box = $<HTMLButtonElement>('drop'); box.disabled = !sortie.ready; write(box.firstElementChild!, sortie.ready ? 'Drop Payload' : sortie.bay.loaded && !sortie.bay.dropping ? 'Payload Falling' : 'Reloading');
     $('verdict').classList.toggle('on', judged > 0);
@@ -578,7 +586,7 @@ export async function startGame() {
     }
     sound.update(playing ? { power: flight.power, speed: flight.speed, away: craft.root.position.distanceTo(camera.position), sliding: flight.phase === 'slide' } : hangar.on ? { power: hangar.power * 0.7, speed: 0, away: STAND.distanceTo(camera.position), sliding: false } : null);
     const moving = playing || !!place, eye = camera.position; field.sock.update(windAt(field.sock.at, 4, flight.time, settings.wind, breeze), flight.time);
-    world.update(moving ? dt : 0, eye, craft.root.position, breeze, edge(eye.x, eye.z), playing ? views.zoom : 1); field.updatePapi(craft.root.position, camera.position);
+    if (!gcs.open || gcs.tab !== 'plan') world.update(moving ? dt : 0, eye, craft.root.position, breeze, edge(eye.x, eye.z), playing ? views.zoom : 1); field.updatePapi(craft.root.position, camera.position);
     if (gcs.open) {
       gcs.setLocked(link.pilot === 'auto');
       if (gcs.tab === 'plan') {
@@ -677,7 +685,7 @@ export async function startGame() {
     if (!small && quality.scale === 1) rays.draw(renderer, camera); // the first thing to go when frames take too long
     if (playing && views.binoculars) pilotInset.draw(renderer, scene, camera);
     if (hangar.on && !$('hangar').classList.contains('clean')) { hangar.label(camera, canvas.clientWidth, canvas.clientHeight); hangar.inset(renderer, scene); }
-    if (playing && airborne > 1 && quality.feed(ms)) resize();
+    if (playing && airborne > 1 && quality.feed(ms)) { world.power = quality.power; resize(); }
     if (!shown) { shown = true; $('loading').hidden = true; }
     requestAnimationFrame(frame);
   }
@@ -686,8 +694,12 @@ export async function startGame() {
   showLauncher(); world.update(0, camera.position, ON_RAIL);
   stage(4, 'Menyiapkan tampilan penerbangan…');
   await renderer.compileAsync(scene, camera);
+  { // reading one pixel waits until the card is done, so this is its real time
+    const gl = renderer.getContext(), pixel = new Uint8Array(4), times = Array.from({ length: 5 }, () => { const from = performance.now(); renderer.render(scene, camera); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); return performance.now() - from; });
+    world.power = quality.power = fitting(times.sort((a, b) => a - b)[1], world.power);
+  }
   settle('missions');
   setTimeout(() => { for (const id of Object.keys(AIRFRAMES) as AirframeId[]) if (id !== flight.model.id) prepare(id).catch(() => {}); }, 1500); // the other aircraft (360 kB), so that the choice answers at once
-  Object.assign(window, { espyro: { craft, hangar, flight, input, link, autopilot, gcs, sortie, views, sound, progress, rays, renderer, scene, camera, setAutoPlan: (p: AutoCommand[] | null) => { autoPlan = p; } } }); // for the page test and for measuring
+  Object.assign(window, { espyro: { craft, hangar, flight, input, link, autopilot, gcs, sortie, views, sound, progress, rays, renderer, scene, camera, world, ortho, setAutoPlan: (p: AutoCommand[] | null) => { autoPlan = p; } } }); // for the page test and for measuring
   requestAnimationFrame((now) => { before = now; frame(now); });
 }

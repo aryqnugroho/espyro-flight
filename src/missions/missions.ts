@@ -16,9 +16,11 @@ interface Base { id: string; name: string; text: string; start: Start; /** Its s
 export type DropPlan = Base & { kind: 'drop'; points: [x: number, z: number][] };
 export type RacePlan = Base & Timed & { kind: 'race'; gates: [x: number, z: number, high: number][] };
 export type SurveyPlan = Base & Timed & { kind: 'survey'; /** Middle, cells across and along, metres of a cell. */ area: Place; across: number; along: number; cell: number };
+/** Part of the river, in metres along its flow, in cells of equal length. */
+export type RiverPlan = Base & Timed & { kind: 'river'; from: number; to: number; cells: number };
 export type SearchPlan = Base & { kind: 'search'; places: [x: number, z: number][] };
 export type GlidePlan = Base & { kind: 'glide' };
-export type Plan = DropPlan | RacePlan | SurveyPlan | SearchPlan | GlidePlan;
+export type Plan = DropPlan | RacePlan | SurveyPlan | RiverPlan | SearchPlan | GlidePlan;
 
 /** Metres from the centre: ON TARGET inside the white ring, MISSED up to FAR, and beyond that the drop was not meant for the point. */
 export const RING = 10, FAR = 80;
@@ -34,6 +36,7 @@ export const PLANS: Plan[] = [
   { kind: 'race', id: 'gerbang', name: 'Gate Race', text: 'Terbang melewati 12 gate secepatnya. Rekor Anda ikut terbang sebagai bayangan.', start: { x: 0, y: 70, z: 120, heading: 0, power: 0.6 }, star: { x: 0, z: -330 }, gold: 95, silver: 125,
     gates: [[0, -330, 50], [-70, -620, 45], [-300, -790, 60], [-560, -700, 40], [-700, -440, 38], [-640, -180, 25], [-700, 70, 30], [-590, 330, 45], [-330, 470, 60], [-90, 420, 35], [0, 210, 16], [0, -30, 14]] },
   { kind: 'survey', id: 'survei', name: 'Photo Survey', text: 'Potret 12 petak lahan dari atas dengan gimbal menghadap ke bawah.', start: { x: -1080, y: 105, z: 1420, heading: 0, power: 0.45 }, star: { x: -1000, z: 1000 }, gold: 75, silver: 120, area: { x: -1000, z: 1000 }, across: 3, along: 4, cell: 80 },
+  { kind: 'river', id: 'sungai', name: 'River Mapping', text: 'Petakan 3,8 km Sungai Welang, dari perumahan sampai perahu nelayan. Semua foto disusun menjadi satu orthophoto.', start: { x: 3050, y: 112, z: 2700, heading: 0.1, power: 0.45 }, star: { x: 3262, z: -20 }, gold: 165, silver: 240, from: 3100, to: 6860, cells: 20 },
   { kind: 'search', id: 'suar', name: 'Search and Rescue', text: 'Pesawat hilang. Ikuti beacon radionya, temukan parasut oranye, lalu kirim report. Tempatnya selalu berganti.', start: SOUTH,
     places: [[-50, -999], [298, -1111], [919, -919], [1157, -593], [1076, 407], [1126, 650], [337, 1256], [-919, 919], [-1126, 650], [-1300, 0], [-1185, -534], [-650, -1126]] },
   { kind: 'glide', id: 'luncur', name: 'Engine-Out Landing', text: 'Motor mati di udara. Meluncurlah ke runway, sedekat mungkin dengan lampu PAPI.', start: { x: -750, y: 225, z: 950, heading: 0, power: 0 } },
@@ -49,7 +52,7 @@ export const clock = (s: number) => { const t = Math.floor(s * 10 + 1e-6); retur
 /** What a mission sees of the flight, once per frame. */
 export interface Seen { x: number; y: number; z: number; heading: number; above: number; tilt: number; attitude: { x: number; y: number; z: number; w: number } }
 /** Something that has just happened, for the ear and the hint line. */
-export interface News { cue?: 'point' | 'beep' | 'missed'; say?: string }
+export interface News { cue?: 'point' | 'beep' | 'missed' | 'shutter'; say?: string; /** The mapping camera took a photograph. */ photo?: boolean }
 /** `value` is what the record is measured by: points, seconds or metres. */
 export interface Result { stars: number; value: number }
 

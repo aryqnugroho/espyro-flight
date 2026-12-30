@@ -4,9 +4,11 @@ import { AIRFRAMES, PRIGATEIR, SADYA, type FlightModel } from '../src/flight/air
 import { Flight, RAIL, type Controls } from '../src/flight/flight';
 import { windAt } from '../src/flight/wind';
 import { readFileSync } from 'node:fs';
-import { FIELD, HALF, TOUCHDOWN, gridAt, gridHeight, groundHeight, isWater, setGround, wooded } from '../src/world/terrain';
+import { FIELD, MAP, TOUCHDOWN, gridX, gridZ, gridHeight, groundHeight, isWater, setGround, wooded } from '../src/world/terrain';
+import { setRiver } from '../src/world/river';
 
 const file = readFileSync('public/map/ground.bin'); setGround(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
+setRiver(JSON.parse(readFileSync('public/map/features.json', 'utf8')).river);
 
 const neutral: Controls = { roll: 0, pitch: 0, yaw: 0, throttle: 0.45 };
 const sky = { height: () => 0 }, land = { height: () => 5 }, KMH = 3.6, DEG = Math.PI / 180;
@@ -154,8 +156,8 @@ describe('time', () => {
 describe('map of Raci', () => {
   it('has a level airfield, land around it and the strait in the north-east', () => {
     for (let z = -100; z <= 100; z += 25) for (const x of [-50, 0, 50]) expect(groundHeight(x, FIELD.z + z)).toBeCloseTo(FIELD.height, 1);
-    expect(groundHeight(HALF - 100, -HALF + 100)).toBeLessThan(0); expect(isWater(HALF - 100, -HALF + 100)).toBe(true);
+    expect(groundHeight(MAP.x1 - 100, MAP.z0 + 100)).toBeLessThan(0); expect(isWater(MAP.x1 - 100, MAP.z0 + 100)).toBe(true);
     let top = 0; for (let i = 0; i < 201 * 201; i++) top = Math.max(top, gridHeight(i % 201, Math.floor(i / 201))); expect(top).toBeGreaterThan(40); expect(top).toBeLessThan(80);
   });
-  it('reads the same height as the grid it draws, and stays defined outside', () => { expect(groundHeight(gridAt(80), gridAt(70))).toBeCloseTo(gridHeight(80, 70), 3); expect(groundHeight(9000, 9000)).toBeGreaterThan(0); expect(wooded(9000, 0)).toBe(0); });
+  it('reads the same height as the grid it draws, and stays defined outside', () => { expect(groundHeight(gridX(80), gridZ(70))).toBeCloseTo(gridHeight(80, 70), 3); expect(groundHeight(9000, 9000)).toBeGreaterThan(0); expect(wooded(9000, 0)).toBe(0); });
 });

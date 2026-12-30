@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { railVehicle, roadCar, vehicleMaterial } from './vehicles';
 import type { TrafficShadows } from './traffic-shadows';
 import { random } from './shading';
-import { groundHeight } from './terrain';
+import { deckHeight } from './bridges';
 
 // Follow each carriageway in its surveyed direction, joining contiguous ways
 // so cars wrap only beyond the playable area, never at village junctions.
@@ -52,7 +52,7 @@ export function buildTraffic(roads: number[][]) {
       const a = path[i - 1], b = path[i], span = b.y - a.y, dx = (b.x - a.x) / span, dz = (b.z - a.z) / span;
       const x = a.x + dx * (d - a.y) + dz * lane * 1.83, z = a.z + dz * (d - a.y) - dx * lane * 1.83;
       if ((eye.x - x) ** 2 + (eye.z - z) ** 2 > reach ** 2) continue;
-      o.position.set(x, groundHeight(x, z) + .15, z);
+      o.position.set(x, deckHeight(x, z) + .15, z);
       o.rotation.y = Math.atan2(dx, dz);
       o.scale.set(1, scale, scale);
       o.updateMatrix();
@@ -96,7 +96,7 @@ export function buildTrain(roads: number[][]) {
     while (i < path.length - 1 && d > path[i].y) i++;
     const a = path[i - 1], b = path[i];
     out.lerpVectors(a, b, (d - a.y) / (b.y - a.y));
-    out.y = groundHeight(out.x, out.z) + .15;
+    out.y = deckHeight(out.x, out.z) + .15;
   };
   function update(seconds: number, eye: THREE.Vector3, shadows?: TrafficShadows) {
     const head = THREE.MathUtils.euclideanModulo(origin + (seconds - 80) * SPEED, INTERVAL * SPEED);

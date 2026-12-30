@@ -1,8 +1,9 @@
 import type { Landing } from '../flight/flight';
+import { Mapping } from './mapping';
 import { FIELD, TOUCHDOWN, groundHeight } from '../world/terrain';
 import { Delivery, Mission, clock, metres, type GlidePlan, type News, type Place, type Plan, type RacePlan, type SearchPlan, type Seen, type SurveyPlan, type Verdict } from './missions';
 
-const stars = (time: number, plan: { gold: number; silver: number }) => (time <= plan.gold ? 3 : time <= plan.silver ? 2 : 1);
+export const stars = (time: number, plan: { gold: number; silver: number }) => (time <= plan.gold ? 3 : time <= plan.silver ? 2 : 1);
 const tenth = new Intl.NumberFormat('id', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 /** The best race so far: the time at each gate, and x, y, z and the attitude of the aircraft every SAMPLE seconds. */
@@ -115,5 +116,5 @@ export function goals(plan: Plan | null): [stars: number, text: string][] {
 
 /** A new run of a plan. */
 export function start(plan: Plan, ghost: Ghost | null): Mission {
-  return plan.kind === 'drop' ? new Delivery(plan) : plan.kind === 'race' ? new Race(plan, ghost) : plan.kind === 'survey' ? new Survey(plan) : plan.kind === 'search' ? new Search(plan) : new Glide(plan);
+  return plan.kind === 'drop' ? new Delivery(plan) : plan.kind === 'race' ? new Race(plan, ghost) : plan.kind === 'survey' ? new Survey(plan) : plan.kind === 'river' ? new Mapping(plan) : plan.kind === 'search' ? new Search(plan) : new Glide(plan);
 }

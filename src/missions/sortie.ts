@@ -35,6 +35,8 @@ export class Sortie {
   /** A new flight: full bay, nothing in the air. Packages already delivered still count; every other mission starts again. */
   reset() { this.bay = new Bay(); this.targets.hide(); if (this.falling) this.scene.remove(this.falling); this.falling = null; if (this.mission && (this.mission.done || !(this.mission instanceof Delivery))) this.begin(this.mission.plan); }
 
+  /** What the missions draw into the landscape. It must not lie on the photographs. */
+  get marks() { return [this.targets.group, this.scenery.group]; }
   get falls() { return this.falling !== null; }
   /** Packages are for deliveries and for free flight. */
   get drops() { return !this.mission || this.mission instanceof Delivery; }

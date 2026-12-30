@@ -884,9 +884,23 @@ label { cursor: pointer; }
 #result #facts dd { align-content: center; }
 #result #won .stars svg { width: 30px; height: 30px; }
 #paused .paused-chart { min-width: 0; }
+/* The orthophoto of River Mapping stands beside the debrief, as tall as the screen allows. */
+#ortho { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 8px; margin: 0; min-width: 0; min-height: 0; }
+#ortho[hidden] { display: none; }
+#ortho figcaption { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#ortho-map { width: 100%; height: 100%; min-height: 0; background: var(--navy, #0a1e33); touch-action: none; cursor: grab; }
+#ortho-map:active { cursor: grabbing; }
+#ortho-map:focus-visible { outline: 2px solid var(--signal); outline-offset: -2px; }
+#result.mapped[open] { width: min(800px, calc(100vw - 24px)); height: min(760px, calc(100dvh - 24px)); grid-template-columns: minmax(0, 340px) minmax(0, 1fr); column-gap: 24px; }
+#result.mapped #ortho { grid-area: 1 / 2 / -1 / 3; }
+#result.mapped > :not(#ortho) { grid-column: 1; }
+#result.mapped .debrief { align-content: start; }
+#ortho p { font-size: 12px; line-height: 1.35; }
 @media (max-width: 600px) and (orientation: portrait) {
   #paused[open], #result[open] { padding: 16px; gap: 12px; }
   #paused canvas { height: clamp(104px, 23dvh, 190px); }
+  #result.mapped[open] { height: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; }
+  #result.mapped #ortho { grid-area: 2 / 1; grid-template-rows: auto clamp(220px, 40dvh, 420px) auto auto; }
   #paused .pair button { font-size: 13px; padding-inline: 6px; }
   #paused > div:first-child { gap: 8px; }
 }

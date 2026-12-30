@@ -3,6 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Aircraft } from '../aircraft/aircraft';
 import { painted } from '../world/shading';
 import { groundHeight } from '../world/terrain';
+import { riverPoint } from '../world/river';
+import { Mapping } from './mapping';
 import type { Mission } from './missions';
 import { GATE, Race, SAMPLE, Search, Survey, type Ghost } from './trials';
 
@@ -30,7 +32,9 @@ export function buildScenery(craft: Aircraft) {
   const wreck = new THREE.Mesh(mergeGeometries([dyed(shape.clone(), () => shell), dyed(cloth, () => orange)]), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })), dye = wreck.geometry.getAttribute('color'), first = shape.getAttribute('position').count;
   for (let i = first; i < dye.count; i += 3) { const p = wreck.geometry.getAttribute('position'), a = Math.atan2((p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3 - 1.5, (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3 - 4.6), c = Math.floor((a / Math.PI + 1) * 6) % 3 ? orange : white; for (let k = 0; k < 3; k++) c.toArray(dye.array, (i + k) * 3); } // gores
   const board = painted(4, 4, () => {}), field = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ map: board, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -60 })); field.renderOrder = 1; field.frustumCulled = false;
-  group.add(rings, double, wreck, field);
+  // Thin lines along both banks and between the cells, so that the river itself stays free.
+  const banks = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -60, toneMapped: false })); banks.renderOrder = 1; banks.frustumCulled = false; let owner: number[] = [];
+  group.add(rings, double, wreck, field, banks);
   let ghost: Ghost | null = null, drawn = -1; const at = new THREE.Vector3(), to = new THREE.Vector3(), q = new THREE.Quaternion(), r = new THREE.Quaternion();
 
   /** White frames for the cells to do; a cell that is done turns yellow. */
@@ -40,12 +44,26 @@ export function buildScenery(craft: Aircraft) {
     m.taken.forEach((done, i) => { const x = (i % across) * PIXELS + 2, y = Math.floor(i / across) * PIXELS + 2, s = PIXELS - 4; g.fillStyle = done ? 'rgba(242,201,0,0.42)' : 'rgba(255,255,255,0.1)'; g.strokeStyle = done ? '#f2c900' : '#ffffff'; g.fillRect(x, y, s, s); g.strokeRect(x + 1, y + 1, s - 2, s - 2); });
     board.needsUpdate = true; drawn = m.count;
   }
+  /** `owner` keeps the cell of every corner, for its colour. */
+  function outline({ plan: { from, to, cells } }: Mapping) {
+    const spots: number[] = [], index: number[] = [], long = (to - from) / cells, WIDE = 0.8, SIDE = 26; owner = [];
+    const line = (cell: number, points: { x: number; z: number }[]) => points.forEach((p, i) => {
+      const a = points[Math.max(0, i - 1)], b = points[Math.min(points.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = (-(b.z - a.z) / l) * WIDE, nz = ((b.x - a.x) / l) * WIDE, y = groundHeight(p.x, p.z) + 0.5, n = spots.length / 3;
+      spots.push(p.x + nx, y, p.z + nz, p.x - nx, y, p.z - nz); owner.push(cell, cell); if (i) index.push(n - 2, n - 1, n, n - 1, n + 1, n);
+    });
+    for (let c = 0; c < cells; c++) {
+      const a = from + c * long + 4, b = from + (c + 1) * long - 4, steps = 16, edge = (off: number) => Array.from({ length: steps + 1 }, (_, i) => { const at = a + ((b - a) * i) / steps; return riverPoint(at, off * (riverPoint(at).half + SIDE)); });
+      line(c, edge(-1)); line(c, edge(1)); for (const at of [a, b]) line(c, Array.from({ length: 9 }, (_, i) => riverPoint(at, (i / 4 - 1) * (riverPoint(at).half + SIDE))));
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(spots, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(spots.length), 3)); g.setIndex(index); banks.geometry.dispose(); banks.geometry = g;
+  }
   return {
     group,
     lay(m: Mission | null, record: Ghost | null) {
-      rings.visible = m instanceof Race; field.visible = m instanceof Survey; wreck.visible = m instanceof Search; double.visible = false; ghost = m instanceof Race ? record : null; drawn = -1;
+      rings.visible = m instanceof Race; field.visible = m instanceof Survey; banks.visible = m instanceof Mapping; wreck.visible = m instanceof Search; double.visible = false; ghost = m instanceof Race ? record : null; drawn = -1;
       if (m instanceof Race) rings.count = m.gates.length;
       if (m instanceof Search) { const { x, z } = m.place; wreck.position.set(x, groundHeight(x, z) + 0.16, z); wreck.rotation.set(-0.09, x, 0.12); }
+      if (m instanceof Mapping) outline(m);
       if (m instanceof Survey) {
         const { area, across, along, cell } = m.plan, g = new THREE.PlaneGeometry(across * cell, along * cell, CELLS, CELLS).rotateX(-Math.PI / 2).translate(area.x, 0, area.z), p = g.getAttribute('position'); for (let i = 0; i < p.count; i++) p.setY(i, groundHeight(p.getX(i), p.getZ(i)) + 0.3); // over the ground, below the crowns
         field.geometry.dispose(); field.geometry = g;
@@ -54,6 +72,7 @@ export function buildScenery(craft: Aircraft) {
     update(m: Mission | null) {
       if (m instanceof Race && drawn !== m.next) { drawn = m.next; m.gates.forEach((g, i) => { o.position.set(g.x, g.y, g.z); o.rotation.set(0, Math.atan2(g.dx, g.dz), 0); o.scale.setScalar(i >= m.next && i < m.next + 3 ? 1 : 0); o.updateMatrix(); rings.setMatrixAt(i, o.matrix); rings.setColorAt(i, i === m.next ? YELLOW : PALE); }); rings.instanceMatrix.needsUpdate = rings.instanceColor!.needsUpdate = true; } // the next one and two more, so the course never crosses the picture
       if (m instanceof Survey && drawn !== m.count) paint(m);
+      if (m instanceof Mapping && drawn !== m.count) { drawn = m.count; const c = banks.geometry.getAttribute('color'); owner.forEach((cell, i) => (m.ready(cell) ? YELLOW : PALE).toArray(c.array, i * 3)); c.needsUpdate = true; }
       if (!ghost || !(m instanceof Race)) return;
       const { path } = ghost, t = m.time / SAMPLE, i = Math.floor(t), a = i * 7, b = a + 7; double.visible = m.next > 0 && !m.done && b + 7 <= path.length; if (!double.visible) return;
       double.position.copy(at.fromArray(path, a)).lerp(to.fromArray(path, b), t - i); double.quaternion.copy(q.fromArray(path, a + 3)).slerp(r.fromArray(path, b + 3), t - i).normalize();

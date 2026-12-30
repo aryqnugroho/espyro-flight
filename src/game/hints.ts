@@ -3,6 +3,7 @@ import type { FlightModel } from '../flight/airframes';
 import type { Crash, Flight, Landing } from '../flight/flight';
 import { WEAK, type Link } from '../flight/link';
 import { Delivery, type Mission } from '../missions/missions';
+import { Mapping } from '../missions/mapping';
 import { CLOSE, Glide, LOW, Race, STEEP, Search, Survey, TALL } from '../missions/trials';
 import { FIELD, TOUCHDOWN } from '../world/terrain';
 
@@ -43,6 +44,13 @@ export function advice(m: Mission | null, away: number, gimbal: boolean, touch: 
     if (tilt < STEEP) return touch ? 'Arahkan gimbal lurus ke bawah: buka Gimbal Camera, lalu seret ke atas.' : 'Arahkan gimbal lurus ke bawah: tahan [F].';
     if (away < 400 && above > TALL) return `Terlalu tinggi untuk foto. Turun ke bawah ${TALL} m.`; if (away < 400 && above < LOW) return `Terlalu rendah untuk foto. Naik ke atas ${LOW} m.`;
     return m.count ? '' : 'Terbang lurus di atas petak putih. Foto diambil sendiri.';
+  }
+  if (m instanceof Mapping) {
+    if (m.done) return 'Sungai selesai dipetakan. Pulang dan daratkan dari selatan.';
+    if (away > 700) return m.photos ? 'Kembali ke sungai. Bintang menunjuk petak yang belum terfoto.' : 'Terbang ke Sungai Welang di timur, sekitar 3 km dari runway.';
+    if (tilt < STEEP) return touch ? 'Arahkan gimbal lurus ke bawah: buka Gimbal Camera, lalu seret ke atas.' : 'Arahkan gimbal lurus ke bawah: tahan [F].';
+    if (above > TALL) return `Terlalu tinggi untuk foto. Turun ke bawah ${TALL} m.`; if (above < LOW) return `Terlalu rendah untuk foto. Naik ke atas ${LOW} m.`;
+    return m.count > 1 ? '' : 'Ikuti alur sungai. Foto diambil sendiri dan saling menutup.';
   }
   if (m instanceof Search) {
     if (m.done) return 'Pesawat ditemukan. Pulang dan daratkan dari selatan.';

@@ -2,6 +2,7 @@ import { Vector3 } from 'three';
 import { Fall } from './drop';
 import type { Controls, Flight, Ground } from './flight';
 import { homeward, signalAt } from './link';
+import { reach } from './wind';
 import { FIELD, TOUCHDOWN } from '../world/terrain';
 
 export type CommandKind = 'takeoff' | 'waypoint' | 'loiter' | 'drop' | 'land';
@@ -125,7 +126,7 @@ export function validatePlan(commands: AutoCommand[], field: FieldRef, height: (
         add(i, 'Koordinat perintah tidak valid. Geser titik di peta atau perbaiki nilainya.');
         continue;
       }
-      const dist = Math.hypot(cmd.x - field.x, cmd.z - field.z);
+      const dist = reach(cmd.x - field.x, cmd.z - field.z);
       if (dist > AUTO_LIMIT) {
         add(i, `Titik di luar batas aman (${Math.round(dist)} m > ${AUTO_LIMIT} m). Geser lebih dekat ke runway.`);
       }

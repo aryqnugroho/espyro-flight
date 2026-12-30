@@ -8,8 +8,10 @@ import { windAt } from '../src/flight/wind';
 import { PLANS, better, planFor, clock, tell, type GlidePlan, type RacePlan, type SearchPlan, type Seen, type SurveyPlan } from '../src/missions/missions';
 import { CLOSE, GATE, Glide, Race, SAMPLE, Search, Survey, start } from '../src/missions/trials';
 import { FIELD, TOUCHDOWN, groundHeight, isWater, setGround, wooded } from '../src/world/terrain';
+import { setRiver } from '../src/world/river';
 
 const file = readFileSync('public/map/ground.bin'); setGround(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
+setRiver(JSON.parse(readFileSync('public/map/features.json', 'utf8')).river);
 const table = readFileSync('public/map/buildings.bin'), houses = new Int16Array(table.buffer.slice(table.byteOffset, table.byteOffset + table.byteLength));
 const raci: Ground = { height: groundHeight, water: isWater, wind: (p, above, t, out) => { windAt(p, above, t, true, out); } };
 const plan = <T>(kind: string) => PLANS.find((p) => p.kind === kind) as T, race = plan<RacePlan>('race'), survey = plan<SurveyPlan>('survey'), search = plan<SearchPlan>('search'), glide = plan<GlidePlan>('glide');

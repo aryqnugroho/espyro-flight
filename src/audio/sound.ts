@@ -1,4 +1,4 @@
-export type Cue = 'launch' | 'doors' | 'release' | 'impact' | 'tepat' | 'meleset' | 'report' | 'point' | 'beep' | 'missed' | 'done' | 'belly' | 'crash' | 'alarm' | 'click';
+export type Cue = 'launch' | 'doors' | 'release' | 'impact' | 'tepat' | 'meleset' | 'report' | 'point' | 'beep' | 'missed' | 'done' | 'belly' | 'crash' | 'alarm' | 'click' | 'shutter';
 /** What the running sounds follow. `away` is the distance from the ear to the aircraft in metres. */
 export interface Hearing { power: number; speed: number; away: number; sliding: boolean }
 
@@ -90,6 +90,7 @@ export class Sound {
     if (what === 'belly') { this.tone('sine', 85, t, 0.8, 0.12, this.fx, 50); this.gust(t, 0.6, 0.3, 900, 400, 0.004); }
     if (what === 'crash') { this.tone('sine', 62, t, 1, 0.2, this.fx, 38); this.gust(t, 1, 0.8, 2400, 220, 0.003); for (let i = 0; i < 5; i++) this.gust(t + 0.06 + 0.09 * i + Math.random() * 0.05, 0.4, 0.05, 3200, 1500, 0.001); }
     if (what === 'alarm') for (const d of [0, 0.22]) this.tone('triangle', 990, t + d, 0.36, 0.05);
+    if (what === 'shutter') for (const d of [0, 0.07]) this.gust(t + d, 0.32, 0.035, 5200, 2600, 0.001);
     if (what === 'click') this.tone('sine', 1500, t, 0.3, 0.014);
   }
 }

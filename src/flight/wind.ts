@@ -1,13 +1,18 @@
 import { Vector3 } from 'three';
 
-/** Distances from the strip in metres: the air gets rough from EDGE on and pushes back fully at LIMIT. */
+/** The team also flies over the river: distances count from a line that runs from the strip 1.8 km toward it. West of the strip nothing changes. */
+const ARM = { x: 1800, z: 300 };
+function nearest(x: number, z: number) { const t = Math.min(1, Math.max(0, (x * ARM.x + z * ARM.z) / (ARM.x ** 2 + ARM.z ** 2))); return [x - t * ARM.x, z - t * ARM.z] as const; }
+/** Metres from the strip, or from the line toward the river. */
+export const reach = (x: number, z: number) => Math.hypot(...nearest(x, z));
+/** Limits of `reach` in metres: the air gets rough from EDGE on and pushes back fully at LIMIT. */
 export const EDGE = 3600, LIMIT = 4400;
 /** Where the wind comes from, in radians east of the strip direction. */
 export const FROM = 0.14;
 const STEADY = 3, GUST = 1.1, PUSH = 9; // m/s: a light sea breeze, mostly along the strip
 const smooth = (t: number) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
 /** 0 inside the map, 1 at its limit. The mist follows the same number. */
-export const edge = (x: number, z: number) => smooth((Math.hypot(x, z) - EDGE) / (LIMIT - EDGE));
+export const edge = (x: number, z: number) => smooth((reach(x, z) - EDGE) / (LIMIT - EDGE));
 
 /** Slow waves that never repeat together, about -1 to 1. */
 const wave = (t: number, a: number, b: number, c: number) => (Math.sin(t * a) + 0.7 * Math.sin(t * b + 1.3) + 0.5 * Math.sin(t * c + 4.1)) / 1.7;
@@ -24,6 +29,6 @@ export function windAt(p: Vector3, above: number, t: number, on: boolean, out: V
     out.x += 0.23 * shear * Math.sin(eddy);
     out.y += 0.18 * shear * Math.cos(eddy + p.y / 18);
   }
-  if (far) { const d = Math.hypot(p.x, p.z); out.x -= (p.x / d) * PUSH * far; out.z -= (p.z / d) * PUSH * far; }
+  if (far) { const [x, z] = nearest(p.x, p.z), d = Math.hypot(x, z); out.x -= (x / d) * PUSH * far; out.z -= (z / d) * PUSH * far; }
   return out;
 }

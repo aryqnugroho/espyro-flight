@@ -3,8 +3,9 @@ import {
   buildSurveyGrid, commandName, hasPosition, parseAutoPlan, planStats, validatePlan,
   type AutoCommand, type CommandKind, type PlanIssue,
 } from '../flight/auto';
-import { FIELD, HALF, groundHeight } from '../world/terrain';
+import { FIELD, MAP, groundHeight } from '../world/terrain';
 import { clock, type Plan } from '../missions/missions';
+import { riverTrack } from '../missions/mapping';
 import { distance } from './hints';
 import {
   MAP_NAVY, MAP_YELLOW, canvasToWorld, drawDart, drawGroundBase, drawMapLine, drawMapWord, drawRunway, drawScaleAndNorth, worldToCanvas, type MapView,
@@ -281,7 +282,7 @@ export class Gcs {
       if (pinch && fingers.size === 2) {
         const { dx, dy, distance } = gesture();
         const scale = clamp(pinch.scale * distance, 0.08, 2.2);
-        this.view = { scale, cx: clamp(pinch.x - dx / scale, -HALF, HALF), cz: clamp(pinch.z - dy / scale, -HALF, HALF) };
+        this.view = { scale, cx: clamp(pinch.x - dx / scale, MAP.x0, MAP.x1), cz: clamp(pinch.z - dy / scale, MAP.z0, MAP.z1) };
         this.drawPlanMap();
         return;
       }
@@ -295,15 +296,15 @@ export class Gcs {
         const wpt = canvasToWorld(mv, px, py);
         const cmd = this.commands[d.index];
         if (cmd && hasPosition(cmd)) {
-          cmd.x = clamp(Math.round(wpt.x), -HALF + 100, HALF - 100);
-          cmd.z = clamp(Math.round(wpt.z), -HALF + 100, HALF - 100);
+          cmd.x = clamp(Math.round(wpt.x), MAP.x0 + 100, MAP.x1 - 100);
+          cmd.z = clamp(Math.round(wpt.z), MAP.z0 + 100, MAP.z1 - 100);
           this.issues = [];
           this.drawPlanMap();
           this.updateStats();
         }
       } else {
-        this.view.cx = clamp(d.cx - (px - d.startX) / this.view.scale, -HALF, HALF);
-        this.view.cz = clamp(d.cz - (py - d.startY) / this.view.scale, -HALF, HALF);
+        this.view.cx = clamp(d.cx - (px - d.startX) / this.view.scale, MAP.x0, MAP.x1);
+        this.view.cz = clamp(d.cz - (py - d.startY) / this.view.scale, MAP.z0, MAP.z1);
         this.drawPlanMap();
       }
     });
@@ -381,7 +382,7 @@ export class Gcs {
       return;
     }
     if (!this.commands.length) this.commands.push({ kind: 'takeoff', alt: ALT_DEFAULT });
-    const pt: AutoCommand = { kind: 'waypoint', x: clamp(Math.round(x), -HALF + 100, HALF - 100), z: clamp(Math.round(z), -HALF + 100, HALF - 100), alt: ALT_DEFAULT };
+    const pt: AutoCommand = { kind: 'waypoint', x: clamp(Math.round(x), MAP.x0 + 100, MAP.x1 - 100), z: clamp(Math.round(z), MAP.z0 + 100, MAP.z1 - 100), alt: ALT_DEFAULT };
     const at = this.commands.at(-1)?.kind === 'land' ? this.commands.length - 1 : this.commands.length;
     this.commands.splice(at, 0, pt);
     this.selected = at;
@@ -463,6 +464,10 @@ export class Gcs {
       const grid = buildSurveyGrid({ cx: plan.area.x, cz: plan.area.z, width: (plan.across - 1) * plan.cell, length: plan.along * plan.cell, headingDeg: 0, spacing: plan.cell, alt: ALT_DEFAULT });
       next.push(...grid);
       write(this.statusEl, `${grid.length} waypoint Survey Grid dari ${plan.name} dimuat.`);
+    }
+    if (plan.kind === 'river') {
+      const track = riverTrack(plan); next.push(...track.map(({ x, z }): AutoCommand => ({ kind: 'waypoint', x, z, alt: ALT_DEFAULT })));
+      write(this.statusEl, `${track.length} waypoint di sepanjang Sungai Welang dimuat. Arahkan gimbal lurus ke bawah.`);
     }
     next.push({ kind: 'land' });
     this.commands = next;

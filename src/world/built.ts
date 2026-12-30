@@ -3,6 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WIDTH, roadNetwork, roadPoints } from './roads';
 import { SKY } from './atmosphere';
 import { SUN, mineralTile, painted, patch, random, stillShadow } from './shading';
+import { deckHeight } from './bridges';
+import { riverNear } from './river';
 import { FIELD, groundHeight } from './terrain';
 
 /** Outline of a set of points, for the shadow of a house: its footprint and its top moved away from the sun. */
@@ -45,14 +47,16 @@ export function visibleBlocks(geo: THREE.BufferGeometry) {
   const index = new THREE.BufferAttribute(new Index(position.count), 1).setUsage(THREE.DynamicDrawUsage);
   const blocks = Array.from(cells.values(), c => ({ box: c.box.expandByScalar(.5), ids: new Index(c.ids), visible: false }));
   geo.setIndex(index); geo.setDrawRange(0, 0);
-  return (frustum: THREE.Frustum) => {
+  /** Returns how many corners are left to draw. Blocks farther than `reach` from the eye stay in the picture of the ground only. */
+  let count = 0;
+  return (frustum: THREE.Frustum, eye?: THREE.Vector3, reach = Infinity) => {
     let changed = false;
     for (const block of blocks) {
-      const visible = frustum.intersectsBox(block.box);
+      const visible = frustum.intersectsBox(block.box) && (!eye || reach === Infinity || block.box.distanceToPoint(eye) < reach);
       if (block.visible !== visible) { block.visible = visible; changed = true; }
     }
-    if (!changed) return;
-    let count = 0;
+    if (!changed) return count;
+    count = 0;
     for (const block of blocks) if (block.visible) {
       index.array.set(block.ids, count);
       count += block.ids.length;
@@ -60,6 +64,7 @@ export function visibleBlocks(geo: THREE.BufferGeometry) {
     geo.setDrawRange(0, count);
     index.clearUpdateRanges();
     if (count) { index.addUpdateRange(0, count); index.needsUpdate = true; }
+    return count;
   };
 }
 
@@ -73,7 +78,7 @@ export function buildHouses(table: Int16Array, limit: number) {
     const wall = hall ? 7 : area > 200 ? 4.2 : 2.9, top = wall + (hall ? 1.6 : Math.min(2.6, b * 0.55)), cos = Math.cos(turn), sin = Math.sin(turn), hip = !hall && rnd() < 0.5 ? Math.min(a * 0.85, b * 0.8) : 0; // half of the houses get the hipped roof of Java
     const lot = `${Math.floor(x / 1920)},${Math.floor(z / 1920)}`; if (!lots.has(lot)) lots.set(lot, { p: [], c: [], skin: [], size: [] });
     const { p, c, skin, size } = lots.get(lot)!, at = (u: number, h: number, v: number) => [x + u * cos - v * sin, y + h, z + u * sin + v * cos], seed = Math.floor(rnd() * 90) * 30;
-    const close = x * x + z * z < 1450 ** 2, detailed = x * x + z * z < 600 ** 2;
+    const close = x * x + z * z < 1450 ** 2 || !!riverNear(x, z), detailed = x * x + z * z < 600 ** 2;
     const porch = close && !hall && a > 2.3 && seed % 90 !== 0 ? (seed % 60 ? 1 : -1) : 0;
     /** Corners go from the lower left to the right, then up; `l` and `h` are the size of the face in metres. */
     const face = (what: number, l: number, h: number, ...q: number[][]) => {
@@ -305,12 +310,14 @@ export function buildHouses(table: Int16Array, limit: number) {
   const flat = new THREE.BufferGeometry(); flat.setAttribute('position', new THREE.Float32BufferAttribute(shade, 3)); const shadow = new THREE.Mesh(flat, stillShadow(0.50)); shadow.material.forceSinglePass = true; shadow.renderOrder = 2; group.add(shadow);
   const frustum = new THREE.Frustum(), projection = new THREE.Matrix4();
   const blocks = group.children.map(mesh => visibleBlocks((mesh as THREE.Mesh).geometry));
-  const cull = (camera: THREE.Camera) => {
+  const cull = (camera: THREE.Camera, reach?: number) => {
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    for (const update of blocks) update(frustum);
+    blocks.forEach((update, i) => { group.children[i].visible = update(frustum, camera.position, reach) > 0; });
   };
   const hits = (q: THREE.Vector3, margin = 0) => (solid.get(key(q.x, q.z)) ?? []).some(([x, z, a, b, cos, sin, top]) => { const dx = q.x - x, dz = q.z - z; return q.y < top && Math.abs(dx * cos + dz * sin) < a + margin && Math.abs(dz * cos - dx * sin) < b + margin; });
-  return { group, hits, gardens, cull };
+  /** Outlines for the baked light. */
+  const bodies = Array.from({ length: Math.min(table.length / 6, limit) }, (_, k) => { const [x, z, w, l, turn] = table.subarray(k * 6, k * 6 + 5), area = (w * l) / 100; return { x: x / 5, z: z / 5, w: w / 10, l: l / 10, turn: turn / 1000, high: area > 600 ? 8 : area > 200 ? 5.4 : 3.9 }; });
+  return { group, hits, gardens, cull, bodies };
 }
 
 /** Roadside concrete/steel utility poles with horizontal crossarms along major roads (1 InstancedMesh, clear of airfield). */
@@ -322,7 +329,7 @@ export function buildPoles(candidates: [number, number, number][], occupied: (p:
   const spots = candidates.filter(([x, z]) => {
     if (Math.abs(x - FIELD.x) < 110 && z > -260 && z < 460) return false;
     const h = groundHeight(x, z);
-    return h > 0.6 && !occupied(new THREE.Vector3(x, h, z));
+    return h > 0.6 && (riverNear(x, z)?.out ?? 99) > 12 && !occupied(new THREE.Vector3(x, h, z));
   });
   const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, spots.length)), o = new THREE.Object3D();
   spots.forEach(([x, z, yaw], i) => { o.position.set(x, groundHeight(x, z) - 0.15, z); o.rotation.y = yaw; o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); });
@@ -333,7 +340,7 @@ export function buildPoles(candidates: [number, number, number][], occupied: (p:
 
 /** Roads and the railway from OpenStreetMap, as ribbons on the ground with their markings, rails and worn edges. */
 export function buildRoads(roads: number[][]) {
-  const COLOUR = ['#646567', '#57595b', '#676867', '#8d8981', '#a08c6b', '#7d7468'].map((c) => new THREE.Color(c)), position: number[] = [], colour: number[] = [], lane: number[] = [], index: number[] = [];
+  const COLOUR = ['#646567', '#57595b', '#676867', '#8d8981', '#a08c6b', '#7d7468'].map((c) => new THREE.Color(c)), position: number[] = [], colour: number[] = [], lane: number[] = [], index: number[] = [], runs: number[] = []; // where a piece of road starts in the index
   const network = roadNetwork(roads);
   // Paint minor roads first, then the through lanes and finally the rails.
   const priority = (r: number[]) => r[0] === 5 ? -1 : r[0];
@@ -347,7 +354,8 @@ export function buildRoads(roads: number[][]) {
       const w = WIDTH[kind] / 2, k = position.length / 3;
       const span = w / Math.max(.65, i ? (tx * (x - a) + tz * (z - b)) / l : 1);
       const nx = -tz * span, nz = tx * span;
-      for (const s of [1, -1]) { position.push(x + nx * s, Math.max(groundHeight(x, z), groundHeight(x + nx * s, z + nz * s)) + 0.12, z + nz * s); COLOUR[kind].toArray(colour, colour.length); lane.push(s * w, along, kind, s === 1 ? left : right); }
+      for (const s of [1, -1]) { position.push(x + nx * s, Math.max(deckHeight(x, z), deckHeight(x + nx * s, z + nz * s)) + 0.12, z + nz * s); COLOUR[kind].toArray(colour, colour.length); lane.push(s * w, along, kind, s === 1 ? left : right); }
+      if (i % 12 === 1) runs.push(index.length);
       if (i) index.push(k - 2, k, k - 1, k - 1, k, k + 1);
     });
   }
@@ -377,6 +385,16 @@ export function buildRoads(roads: number[][]) {
     if (kind > 2.5) diffuseColor.rgb *= .96 + grain.g + .35 * grain.r;
     diffuseColor.a *= 1.0 - smoothstep(half_ - 0.35 - (kind < 1.5 ? 0.0 : 0.9 * rough_), half_, side);`,
   })); mesh.receiveShadow = true; mesh.renderOrder = 1;
-  mesh.material.forceSinglePass = true;
-  return { mesh, paved: network.paved, poles: network.poles };
+  mesh.material.forceSinglePass = true; mesh.frustumCulled = false;
+  // Hand over only the pieces in view, in their old order, because later ones are painted over earlier ones. The margin keeps a slow turn from sending them anew in every frame.
+  const all = Uint32Array.from(index), live = geo.index!, frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), ball = new THREE.Sphere(), point = new THREE.Vector3();
+  const pieces = runs.map((from, i) => { const to = runs[i + 1] ?? all.length, box = new THREE.Box3(); for (let k = from; k < to; k++) box.expandByPoint(point.fromArray(position, all[k] * 3)); return { from, to, ball: box.getBoundingSphere(new THREE.Sphere()), on: true }; });
+  const cull = (camera: THREE.Camera) => {
+    frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); let changed = false;
+    for (const p of pieces) { ball.copy(p.ball); ball.radius += p.on ? 90 : 8; const on = frustum.intersectsSphere(ball); if (on !== p.on) { p.on = on; changed = true; } }
+    if (!changed) return;
+    let n = 0; for (const p of pieces) if (p.on) { live.array.set(all.subarray(p.from, p.to), n); n += p.to - p.from; }
+    live.clearUpdateRanges(); live.addUpdateRange(0, n); live.needsUpdate = true; geo.setDrawRange(0, n);
+  };
+  return { cull, mesh, paved: network.paved, poles: network.poles };
 }

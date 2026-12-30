@@ -3,10 +3,12 @@ import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Flight, type Controls } from '../src/flight/flight';
 import { Link, WEAK, homeward, signalAt } from '../src/flight/link';
-import { EDGE, LIMIT, edge, windAt } from '../src/flight/wind';
+import { EDGE, LIMIT, edge, reach, windAt } from '../src/flight/wind';
 import { FIELD, TOUCHDOWN, groundHeight, isWater, setGround } from '../src/world/terrain';
+import { setRiver } from '../src/world/river';
 
 const file = readFileSync('public/map/ground.bin'); setGround(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
+setRiver(JSON.parse(readFileSync('public/map/features.json', 'utf8')).river);
 const windy = { height: groundHeight, water: isWater, wind: (p: Vector3, above: number, t: number, out: Vector3) => { windAt(p, above, t, true, out); } };
 const steady = (x: number, z: number) => ({ height: () => 0, wind: (_p: Vector3, _a: number, _t: number, out: Vector3) => { out.set(x, 0, z); } });
 const free: Controls = { roll: 0, pitch: 0, yaw: 0, throttle: 0.48 };
@@ -22,9 +24,10 @@ describe('wind', () => {
     const high = mean(100), low = mean(1); expect(high.z).toBeGreaterThan(2); expect(high.z).toBeLessThan(4); expect(Math.abs(high.x)).toBeLessThan(1.2); expect(low.z).toBeLessThan(high.z * 0.75);
     expect(windAt(p, 50, 3, false, w).length()).toBe(0);
   });
+  const outside = (a: number) => { const p = new Vector3(Math.sin(a), 0, Math.cos(a)); while (reach(p.x, p.z) < LIMIT) p.multiplyScalar(1.01); return p; };
   it('pushes back at the edge of the map, also when the breeze is off', () => {
-    const w = new Vector3(); for (let a = 0; a < 6.2; a += 0.5) { const p = new Vector3(Math.sin(a), 0, Math.cos(a)); windAt(p.clone().multiplyScalar(LIMIT), 100, 5, false, w); expect(w.dot(p)).toBeLessThan(-8); }
-    expect(edge(0, EDGE - 1)).toBe(0); expect(edge(LIMIT, 0)).toBe(1);
+    const w = new Vector3(); for (let a = 0; a < 6.2; a += 0.5) { const p = outside(a); windAt(p, 100, 5, false, w); expect(w.dot(p.normalize())).toBeLessThan(-8); }
+    expect(edge(0, EDGE - 1)).toBe(0); expect(edge(-LIMIT, 0)).toBe(1); expect(edge(3600, 1500)).toBe(0); // the river lies inside
   });
   it('keeps the assisted aircraft level and above its stall in gusts, also at the rough edge', () => {
     for (const z of [0, 4300]) { const f = new Flight(windy); f.toAir(new Vector3(0, 200, z), 0, 27, 0.48); let slowest = 99, bank = 0; run(f, 40, {}, () => { slowest = Math.min(slowest, f.speed); bank = Math.max(bank, Math.abs(f.bank)); }); expect(slowest).toBeGreaterThan(f.stallSpeed); expect(bank).toBeLessThan(0.35); expect(Math.abs(f.position.y - 200)).toBeLessThan(15); }

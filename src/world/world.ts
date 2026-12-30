@@ -1,15 +1,22 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildHouses, buildPoles, buildRoads } from './built';
 import { buildBushes, buildGrass, buildTrees, foliage } from './plants';
 import { SKY, SUNLIGHT } from './atmosphere';
-import { SUN, air, mineralTile, painted, patch, random } from './shading';
-import { CELL, CELLS, HALF, coverMap, gridAt, gridHeight, groundHeight } from './terrain';
+import { findBridges } from './bridges';
+import { CLOUDS, Clouds } from './clouds';
+import { bakeLight } from './light';
+import { STRIP, riverLength, riverNear, riverPicture, riverPoint, setRiver } from './river';
+import { buildBridges, buildRiver, canopyOf } from './river-view';
+import { HARBOUR, buildRiverside } from './riverside';
+import { SUN, air, glow, mineralTile, painted, patch, random } from './shading';
+import { CELL, COLUMNS, MAP, MAP_UV, ROWS, coverMap, gridHeight, gridX, gridZ, groundHeight, wooded } from './terrain';
 import { trafficShadows } from './traffic-shadows';
 import { buildTraffic, buildTrain } from './traffic';
 
-const CHUNK = 40; // cells
+const CHUNK_X = 48, CHUNK_Z = 50; // cells
 
-export interface MapFiles { ground: THREE.Texture; buildings: Int16Array; features: { roads: number[][]; skyline: number[][] } }
+export interface MapFiles { ground: THREE.Texture; buildings: Int16Array; features: { roads: number[][]; river: number[][]; skyline: number[][] } }
 
 /** Soft noise that repeats without a seam: for clouds, grass from above and ripples. */
 function noisePicture(size: number, cells: number, octaves: number) {
@@ -76,18 +83,21 @@ function stubble(small: boolean) {
 }
 
 function buildTerrain(ground: THREE.Texture, small: boolean, noise: THREE.Texture) {
-  const group = new THREE.Group(), { data, size } = coverMap(), cover = new THREE.DataTexture(data, size, size, THREE.RGFormat), plots = plotPicture(small);
+  /** Whole land, land from which the bed of the river is cut out, and the banks that fill the cut. */
+  type Kind = 'whole' | 'cut' | 'bank';
+  const group = new THREE.Group(), { data, width, height } = coverMap(), cover = new THREE.DataTexture(data, width, height, THREE.RGFormat), plots = plotPicture(small);
   cover.minFilter = cover.magFilter = THREE.LinearFilter; cover.needsUpdate = true; plots.wrapS = plots.wrapT = THREE.RepeatWrapping; plots.anisotropy = 8;
   // One pixel of the satellite picture is 10 m. Plots, banks and tufts add what it cannot show; near the ground they also show the speed.
-  const material = patch(new THREE.MeshLambertMaterial({ map: ground }), {
+  const soilOf = (kind: Kind) => {
+  const material = patch(new THREE.MeshLambertMaterial({ map: ground }), { shade: 1, shaded: kind === 'bank',
     uniforms: { aggregate: { value: mineralTile() }, stems: { value: stubble(small) }, coverMap: { value: cover }, plotMap: { value: plots }, noiseMap: { value: noise }, drift: air.drift, ...SKY.uniforms },
     vertexHead: `varying vec3 vWorldN;`,
     vertex: `vWorldN = normalize(mat3(modelMatrix) * objectNormal);`,
     head: `uniform sampler2D aggregate, stems, coverMap, plotMap, noiseMap; uniform vec2 drift; varying vec3 vWorldN; ${SKY.glsl}`,
-    colour: `
+    colour: `${kind === 'cut' ? `if (riverAt(vWorld.xz).x < ${(STRIP - 1).toFixed(1)}) discard;` : ''}
     vec2 at = vWorld.xz; float broad = texture2D(noiseMap, at / 410.0).r, middle = texture2D(noiseMap, at / 67.0).r, fine = texture2D(noiseMap, mat2(0.8, 0.6, -0.6, 0.8) * at / 11.0).r * 0.6 + texture2D(noiseMap, mat2(0.28, 0.96, -0.96, 0.28) * at / 29.0).r * 0.4;
     vec2 bend = vec2(textureLod(noiseMap, at / 4100.0, 5.0).r, textureLod(noiseMap, at.yx / 4700.0 + 0.3, 5.0).r) - 0.5; // so smooth that plots stay plots
-    vec2 cover = texture2D(coverMap, (at + (vec2(broad, middle) - 0.5) * 16.0) / ${(2 * HALF).toFixed(1)} + 0.5).rg; float wet = smoothstep(0.42, 0.58, cover.r);
+    vec2 cover = texture2D(coverMap, ${MAP_UV('(at + (vec2(broad, middle) - 0.5) * 16.0)')}).rg; float wet = smoothstep(0.42, 0.58, cover.r);
     // None on the airfield, in villages and on water.
     vec2 field = abs(at - vec2(0.0, 480.0)); float farm = (1.0 - smoothstep(0.3, 0.7, cover.g)) * smoothstep(0.0, 14.0, max(field.x - 75.0, field.y - 640.0));
     vec3 plot = texture2D(plotMap, (at + bend * 420.0) / ${PLOTS}.0).rgb; float grey = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
@@ -134,7 +144,14 @@ function buildTerrain(ground: THREE.Texture, small: boolean, noise: THREE.Textur
       vec3 levee = land * mix(vec3(0.64, 0.57, 0.39), vec3(1.36, 1.08, 0.76), smoothstep(0.44, 0.86, bank));
       pond = mix(pond, levee, smoothstep(0.28, 0.53, bank));
       diffuseColor.rgb = mix(meadow, pond, wet);
-    }`.replaceAll('sunWay', `vec3(${SUN.toArray().map((v) => v.toFixed(4)).join()})`) });
+    }
+    ${kind === 'bank' ? `{ // Mud that the river leaves behind: slick at the water, cracked and pale above it, held by grass at the top.
+      vec2 river = riverAt(at); float rise = vWorld.y - river.y + 0.35 * (fine - 0.5), ragged = river.x + 3.0 * (fine - 0.5) + 3.4 * (middle - 0.5);
+      vec3 mud = vec3(0.235, 0.172, 0.100) * (0.62 + 0.42 * fine + 0.34 * tuft + 0.9 * stones.g), slick = vec3(0.092, 0.069, 0.042) * (0.75 + 0.5 * fine);
+      float gully = texture2D(noiseMap, at / vec2(3.1, 3.7)).r; mud *= 1.0 - 0.42 * smoothstep(0.56, 0.70, gully) * smoothstep(0.3, 1.0, rise);
+      mud = mix(slick, mud, smoothstep(0.10, 0.85, rise)); float grassy = smoothstep(0.42, 0.58, 0.5 * patches + 0.3 * fine + 0.2 * tuft) * smoothstep(0.45, 1.3, rise) * 0.85;
+      mud = mix(mud, land * vec3(0.72, 0.96, 0.58), grassy); diffuseColor.rgb = mix(mud, diffuseColor.rgb, smoothstep(4.5, 9.5, ragged));
+    }` : ''}`.replaceAll('sunWay', `vec3(${SUN.toArray().map((v) => v.toFixed(4)).join()})`) });
   // Directional micro-normal relief fading smoothly with distance so low sun catches soil, grass, and gravel.
   const terrainPatch = material.onBeforeCompile;
   material.onBeforeCompile = (s, r) => {
@@ -150,23 +167,32 @@ function buildTerrain(ground: THREE.Texture, small: boolean, noise: THREE.Textur
       }
     }`);
   };
-  material.customProgramCacheKey = () => 'terrain-splat-v2';
-  for (let cj = 0; cj < CELLS; cj += CHUNK) for (let ci = 0; ci < CELLS; ci += CHUNK) {
-    const n = CHUNK + 1, position = new Float32Array(n * n * 3), uv = new Float32Array(n * n * 2), index: number[] = [];
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+  material.customProgramCacheKey = () => `terrain-splat-v3-${kind}`;
+  return material;
+  };
+  const material = soilOf('whole'), cutout = soilOf('cut'), gap: { position: number[]; uv: number[]; normal: number[] } = { position: [], uv: [], normal: [] }, corner = new THREE.Vector3();
+  /** True where the river may lie in this cell. */
+  const wetCell = (a: number, b: number) => { for (let v = 0; v <= 4; v++) for (let u = 0; u <= 4; u++) if ((riverNear(gridX(a) + (u * CELL) / 4, gridZ(b) + (v * CELL) / 4)?.out ?? 99) < STRIP + 9) return true; return false; };
+  for (let cj = 0; cj < ROWS; cj += CHUNK_Z) for (let ci = 0; ci < COLUMNS; ci += CHUNK_X) {
+    const n = CHUNK_X + 1, m = CHUNK_Z + 1, position = new Float32Array(n * m * 3), uv = new Float32Array(n * m * 2), index: number[] = [], cut: number[] = [];
+    for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) {
       const a = ci + i, b = cj + j, p = j * n + i;
-      position.set([gridAt(a), gridHeight(a, b), gridAt(b)], p * 3); uv.set([a / CELLS, 1 - b / CELLS], p * 2);
-      if (i < CHUNK && j < CHUNK && Math.max(gridHeight(a, b), gridHeight(a + 1, b), gridHeight(a, b + 1), gridHeight(a + 1, b + 1)) > -3.5) index.push(p, p + n + 1, p + 1, p, p + n, p + n + 1); // split as in groundHeight
+      position.set([gridX(a), gridHeight(a, b), gridZ(b)], p * 3); uv.set([a / COLUMNS, 1 - b / ROWS], p * 2);
+      if (i < CHUNK_X && j < CHUNK_Z && Math.max(gridHeight(a, b), gridHeight(a + 1, b), gridHeight(a, b + 1), gridHeight(a + 1, b + 1)) > -3.5) (wetCell(a, b) ? cut : index).push(p, p + n + 1, p + 1, p, p + n, p + n + 1); // split as in groundHeight
     }
-    if (!index.length) continue;
+    if (!index.length && !cut.length) continue;
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(position, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(index); geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, material); mesh.receiveShadow = true; group.add(mesh);
+    geo.setAttribute('position', new THREE.BufferAttribute(position, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex([...index, ...cut]); geo.computeVertexNormals(); const normal = geo.getAttribute('normal');
+    for (const k of cut) { gap.position.push(...corner.fromBufferAttribute(geo.getAttribute('position'), k).toArray()); gap.normal.push(...corner.fromBufferAttribute(normal, k).toArray()); gap.uv.push(uv[k * 2], uv[k * 2 + 1]); }
+    geo.setIndex(index); const mesh = new THREE.Mesh(geo, material); mesh.receiveShadow = true; if (index.length) group.add(mesh);
   }
+  const along = new THREE.BufferGeometry(); for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]] as const) along.setAttribute(name, new THREE.Float32BufferAttribute(gap[name], size));
+  const opened = new THREE.Mesh(along, cutout); opened.receiveShadow = true; opened.name = 'Land along the river'; group.add(opened);
   // Land goes on outside the map, except over the Madura Strait in the north-east.
-  const beyond = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([[-11000, -11000], [-11000, 7000], [1500, 7000], [2600, 4700], [4600, -1600], [11000, -4500], [11000, -11000]].map(([x, y]) => new THREE.Vector2(x, y)))).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#718162' }));
+  const around = [[[-11000, -11000], [-11000, 7000], [-4790, 7000], [-4790, -11000]], [[-4790, 4790], [-4790, 7000], [1500, 7000], [1850, 4790]], [[-4790, -11000], [-4790, -4790], [6710, -4790], [6710, -11000]], [[6710, -11000], [6710, 330], [11000, -1300], [11000, -11000]]].map((ring) => new THREE.ShapeGeometry(new THREE.Shape(ring.map(([x, y]) => new THREE.Vector2(x, y))))); // not below the map, where the river lies lower
+  const beyond = new THREE.Mesh(mergeGeometries(around).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#718162' }));
   beyond.position.y = 0.5; group.add(beyond);
-  return group;
+  return { group, bank: soilOf('bank') };
 }
 
 /** The volcanoes south of Pasuruan (Penanggungan, Arjuno, Bromo, Semeru) as they stand on the horizon. */
@@ -189,13 +215,13 @@ function buildSkyline(layers: number[][]) {
 
 /** The strait: brown and shallow along the mangroves, darker outside. */
 function buildSea() {
-  const n = CELLS + 1, depth = new Uint8Array(n * n);
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) depth[j * n + i] = THREE.MathUtils.clamp((gridHeight(i, j) + 4) / 8, 0, 1) * 255;
-  const map = new THREE.DataTexture(depth, n, n, THREE.RedFormat); map.minFilter = map.magFilter = THREE.LinearFilter; map.unpackAlignment = 1; map.needsUpdate = true;
+  const n = COLUMNS + 1, m = ROWS + 1, depth = new Uint8Array(n * m);
+  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) depth[j * n + i] = THREE.MathUtils.clamp((gridHeight(i, j) + 4) / 8, 0, 1) * 255;
+  const map = new THREE.DataTexture(depth, n, m, THREE.RedFormat); map.minFilter = map.magFilter = THREE.LinearFilter; map.unpackAlignment = 1; map.needsUpdate = true;
   const material = patch(new THREE.MeshLambertMaterial({ transparent: true }), {
     uniforms: { seaBed: { value: map }, seaTime: air.time, ...SKY.uniforms }, head: `uniform sampler2D seaBed; uniform float seaTime; ${SKY.glsl}`, colour: `
-    vec2 cell = (vWorld.xz + ${HALF.toFixed(1)}) / ${CELL.toFixed(1)};
-    float deep = -mix(-4.0, 4.0, texture2D(seaBed, (cell + 0.5) / ${n.toFixed(1)}).r);
+    vec2 cell = (vWorld.xz - vec2(${MAP.x0.toFixed(1)}, ${MAP.z0.toFixed(1)})) / ${CELL.toFixed(1)};
+    float deep = -mix(-4.0, 4.0, texture2D(seaBed, (cell + 0.5) / vec2(${n.toFixed(1)}, ${m.toFixed(1)})).r);
     float size = max(length(dFdx(vWorld.xz)), length(dFdy(vWorld.xz)));
     float swell = noise2(vWorld.xz * vec2(0.022, 0.035) + seaTime * vec2(0.05, 0.09)) - 0.5, chop = noise2(vWorld.xz * vec2(0.16, 0.27) + seaTime * vec2(-0.22, 0.31)) - 0.5;
     float ripple = noise2(vWorld.xz * vec2(0.9, 1.5) + seaTime * vec2(0.5, -0.7)) - 0.5; // close to the water this shows the speed
@@ -207,18 +233,15 @@ function buildSea() {
   return sea;
 }
 
-function buildSky(noise: THREE.Texture) {
+function buildSky() {
   const material = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { ...SKY.uniforms, sun: { value: SUN }, light: { value: SUNLIGHT }, noiseMap: { value: noise }, seconds: air.time, mist: air.mist },
+    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { ...SKY.uniforms, ...CLOUDS.uniforms, sun: { value: SUN }, light: { value: SUNLIGHT }, mist: air.mist },
     vertexShader: 'varying vec3 vWay; void main() { vWay = position; gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww; }',
-    fragmentShader: `varying vec3 vWay; uniform vec3 sun, light; uniform sampler2D noiseMap; uniform float seconds, mist; ${SKY.glsl}
-      float cloud(vec2 p) { return texture2D(noiseMap, p).r * 0.62 + texture2D(noiseMap, p * 2.9 + 0.4).r * 0.27 + texture2D(noiseMap, p * 9.0).r * 0.11; }
+    fragmentShader: `varying vec3 vWay; uniform vec3 sun, light; uniform float mist; ${SKY.glsl} ${CLOUDS.glsl}
       void main() {
         vec3 way = normalize(vWay); float up = max(way.y, 0.0), near = max(dot(way, sun), 0.0);
         vec3 c = skyAt(way) + light * 6.0 * smoothstep(0.99985, 0.99995, near);
-        // Fair-weather clouds on a flat layer; the side toward the sun is brighter.
-        vec2 p = way.xz / (up + 0.09) * 0.075 + seconds * 0.00012; float d = cloud(p), thick = smoothstep(0.57, 0.74, d), lit = clamp(0.72 + 3.2 * (d - cloud(p + sun.xz * 0.012)), 0.0, 1.0);
-        c = mix(c, mix(vec3(0.42, 0.50, 0.62), light * 1.24, lit) * (0.9 + 1.1 * pow(near, 12.0) * (1.0 - 0.6 * thick)), thick * 0.9 * smoothstep(0.03, 0.2, up));
+        vec4 cloud = cloudsAt(way); c = c * cloud.a + cloud.rgb;
         c = mix(c, vec3(0.66, 0.74, 0.78), mist * (1.0 - smoothstep(0.1, 0.9, up)));
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
@@ -229,14 +252,28 @@ function buildSky(noise: THREE.Texture) {
   return sky;
 }
 
+/** Trees along the river, which the picture of the ground shows as a green band: [x, z]. */
+function riverGroves(most: number, free: (x: number, z: number) => boolean) {
+  const out: [number, number][] = [], rnd = random(233);
+  for (let tries = 0; out.length < most && tries < most * 12; tries++) {
+    // Two of three stand along the part that is mapped.
+    const s = tries % 3 ? 2700 + rnd() * 4600 : 1500 + rnd() * 9300, side = rnd() < 0.5 ? -1 : 1, away = 9 + rnd() ** 1.7 * 74, harbour = s > HARBOUR.from - 20 && s < HARBOUR.to; if (harbour && away < 21) continue;
+    const mid = riverPoint(s), { x, z } = riverPoint(s, side * (mid.half + away)); if (rnd() > 0.24 + wooded(x, z) * 1.1 + (away < 20 ? 0.22 : 0)) continue;
+    if ((riverNear(x, z)?.out ?? 99) > 8 && free(x, z)) out.push([x, z]);
+  }
+  return out;
+}
+
 export function buildWorld(renderer: THREE.WebGLRenderer, small: boolean, files: MapFiles, bare: (x: number, z: number) => boolean) {
-  foliage(small);
-  const noise = noisePicture(small ? 256 : 512, 8, 5), scene = new THREE.Scene(), sky = buildSky(noise), sea = buildSea(), houses = buildHouses(files.buildings, small ? 2500 : 9000), skyline = buildSkyline(files.features.skyline), roads = buildRoads(files.features.roads);
+  foliage(small); setRiver(files.features.river); const clouds = new Clouds(renderer, small), bed = riverPicture(small ? 6 : 4), bridges = findBridges(files.features.roads);
+  const chart = new THREE.DataTexture(bed.data, bed.w, bed.h, THREE.RGFormat); chart.minFilter = chart.magFilter = THREE.LinearFilter; chart.unpackAlignment = 1; chart.needsUpdate = true; glow.riverMap.value = chart; glow.riverBox.value.set(bed.x0, bed.z0, bed.x1, bed.z1);
+  const noise = noisePicture(small ? 256 : 512, 8, 5), scene = new THREE.Scene(), sky = buildSky(), sea = buildSea(), houses = buildHouses(files.buildings, small ? 3400 : 9000), skyline = buildSkyline(files.features.skyline), roads = buildRoads(files.features.roads);
   const traffic = buildTraffic(files.features.roads), train = buildTrain(files.features.roads);
   const shadows = trafficShadows(traffic.mesh.count + train.capacity);
   const foot = new THREE.Vector3();
-  const trees = buildTrees(small ? 1300 : 4600, houses.gardens, (x, z) =>
-    roads.paved(x, z, 3.8) || houses.hits(foot.set(x, groundHeight(x, z), z), 4) || bare(x, z));
+  const taken = (x: number, z: number, room: number) => roads.paved(x, z, room) || houses.hits(foot.set(x, groundHeight(x, z), z), room) || bare(x, z);
+  const trees = buildTrees(small ? 1300 : 4600, houses.gardens, riverGroves(small ? 420 : 2300, (x, z) => !taken(x, z, 4)), (x, z) => roads.paved(x, z, 3.8) || houses.hits(foot.set(x, groundHeight(x, z), z), 4) || bare(x, z));
+  const crossings = buildBridges(bridges), shore = buildRiverside(small, (x, z) => !taken(x, z, 1.5));
   const grass = buildGrass(files.ground, small ? 1800 : 7000, small ? 20 : 30, (x, z) => bare(x, z) || roads.paved(x, z)), fog = scene.fog = new THREE.FogExp2(0, 0); // only switches the haze on; its density carries the mist
   const bushes = buildBushes(small ? 160 : 420, (x, z) => bare(x, z) || roads.paved(x, z, 2)), poles = buildPoles(roads.poles, houses.hits);
   // Image-based light: sky above and graduated ground bounce below replace a duplicate HemisphereLight.
@@ -255,25 +292,42 @@ export function buildWorld(renderer: THREE.WebGLRenderer, small: boolean, files:
   const sun = new THREE.DirectionalLight(SUNLIGHT, 5.2);
   sun.castShadow = true; sun.shadow.mapSize.setScalar(small ? 512 : 1024); sun.shadow.radius = small ? 1.5 : 2.4; sun.shadow.normalBias = 0.015; sun.shadow.bias = -0.0004;
   Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 1 });
-  const terrain = buildTerrain(files.ground, small, noise);
+  const { group: terrain, bank } = buildTerrain(files.ground, small, noise), bodies = [...trees.bodies, ...houses.bodies], river = buildRiver(small, bank, bridges, canopyOf(bodies));
+  bakeLight(renderer, small, files.ground, bodies);
+  glow.mistGlow.value.set(SUNLIGHT.r, SUNLIGHT.g, SUNLIGHT.b).multiplyScalar(0.80); glow.mistSky.value.set(0.30, 0.36, 0.42);
+  // Points along the river, to find the part near the eye.
+  const line = Array.from({ length: Math.ceil(riverLength() / 50) }, (_, i) => ({ along: i * 50, ...riverPoint(i * 50) }));
+  let power = small ? 2 : 3;
+  /** The mist lies on the part of the river near the eye. Its box is the only place where the surfaces march through it. */
+  const nearRiver = (eye: THREE.Vector3) => {
+    let along = 0, away = Infinity, x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, top = 0;
+    for (const p of line) { const d = Math.hypot(p.x - eye.x, p.level - eye.y, p.z - eye.z); if (d < away) { away = d; along = p.along; } if (d < 950) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); top = Math.max(top, p.level); } }
+    glow.mistBox.value.set(x0 - 52, z0 - 52, x1 + 52, z1 + 52); glow.mistTop.value = top + 14; glow.mistDense.value = 0.014 * (1 - THREE.MathUtils.smoothstep(away, 520, 900));
+    glow.mistSteps.value = away < 900 && power > 1 ? (power > 2 ? 6 : small ? 3 : 4) : 0;
+    return { along, away };
+  };
   const exterior = new THREE.Group();
-  exterior.add(skyline.group, terrain, roads.mesh, houses.group, poles, traffic.mesh, train.group, shadows.mesh, sea, trees.group, bushes, grass.mesh);
+  exterior.add(skyline.group, terrain, river.group, crossings.mesh, shore.group, roads.mesh, houses.group, poles, traffic.mesh, train.group, shadows.mesh, sea, trees.group, bushes, grass.mesh);
   scene.add(sky, exterior, sun, sun.target);
   // Three has updated the active camera here, including the GCS feed.
   scene.onBeforeRender = (_renderer, _scene, camera) => {
-    if (camera.layers.test(houses.group.layers) && exterior.visible && houses.group.visible) houses.cull(camera);
+    if (camera.layers.test(houses.group.layers) && exterior.visible && houses.group.visible) houses.cull(camera, small ? 1900 : undefined);
+    if (exterior.visible) { river.cull(camera); roads.cull(camera); }
   };
 
   return {
     exterior,
     // The inset does not need individual blades of grass.
-    monitor: [sky, terrain, roads.mesh, sea, bushes, sun],
-    scene, sun, /** Daylight in the open, or through the cloth of the hangar. */ shine(indoors: boolean) { scene.environment = indoors ? roofed : open; scene.environmentIntensity = indoors ? 1.85 : 1.12; }, blocked: (p: THREE.Vector3) => trees.hits(p) || houses.hits(p),
+    monitor: [sky, terrain, river.group, roads.mesh, sea, bushes, sun],
+    scene, sun, /** Daylight in the open, or through the cloth of the hangar. */ shine(indoors: boolean) { scene.environment = indoors ? roofed : open; scene.environmentIntensity = indoors ? 1.85 : 1.12; }, blocked: (p: THREE.Vector3) => trees.hits(p) || houses.hits(p) || crossings.hits(p) || shore.hits(p),
+    /** 3 is everything; 2 and 1 march the mist and paint the clouds more thinly, 0 stops both. The baked light costs next to nothing and stays. */
+    get power() { return power; }, set power(v: number) { power = v; clouds.pace = [0, 12, 30, 60][v]; },
     /** `mist` from 0 to 1 closes the view at the edge of the map; `zoom` is above 1 for a long lens. */
     update(dt: number, eye: THREE.Vector3, craft: THREE.Vector3, wind?: THREE.Vector3, mist = 0, zoom = 1) {
       air.time.value += dt; air.wind.value.set(wind?.x ?? 0, wind?.z ?? 0);
       air.drift.value.addScaledVector(air.wind.value, dt);
       air.mist.value = mist; fog.density = mist; skyline.material.opacity = Math.max(0, 1 - 1.4 * mist);
+      clouds.update(dt); const where = nearRiver(eye); shore.update(eye, where, zoom); crossings.mesh.visible = where.away < 2600 * zoom;
       shadows.begin();
       traffic.update(air.time.value, eye, shadows, small ? Math.min(1300, 850 * zoom) : 1300);
       train.update(air.time.value, eye, shadows);

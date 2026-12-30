@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GOLD, SUN, air, painted, patch, random } from './shading';
-import { CELL, FIELD, HALF, groundHeight, isWater, wooded } from './terrain';
+import { riverNear } from './river';
+import { CELL, FIELD, MAP_UV, groundHeight, isWater, wooded } from './terrain';
 
 /** Nothing grows on the airfield and on the way in and out; the trees of the pit are placed one by one. */
 const open = (x: number, z: number) => Math.abs(x - FIELD.x) < 85 && z > FIELD.z - 210 && z < FIELD.z + 420;
@@ -381,6 +382,25 @@ function palm() {
   return mergeGeometries([build(s), barked(stem, '#ad9b82', true)]);
 }
 
+/** Plants that only stand beside water, from the same picture: reeds in clumps, bananas and clumps of bamboo that lean over the river. */
+export function bankPlants() {
+  const fresh = (): Shape => ({ p: [], n: [], uv: [], c: [] }), up = new THREE.Vector3(0, 1, 0), colour = new THREE.Color(), rnd = random(77);
+  /** A long leaf in two pieces that arches from `foot`: `wide` is half its width. */
+  const leaf = (s: Shape, foot: THREE.Vector3, turn: number, long: number, rise: number, drop: number, wide: number) => {
+    const c = Math.cos(turn), d = Math.sin(turn), at = (r: number, y: number, side: number) => new THREE.Vector3(foot.x + c * r - d * side, foot.y + y, foot.z + d * r + c * side), line = [[0, 0], [long * 0.52, rise], [long, rise - drop]], n = new THREE.Vector3(c * 0.3, 0.95, d * 0.3).normalize();
+    for (let k = 0; k < 2; k++) {
+      const [r, y] = line[k], [r1, y1] = line[k + 1], q = [at(r, y, -wide), at(r1, y1, -wide), at(r1, y1, wide), at(r, y, wide)], t = [[k / 2, 0], [(k + 1) / 2, 0], [(k + 1) / 2, 1], [k / 2, 1]];
+      for (const j of [0, 1, 2, 0, 2, 3]) { s.p.push(q[j].x, q[j].y, q[j].z); s.n.push(n.x, n.y, n.z); s.uv.push(FROND[0] + 0.004 + t[j][0] * 0.49, FROND[1] + 0.13 + t[j][1] * 0.24); s.c.push(colour.r, colour.g, colour.b); }
+    }
+  };
+  const reeds = fresh(); for (let i = 0; i < 5; i++) { const a = i * GOLD, r = 0.2 + 0.32 * i * 0.4, high = 0.75 + rnd() * 0.55; colour.set(['#7d8a45', '#8d9250', '#69793a'][i % 3]); card(reeds, TUFT, new THREE.Vector3(Math.cos(a) * r, high * 0.92, Math.sin(a) * r), new THREE.Vector3(Math.cos(a + 1) * 0.85, 0, Math.sin(a + 1) * 0.85), new THREE.Vector3(Math.cos(a) * 0.14, high, Math.sin(a) * 0.14), up, colour); }
+  const banana = fresh(), stems: THREE.BufferGeometry[] = []; for (let k = 0; k < 3; k++) { const x = Math.cos(k * 2.1) * 0.75 * (k ? 1 : 0), z = Math.sin(k * 2.1) * 0.8 * (k ? 1 : 0), high = 2.5 - k * 0.55; for (let i = 0; i < 7; i++) { colour.set(i % 2 ? '#86a34a' : '#6d8f3c'); leaf(banana, new THREE.Vector3(x, high, z), i * GOLD + k, 1.9 + rnd() * 0.6, 0.9 + rnd() * 0.5, 0.7 + rnd() * 0.7, 0.62); } stems.push(barked(new THREE.CylinderGeometry(0.1, 0.17, high + 0.4, 4, 1, true).translate(x, high / 2 - 0.1, z), '#93a066')); }
+  const bamboo = fresh(), poles: THREE.BufferGeometry[] = []; for (let k = 0; k < 9; k++) { const a = k * GOLD, lean = 0.10 + rnd() * 0.2, high = 7.5 + rnd() * 3, dir = new THREE.Vector3(Math.cos(a) * lean, 1, Math.sin(a) * lean).normalize(), foot = new THREE.Vector3(Math.cos(a) * 0.5, 0, Math.sin(a) * 0.5);
+    poles.push(barked(new THREE.CylinderGeometry(0.03, 0.06, high, 3, 1, true).translate(0, high / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, dir)).translate(foot.x, 0, foot.z), '#a3a95c'));
+    for (let i = 0; i < 9; i++) { const t = 0.38 + (i / 9) * 0.62, base = foot.clone().addScaledVector(dir, high * t), b = a + i * GOLD; colour.set(['#8fa250', '#7b9443', '#a0ab5c'][i % 3]).multiplyScalar(0.8 + 0.3 * t); twig(bamboo, base, new THREE.Vector3(Math.cos(b) * 1.5, 0.35 - t * 0.9, Math.sin(b) * 1.5), 0.85, rnd() * 3, new THREE.Vector3(Math.cos(b) * 0.5, 0.9, Math.sin(b) * 0.5).normalize(), colour, 1 + (i % 3)); } }
+  return { reeds: build(reeds), banana: mergeGeometries([build(banana), ...stems]), bamboo: mergeGeometries([build(bamboo), ...poles]) };
+}
+
 /** Shadows of trees that stand at x, y, z with a crown of radius `r` and a top at `high` above the ground. */
 export function treeShadows(trees: { x: number; y: number; z: number; r: number; high: number }[]) {
   const long = Math.hypot(SUN.x, SUN.z) / SUN.y, mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, -0.5), foliage().shadow, trees.length), o = new THREE.Object3D();
@@ -390,26 +410,28 @@ export function treeShadows(trees: { x: number; y: number; z: number; r: number;
   return mesh;
 }
 
-export function buildTrees(count: number, gardens: [number, number][], blocked: (x: number, z: number) => boolean) {
+export function buildTrees(count: number, gardens: [number, number][], groves: [number, number][], blocked: (x: number, z: number) => boolean) {
   const group = new THREE.Group(), lotsGroup = new THREE.Group(), rnd = random(7), { material } = foliage(), shadows: Parameters<typeof treeShadows>[0] = [];
   const lots = new Map<string, { palm: boolean; matrix: THREE.Matrix4; shade: THREE.Color }[]>(), solidAt = new Map<string, [number, number, number, number][]>();
   const at = new THREE.Vector3(), turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), size = new THREE.Vector3();
   // Reserve part of the existing instance budget for trees in village yards.
   const yards = Math.min(gardens.length, Math.floor(count * .32));
-  for (let placed = 0, tries = 0; placed < count && tries < count * 60; tries++) {
-    const yard = tries < yards;
-    const r = 3400 * (tries / (count * 60)) ** 0.5 * (0.6 + 0.4 * rnd()) + 60, a = tries * GOLD;
-    const [x, z] = yard ? gardens[tries] : [Math.cos(a) * r, Math.sin(a) * r];
+  // The trees along the river come on top of the count, so the airfield keeps its own.
+  for (let placed = 0, tries = -groves.length; placed < count && tries < count * 60; tries++) {
+    const grove = tries < 0, yard = grove || tries < yards;
+    const r = 3400 * (Math.max(0, tries) / (count * 60)) ** 0.5 * (0.6 + 0.4 * rnd()) + 60, a = tries * GOLD;
+    const [x, z] = grove ? groves[-1 - tries] : yard ? gardens[tries] : [Math.cos(a) * r, Math.sin(a) * r];
     if (!yard && rnd() > wooded(x, z) ** 1.6 * 0.55 * Math.max(0.12, 1 - r / 3000)) continue;
     const h = groundHeight(x, z);
     if (h < 0.5 || open(x, z) || isWater(x, z) || blocked(x, z)) continue;
     const s = 0.6 + rnd() * 0.7, high = s * (0.85 + rnd() * 0.35), spin = rnd() * 6.283, tall = rnd() < 0.16, light = 0.8 + rnd() * 0.35;
     // The small map has only about 200 palms. Batch them together so the
     // moving fleet and its shadows fit alongside the approach guide.
-    const lot = tall && count <= 1300 ? 'palms' : `${Math.floor(x / 1700)},${Math.floor(z / 1700)},${tall}`, cell = `${Math.round(x / CELL)},${Math.round(z / CELL)}`;
+    const lot = grove ? `river${Math.floor(z / 2200)},${tall && count > 1300}` : tall && count <= 1300 ? 'palms' : `${Math.floor(x / 1700)},${Math.floor(z / 1700)},${tall}`, cell = `${Math.round(x / CELL)},${Math.round(z / CELL)}`;
     if (!lots.has(lot)) lots.set(lot, []); if (!solidAt.has(cell)) solidAt.set(cell, []);
-    lots.get(lot)!.push({ palm: tall, matrix: new THREE.Matrix4().compose(at.set(x, h - 0.3, z), turn.setFromAxisAngle(up, spin), size.set(s, high, s)), shade: new THREE.Color(light * (0.86 + rnd() * 0.30), light * (0.94 + rnd() * 0.14), light * (0.72 + rnd() * 0.28)) });
-    solidAt.get(cell)!.push([x, z, (tall ? 2 : 3) * s, h + (tall ? 8.8 : 8.6) * high]); shadows.push({ x, y: h, z, r: (tall ? 2.6 : 3.8) * s, high: 8.6 * high }); placed++;
+    const palm = tall && !(grove && count <= 1300); // one draw less on phones
+    lots.get(lot)!.push({ palm, matrix: new THREE.Matrix4().compose(at.set(x, h - 0.3, z), turn.setFromAxisAngle(up, spin), size.set(s, high, s)), shade: new THREE.Color(light * (0.86 + rnd() * 0.30), light * (0.94 + rnd() * 0.14), light * (0.72 + rnd() * 0.28)) });
+    solidAt.get(cell)!.push([x, z, (tall ? 2 : 3) * s, h + (tall ? 8.8 : 8.6) * high]); shadows.push({ x, y: h, z, r: (tall ? 2.6 : 3.8) * s, high: 8.6 * high }); if (!grove) placed++;
   }
   // Index by the same cells as collision detection. Only nearby broadleaf
   // trees can borrow a slot in the single detailed canopy batch.
@@ -430,7 +452,9 @@ export function buildTrees(count: number, gardens: [number, number][], blocked: 
   const limit = count <= 1300 ? 6 : 14;
   const detail = new THREE.InstancedMesh(broadleaf(51).scale(.82, 1.04, .82), material, limit);
   detail.count = 0; detail.visible = false;
-  group.add(lotsGroup, detail, treeShadows(shadows));
+  // Over the lower bank and the river a flat shadow would hang in the air. There the baked shade of `light.ts` takes its place.
+  const overWater = ({ x, z, high }: (typeof shadows)[0]) => [0, 0.5, 1].some((t) => (riverNear(x - (SUN.x / SUN.y) * high * t, z - (SUN.z / SUN.y) * high * t)?.out ?? 99) < 12);
+  group.add(lotsGroup, detail, treeShadows(shadows.filter((s) => !overWater(s))));
   const last = new THREE.Vector3(Infinity, 0, 0), hidden = new THREE.Matrix4().makeTranslation(0, -20000, 0);
   let active: Tree[] = [];
   const selectDetail = (eye: THREE.Vector3) => {
@@ -478,7 +502,7 @@ export function buildTrees(count: number, gardens: [number, number][], blocked: 
     selectDetail(eye);
     for (const lot of lotsGroup.children as THREE.InstancedMesh[]) lot.visible = lot.boundingSphere!.distanceToPoint(eye) < 1700 * zoom;
   };
-  return { group, hits, show };
+  return { group, hits, show, /** Crowns for the baked light and for the mirror in the river. */ bodies: shadows.map(({ x, z, r, high }) => ({ x, z, w: r * 2, high })) };
 }
 
 /** Low tropical shrubs & hedgerow bushes clustered along pit treeline, fence, village edges and field banks (1 InstancedMesh). */
@@ -526,7 +550,7 @@ export function buildGrass(ground: THREE.Texture, count: number, reach: number, 
   const base = foliage().material as THREE.MeshLambertMaterial, material = patch(new THREE.MeshLambertMaterial({ map: base.map, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide }), {
     colour: 'diffuseColor.rgb = vSoil * vTint * (0.48 + 0.64 * diffuseColor.r / max(sampledDiffuseColor.a, 0.1));', head: 'varying vec3 vSoil; varying vec3 vTint;',
     uniforms: { soil: { value: ground }, windTravel: air.drift, windXZ: air.wind }, vertexHead: 'uniform sampler2D soil; uniform vec2 windTravel; uniform vec2 windXZ; varying vec3 vSoil; varying vec3 vTint;',
-    vertex: `vec4 foot = instanceMatrix[3]; vSoil = texture2D(soil, vec2(foot.x, -foot.z) / ${(2 * HALF).toFixed(1)} + 0.5).rgb;
+    vertex: `vec4 foot = instanceMatrix[3]; vec2 spot = ${MAP_UV('foot.xz')}; vSoil = texture2D(soil, vec2(spot.x, 1.0 - spot.y)).rgb;
       #ifdef USE_INSTANCING_COLOR
         vTint = instanceColor;
       #else
