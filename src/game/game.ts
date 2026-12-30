@@ -19,6 +19,7 @@ import { ON_RAIL, bareAtField, blockedAtField, buildAirfield, whiteLamps } from 
 import { FIELD, groundHeight, isWater, setGround } from '../world/terrain';
 import { Rays } from '../world/rays';
 import { buildWorld, type MapFiles } from '../world/world';
+import { Binoculars } from './binoculars';
 import { Board, stars } from './board';
 import { Compass } from './compass';
 import { Gcs } from './gcs';
@@ -66,6 +67,7 @@ export async function startGame() {
   const [craft, field] = await Promise.all([loadAircraft(small), buildAirfield(renderer)]), compass = new Compass($('compass'));
   craft.root.traverse((o) => { if (o.layers.isEnabled(HOUSING)) o.castShadow = false; }); // a few centimetres, but a dozen draw calls
   const impact = new ImpactView(scene, craft);
+  const pilotInset = new Binoculars($('pilot-inset'), craft, world.sun, small);
   scene.add(craft.root, field.group);
   for (const object of [...world.monitor, field.group]) object.traverse(o => o.layers.enable(BENCH_CAMERA));
 
@@ -215,12 +217,11 @@ export async function startGame() {
   const binoculars = () => {
     if (!playing || views.id !== 'pilot') return;
     views.binoculars = !views.binoculars;
-    say(views.binoculars ? 'Binoculars 16×' : 'Pilot Camera');
   };
   const look = (to?: View) => {
     if (!playing) return;
     const message = to ? views.show(to, flight.heading) : views.next(flight.heading);
-    say(views.id === 'pilot' ? (touch ? 'Pilot Camera · Binoculars 16×' : 'Pilot Camera · Binoculars [B]') : message);
+    say(views.id === 'pilot' ? (touch ? 'Pilot Camera' : 'Pilot Camera · Binoculars [B]') : message);
   };
   const drop = () => { if (playing && sortie.drop()) sound.cue('doors'); };
   const report = () => {
@@ -472,7 +473,7 @@ export async function startGame() {
     const box = $<HTMLButtonElement>('drop'); box.disabled = !sortie.ready; write(box.firstElementChild!, sortie.ready ? 'Drop Payload' : sortie.bay.loaded && !sortie.bay.dropping ? 'Payload Falling' : 'Reloading');
     $('verdict').classList.toggle('on', judged > 0);
     const quiet = focused || judged > 0;
-    const line = flight.stalled ? 'STALL. Turunkan hidung untuk memulihkan kecepatan.' : noticed > 0 ? notice : batteryAlert() || hint(flight, airborne, launched, touch, whiteLamps(p), link, quiet ? '' : advice(mission, away, gimbal, touch, views.tilt, flight.above), mission, quiet);
+    const line = flight.stalled ? 'STALL. Turunkan hidung untuk memulihkan kecepatan.' : noticed > 0 ? notice : batteryAlert() || hint(flight, airborne, launched, touch, whiteLamps(p), link, quiet ? '' : advice(mission, away, gimbal, touch, views.tilt, flight.above), mission, quiet || views.id === 'pilot');
     if ($('hint').dataset.line !== line) { $('hint').dataset.line = line; $('hint').replaceChildren(...keyed(line)); }
   }
 
@@ -652,6 +653,7 @@ export async function startGame() {
     else renderer.render(scene, camera);
     world.exterior.visible = true;
     if (!small && quality.scale === 1) rays.draw(renderer, camera); // the first thing to go when frames take too long
+    if (playing && views.binoculars) pilotInset.draw(renderer, scene, camera);
     if (hangar.on && !$('hangar').classList.contains('clean')) { hangar.label(camera, canvas.clientWidth, canvas.clientHeight); hangar.inset(renderer, scene); }
     if (playing && airborne > 1 && quality.feed(ms)) resize();
     if (!shown) { shown = true; $('loading').hidden = true; }

@@ -61,7 +61,7 @@ async function fits(page, where) {
   ok(wide[0] <= wide[1] && !(wide[2] > 0), `${where}: content is wider than the screen ${wide}`);
   const tiny = await page.evaluate(() => [...document.querySelectorAll('button, label, input[type=range], #gas, #stick')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && getComputedStyle(e).visibility !== 'hidden' && (r.height < 44 || r.width < 44); }).map((e) => e.id || e.textContent));
   ok(!tiny.length, `${where}: touch target below 44 px: ${tiny}`);
-  const covered = await page.evaluate(() => { const r = [...document.querySelectorAll('#gauges, #bar, #pause, #cam, #gcs-btn, #modes, #hint, #task, #strip, #tilt, #wind, #legend, #launch, #to-gimbal, #report, #drop, #verdict.on, #stick, #gas, #gas span, .wall h2, #views, #leave, #panel-toggle, #bench, #try, .home-rail, .home-brief, #dock-head, #missions, #brief')].map((e) => [e.id || e.className || 'label', e.getBoundingClientRect()]).filter(([, b]) => b.width); return r.flatMap(([a, p], i) => r.slice(i + 1).filter(([, q]) => p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom).map(([b]) => `${a} on ${b}`)); });
+  const covered = await page.evaluate(() => { const r = [...document.querySelectorAll('#gauges, #bar, #pause, #cam, #gcs-btn, #binoculars, #free-camera, #pilot-inset, #modes, #hint, #task, #strip, #tilt, #wind, #legend, #launch, #to-gimbal, #report, #drop, #verdict.on, #stick, #gas, #gas span, .wall h2, #views, #leave, #panel-toggle, #bench, #try, .home-rail, .home-brief, #dock-head, #missions, #brief')].map((e) => [e.id || e.className || 'label', e.getBoundingClientRect()]).filter(([, b]) => b.width); return r.flatMap(([a, p], i) => r.slice(i + 1).filter(([, q]) => p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom).map(([b]) => `${a} on ${b}`)); });
   ok(!covered.length, `${where}: ${covered}`);
 }
 
@@ -153,10 +153,12 @@ async function link(page) {
   const after = await lens(); ok(after.away > before.away * 1.3 && Math.abs(after.x - before.x) > 2, 'the free camera does not turn or zoom');
   await page.keyboard.press('Escape'); await opened(page, 'paused'); await page.keyboard.press('Escape'); await closed(page); await page.getByRole('button', { name: 'Next camera' }).click(); await reads('Pilot Camera'); await page.waitForTimeout(100); const pilot = await lens(); ok(pilot.away > 500 && pilot.fov === 56 && pilot.x < -5, 'pilot moved off the shoulder or auto-zoomed');
   await page.keyboard.press('b');
-  await page.waitForFunction(() => window.espyro.camera.fov < 4);
+  await page.locator('#pilot-inset').waitFor();
+  ok((await lens()).fov === pilot.fov, 'the close-up zoomed the pilot view');
+  await fits(page, 'pilot binoculars');
   await shot(page, 'game-binoculars');
   await page.getByRole('button', { name: 'Binoculars' }).click();
-  await page.waitForFunction(() => window.espyro.camera.fov === 56);
+  await page.locator('#pilot-inset').waitFor({ state: 'hidden' });
   await page.keyboard.press('c'); await reads('Chase Camera');
   await page.keyboard.press('h'); await reads('RTL aktif'); await until(page, 'Math.abs(f.bank) < 1 && f.phase === "air"'); await shot(page, 'game-rtl'); await page.keyboard.down('a'); await reads('Kendali kembali'); await page.keyboard.up('a'); ok((await page.locator('#rtl').getAttribute('aria-pressed')) === 'false', 'RTL stays on');
   await place(page, -4330, 200, 0, 27, 0.5); await reads('RTL aktif dalam'); ok((await page.locator('#link').textContent()) === 'NO LINK' && (await page.locator('#bars .on').count()) === 0, 'the link bars do not show the loss'); await shot(page, 'game-edge'); await fits(page, 'edge'); await page.waitForFunction(() => window.espyro.link.pilot === 'failsafe', null, { timeout: 14000 }); await reads('RTL membawa');
@@ -354,8 +356,11 @@ async function thumbs(page, name) {
   await page.locator('#free-camera').tap(); await view('free');
   await cameraButton.tap(); await view('pilot');
   await shot(page, name + '-pilot');
+  const wideFov = await page.evaluate(() => window.espyro.camera.fov);
   await page.locator('#binoculars').tap();
-  await page.waitForFunction(() => window.espyro.camera.fov < 6);
+  await page.locator('#pilot-inset').waitFor();
+  ok(await page.evaluate(() => window.espyro.camera.fov) === wideFov, 'touch optics changed main FOV');
+  await shot(page, name + '-binoculars'); await fits(page, name + ' binoculars');
   await cameraButton.tap(); await view('chase');
   ok(!await page.evaluate(() => window.espyro.views.binoculars), 'binoculars stayed active after leaving pilot');
   { const b = await page.locator('#launch').boundingBox(); ok(Math.abs(b.x + b.width / 2 - page.viewportSize().width / 2) < 2, 'Launch is not in the middle'); }

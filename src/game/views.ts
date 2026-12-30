@@ -57,15 +57,11 @@ export class Views {
     } else if (this.id === 'gimbal') {
       this.lens(camera.position); camera.up.set(0, 1, 0); camera.quaternion.setFromEuler(this.gaze.set(-this.tilt, -this.yaw, 0)); fov = camera.aspect < 1 ? 74 : 62;
     } else if (this.id === 'pilot') {
-      // Track the aircraft from eye height. Only the explicit optical
-      // toggle changes the field of view, never range or elevation.
+      // The inset has its own lens. The pilot never loses the wide view.
       camera.position.copy(PILOT); camera.up.set(0, 1, 0); camera.lookAt(position);
-      const wide = camera.aspect < 1 ? 78 : 56;
-      fov = this.binoculars ? MathUtils.radToDeg(2 * Math.atan(Math.tan(MathUtils.degToRad(wide / 2)) / 16)) : wide;
-      if (!this.binoculars) {
-        const rise = Math.atan2(position.y - PILOT.y, Math.hypot(position.x - PILOT.x, position.z - PILOT.z));
-        camera.rotateX(-clamp(rise * .55 + .065, 0, .2));
-      }
+      fov = camera.aspect < 1 ? 78 : 56;
+      const rise = Math.atan2(position.y - PILOT.y, Math.hypot(position.x - PILOT.x, position.z - PILOT.z));
+      camera.rotateX(-clamp(rise * .55 + .065, 0, .065));
     } else {
       if (this.id === 'chase') {
         if (waiting) this.around = 1;

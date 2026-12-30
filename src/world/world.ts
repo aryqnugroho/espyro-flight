@@ -261,7 +261,7 @@ export function buildWorld(renderer: THREE.WebGLRenderer, small: boolean, files:
   scene.add(sky, exterior, sun, sun.target);
   // Three has updated the active camera here, including the GCS feed.
   scene.onBeforeRender = (_renderer, _scene, camera) => {
-    if (exterior.visible && houses.group.visible) houses.cull(camera);
+    if (camera.layers.test(houses.group.layers) && exterior.visible && houses.group.visible) houses.cull(camera);
   };
 
   return {

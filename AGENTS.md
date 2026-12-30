@@ -54,7 +54,7 @@ The owner has judged and accepted the present look (2026-12-27) and does not wan
 
 - Village buildings share a material with interior mapping, brick, plaster, door panels, shutters and industrial bays. Keep additional porch supports and verge boards within 600 m of the field and merged into the existing lots. Run `node tests/houses-page.mjs` after building for street, roof, warehouse, approach and unobstructed runway views.
 
-- Pilot view uses a fixed runway-side eye point and an unzoomed lens by default. B or the binocular button toggles 16x optics. On touch, the camera button returns directly from Gimbal to Chase and Free opens the remaining views. Run `node tests/camera-performance.mjs` separately from other GPU tests for low flight and camera switches. Building blocks and their shadows are culled against the actual render camera, including Ground Station.
+- Pilot view uses a fixed runway-side eye point and an unzoomed lens by default. B or the binocular button toggles an aircraft-only picture-in-picture view without changing the main lens. Run `node tests/binoculars-page.mjs` to check the touch HUD and aircraft clearance after resizing. On touch, the camera button returns directly from Gimbal to Chase and Free opens the remaining views. Run `node tests/camera-performance.mjs` separately from other GPU tests for low flight and camera switches. Building blocks and their shadows are culled against the actual render camera, including Ground Station.
 
 ## Before a commit
 

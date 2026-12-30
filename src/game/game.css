@@ -921,8 +921,48 @@ label { cursor: pointer; }
 
 #cam .back-chase, #cam[aria-label="Chase Camera"] svg:first-child { display: none; }
 #cam[aria-label="Chase Camera"] .back-chase { display: block; }
-#hud #pilot-sight { display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); pointer-events: none; color: white; filter: drop-shadow(0 1px 1px var(--ink)); }
-#hud:has(#binoculars[aria-pressed="true"]) #pilot-sight { display: block; }
-@media (orientation: portrait) {
+/* The live close-up shares the game canvas. Keep its frame clear of flight controls. */
+#pilot-inset {
+  display: none; position: absolute; pointer-events: none;
+  left: var(--left); top: calc(var(--top) + 54px);
+  width: clamp(148px, 19vw, 300px); aspect-ratio: 1.55;
+  border: 1px solid var(--hud-line);
+}
+#hud:has(#binoculars[aria-pressed="true"]) #pilot-inset { display: block; }
+@media (max-width: 1200px), (max-height: 500px) {
+  #hud:has(#tools :is(#binoculars, #free-camera):not([hidden])) :is(#cam, #gcs-btn) { padding: 0; }
+  #hud:has(#tools :is(#binoculars, #free-camera):not([hidden])) :is(#cam-name, #gcs-btn span) { display: none; }
+}
+@media (min-width: 601px) and (max-width: 1080px) and (min-height: 501px) {
+  #hud:has(#tools :is(#binoculars, #free-camera):not([hidden])) #bar { gap: 5px; }
+  #hud:has(#tools :is(#binoculars, #free-camera):not([hidden])) #bar p { width: 64px; font-size: 10px; }
+  #hud:has(#tools :is(#binoculars, #free-camera):not([hidden])) #bar span { display: block; }
+  #hud:has(#tools :is(#binoculars, #free-camera):not([hidden])) #compass { width: clamp(125px, 100vw - 570px, 230px); }
+  #hud:has(#tools :is(#binoculars, #free-camera):not([hidden])) #modes { top: calc(var(--top) + 60px); }
+  #hud:has(#tools :is(#binoculars, #free-camera):not([hidden])) #hint { margin-top: 12px; max-width: 42vw; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  #hud:has(#tools :is(#binoculars, #free-camera):not([hidden])) #compass { width: clamp(150px, 100vw - 628px, 230px); }
+  #pilot-inset { width: min(21vw, 36dvh); top: calc(var(--top) + 56px); }
+  #hud:has(#tools :is(#binoculars, #free-camera):not([hidden])) #hint {
+    position: absolute; bottom: calc(var(--bottom) + 75px); width: fit-content;
+    max-width: min(40vw, calc(100vw - 344px)); margin: 0; left: 50%; transform: translateX(-50%);
+    font-size: 12px; padding: 4px 7px;
+  }
+}
+@media (orientation: landscape) and (max-width: 800px) and (max-height: 500px) {
+  #hud:has(#tools :is(#binoculars, #free-camera):not([hidden])) #bar { margin-left: 68px; }
+  #hud:has(#tools :is(#binoculars, #free-camera):not([hidden])) #compass { width: clamp(108px, 100vw - 442px, 200px); }
+  #hud:has(#binoculars[aria-pressed="true"]) #chips { margin-left: min(22vw, 38dvh); max-width: 38vw; }
+}
+@media (orientation: portrait) and (max-width: 600px) {
   #hud:has(#tools :is(#free-camera, #binoculars):not([hidden])) #hint { max-width: calc(100vw - 132px); }
+  #pilot-inset { width: clamp(108px, 34vw, 180px); top: calc(var(--top) + 164px); }
+  #hud:has(#binoculars[aria-pressed="true"]) #hint {
+    position: absolute; top: calc(var(--top) + 164px); left: calc(var(--left) + 34vw + 8px);
+    right: calc(var(--right) + 48px); padding: 4px 6px; margin: 0; font-size: 12px;
+  }
+}
+@media (orientation: portrait) and (max-height: 680px) {
+  #hud:has(#tools :is(#binoculars, #free-camera):not([hidden])) #launch { bottom: calc(186px + env(safe-area-inset-bottom)); }
 }
